@@ -1,0 +1,108 @@
+{
+  "atlas_size": 4096,
+  "grid_dim": 4,
+  "cell_size": 1024,
+  "gutter_px": 32,
+  "inner_size": 960,
+  "uv_gutter": 0.0078125,
+  "uv_inner": 0.234375,
+  "uv_cell": 0.25,
+  "tiles": [
+    {
+      "index": 0,
+      "name": "granite_cliff",
+      "row": 0,
+      "col": 0,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 18.15
+    },
+    {
+      "index": 1,
+      "name": "alpine_snow",
+      "row": 0,
+      "col": 1,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 8.739
+    },
+    {
+      "index": 2,
+      "name": "boreal_taiga",
+      "row": 0,
+      "col": 2,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 9.28
+    },
+    {
+      "index": 3,
+      "name": "temperate_meadow",
+      "row": 0,
+      "col": 3,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 15.684
+    },
+    {
+      "index": 4,
+      "name": "volcanic_basalt",
+      "row": 1,
+      "col": 0,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 13.125
+    },
+    {
+      "index": 5,
+      "name": "ashland_gravel",
+      "row": 1,
+      "col": 1,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 16.06
+    },
+    {
+      "index": 6,
+      "name": "desert_dunes",
+      "row": 1,
+      "col": 2,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 8.369
+    },
+    {
+      "index": 7,
+      "name": "karst_limestone",
+      "row": 1,
+      "col": 3,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 16.246
+    },
+    {
+      "index": 8,
+      "name": "marsh_peat",
+      "row": 2,
+      "col": 0,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 9.812
+    },
+    {
+      "index": 9,
+      "name": "river_pebble",
+      "row": 2,
+      "col": 1,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 14.504
+    },
+    {
+      "index": 10,
+      "name": "imperial_cobble",
+      "row": 2,
+      "col": 2,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 12.106
+    },
+    {
+      "index": 11,
+      "name": "shallow_seabed",
+      "row": 2,
+      "col": 3,
+      "source": "Nano Banana Photorealistic Aerial Orthophoto + Toroidal Scharr PBR",
+      "seam_edge_delta": 10.045
+    }
+  ]
+}
