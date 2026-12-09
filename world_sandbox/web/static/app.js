@@ -1,0 +1,3813 @@
+/**
+ * WorldSandbox V3 — Main Observatory Controller (Zone A)
+ * Coordinates SandboxApiClient, SceneEngine, LensManager, WorkbenchUI, Timeline Dock, HUD & SSE.
+ * ZERO hardcoded sandbox IDs, provider names, or domain markers.
+ */
+
+import { SandboxApiClient } from "./api_client.js";
+import { SceneEngine } from "./scene_engine.js";
+import {
+  normalizeTemporalFieldConfig,
+  evaluateTemporalPointJS,
+  evaluateGeodesicVoyage,
+  resolveObserverFilterVec,
+  unitDirToLatLon,
+} from "./temporal_field_eval.js";
+import { LensManager } from "./lens_manager.js";
+import { TonalAudioEngine } from "./tonal_audio.js";
+import { WorkbenchUI, fmtNum } from "./ui_workbench.js";
+import { getLang, toggleLang, t, tReceipt, tRegime, applyStaticTranslations } from "./i18n.js";
+
+function escHtml(val) {
+  if (val === null || val === undefined) return "";
+  return String(val)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtReadable(val) {
+  if (val === null || val === undefined) return "—";
+  if (typeof val === "boolean") return val ? "true" : "false";
+  if (typeof val === "number") return Number.isInteger(val) ? String(val) : fmtNum(val);
+  if (typeof val === "string") return val;
+  if (Array.isArray(val)) return val.map(fmtReadable).join(", ");
+  if (typeof val === "object") {
+    return Object.entries(val)
+      .map(([k, v]) => `${k}: ${fmtReadable(v)}`)
+      .join(" · ");
+  }
+  return String(val);
+}
+
+const OBSERVER_PERSPECTIVE_MODES = new Set([
+  "armillary",
+  "lunar_lattice",
+  "cyclic_horizon",
+  "unfiltered_planes",
+  "mortal",
+  "structural",
+  "transcendent",
+]);
+
+export function resolveObserverPerspectiveMode(observerObj) {
+  if (!observerObj || typeof observerObj !== "object") {
+    return "mortal";
+  }
+  const explicit =
+    observerObj.perspective_mode ??
+    observerObj.cosmology_model ??
+    observerObj.metadata?.perspective_mode ??
+    observerObj.metadata?.cosmology_model ??
+    observerObj.attrs?.perspective_mode ??
+    observerObj.attrs?.cosmology_model;
+  if (typeof explicit === "string" && explicit.trim()) {
+    return explicit.trim().toLowerCase();
+  }
+
+  const isOmniscientFlag =
+    observerObj.omniscience === true ||
+    observerObj.metadata?.omniscience === true ||
+    observerObj.attrs?.omniscience === true;
+  if (isOmniscientFlag) {
+    return "transcendent";
+  }
+
+  const obsClass = String(observerObj.observer_class ?? "").trim().toLowerCase();
+  if (OBSERVER_PERSPECTIVE_MODES.has(obsClass)) {
+    return obsClass;
+  }
+
+  const semanticTokens = [
+    observerObj.observer_id,
+    observerObj.id,
+    observerObj.observer_class,
+  ]
+    .filter((v) => typeof v === "string" && v.trim())
+    .map((v) => v.trim().toLowerCase());
+
+  for (const tok of semanticTokens) {
+    if (tok.includes("unfiltered_planes") || tok.includes("unfiltered")) {
+      return "unfiltered_planes";
+    }
+    if (tok.includes("lunar_lattice") || tok.includes("lunar")) {
+      return "lunar_lattice";
+    }
+    if (tok.includes("cyclic_horizon") || tok.includes("cyclic")) {
+      return "cyclic_horizon";
+    }
+    if (tok.includes("armillary") || tok.includes("orrery")) {
+      return "armillary";
+    }
+    if (tok.includes("omniscient") || tok.includes("transcendent")) {
+      return "transcendent";
+    }
+    if (tok.includes("structural")) {
+      return "structural";
+    }
+    if (tok.includes("mortal")) {
+      return "mortal";
+    }
+  }
+  return "mortal";
+}
+
+class WorldSandboxApp {
+  constructor() {
+    this.api = new SandboxApiClient("");
+
+    this.state = {
+      sandboxes: [],
+      sandboxId: null,
+      lens: "containment", // containment (primary world) | multiverse (on-demand 3D topology)
+      axisMode: "world_time", // world_time | sequence_order
+      t: 0,
+      prevT: 0,
+      timeBounds: [0, 10],
+      branchId: "main",
+      branches: [],
+      branchLoomOpen: false,
+      branchShadowsEnabled: false,
+      worldlineExtrusionEnabled: false,
+      revisionId: null,
+      compareRevisionId: null,
+      revisions: [],
+      observerId: "omniscient",
+      rootId: null,
+      wPhase: 0,
+      wSlice: 0,
+      sunAngleDeg: 42,
+      augurLensEnabled: false,
+      augurViewEnabled: false,
+      wheelTowerEnabled: false,
+      tonalAudioEnabled: false,
+      lastTemporalRegime: "linear_present",
+      stratumPeel: 0,
+      xrayEnabled: false,
+      autoZoomEnabled: true,
+      showTrajectories: false,
+      playing: false,
+      theme: "light",
+      cinemaMode: false,
+      activePresetId: null,
+      workbenchCollapsed: true,
+      layersPopoverOpen: false,
+      stratumRulerVisible: false,
+      layers: {
+        conceptual: false,
+        unanchored: true,
+        backdrop: true,
+        envelopes: true,
+        distanceRings: false,
+        borders: true,
+        roads: true,
+        vegetation: true,
+        dynamics: true,
+        towers: true,
+        labels: true,
+      },
+      snapshotEvents: [],
+      activeGhostDiff: null,
+
+      selectedEntityId: null,
+      sceneData: null,
+      multiverseData: null,
+      sliceData: null,
+      diffData: null,
+      entityDetail: null,
+      fractalResult: null,
+      fractalDepth: 2,
+      scaleFramesById: new Map(),
+      entityAttrsById: new Map(),
+      factions: [],
+      plugins: { mounted: [], available: [] },
+      registries: {},
+      briefResult: null,
+      feasibilityResult: null,
+      writerBusy: false,
+    };
+
+    this._viewAbort = null;
+    this._entityAbort = null;
+    this._scrubTimer = null;
+    this._scrubOriginT = null;
+    this._playTimer = null;
+    this._sseRefreshTimer = null;
+    this._toastTimer = null;
+    this._timeFlowResetTimer = null;
+    this._lastTimeFlowTs = null;
+    this._lastTimeFlowT = null;
+    this._userToggledTheme = false;
+    this._initialRootApplied = false;
+    this._hasManuallyAscendedToRoot = false;
+
+    // Bidirectional seamless scale-portal state machine (Globe <-> Terrain)
+    this._portalState = "idle"; // idle | transitioning
+    this._portalCooldownUntil = 0;
+    this._presetSuppressUntil = 0;
+    this._portalZoomInDwellStart = null;
+    this._portalZoomOutDwellStart = null;
+    this._portalHintVisible = false;
+    this._portalHintMode = null;
+    this._lastDrillParent = null; // { parentId, childId, anchorEntityId }
+
+    this._cacheDom();
+    this._initModules();
+    this._bindControls();
+    this.boot();
+  }
+
+  _cacheDom() {
+    this.tonalAudio = new TonalAudioEngine();
+
+    this.dom = {
+      html: document.documentElement,
+      workspaceShell: document.getElementById("workspace-shell"),
+      viewportStage: document.getElementById("viewport-stage"),
+      canvasMount: document.getElementById("canvas-mount"),
+      sandboxSelect: document.getElementById("sandbox-select"),
+      observerSelect: document.getElementById("observer-select"),
+      btnRevCompare: document.getElementById("btn-revision-compare"),
+      topologyReturnBar: document.getElementById("topology-return-bar"),
+      btnExitTopology: document.getElementById("btn-exit-topology"),
+      btnCinema: document.getElementById("btn-cinema"),
+      btnExitCinema: document.getElementById("btn-exit-cinema"),
+      cameraPresetsBar: document.getElementById("camera-presets-bar"),
+      btnLang: document.getElementById("btn-lang"),
+      btnTheme: document.getElementById("btn-theme"),
+      btnToggleWorkbench: document.getElementById("btn-toggle-workbench"),
+      iconSun: document.querySelector("#btn-theme .icon-sun"),
+      iconMoon: document.querySelector("#btn-theme .icon-moon"),
+
+      hudLeft: document.getElementById("hud-left"),
+      breadcrumbBar: document.getElementById("breadcrumb-bar"),
+      btnHudLayersPopover: document.getElementById("btn-hud-layers-popover"),
+      hudLayersPopover: document.getElementById("hud-layers-popover"),
+      btnToggleStratumRuler: document.getElementById("btn-toggle-stratum-ruler"),
+      btnResetCamera: document.getElementById("btn-reset-camera"),
+      btnFollowFocus: document.getElementById("btn-follow-focus"),
+      btnAutoZoom: document.getElementById("btn-auto-zoom"),
+      autoZoomLabel: document.getElementById("auto-zoom-label"),
+      hudReceiptPill: document.getElementById("hud-receipt-pill"),
+      hudReceiptText: document.getElementById("hud-receipt-text"),
+      hudScalePill: document.getElementById("hud-scale-pill"),
+      hudScaleText: document.getElementById("hud-scale-text"),
+      hudRegimePill: document.getElementById("hud-regime-pill"),
+      hudRegimeText: document.getElementById("hud-regime-text"),
+      stratumRuler: document.getElementById("stratum-peel-ruler"),
+      stratumRulerCap: document.querySelector("#stratum-peel-ruler .stratum-ruler-cap"),
+      stratumPeelSlider: document.getElementById("stratum-peel-slider"),
+      stratumTrackFill: document.getElementById("stratum-track-fill"),
+      stratumPeelReadout: document.getElementById("stratum-peel-readout"),
+      hudGhostPill: document.getElementById("hud-ghost-pill"),
+      hudGhostText: document.getElementById("hud-ghost-text"),
+      countPhysical: document.getElementById("count-physical"),
+      countConceptual: document.getElementById("count-conceptual"),
+      countUnanchored: document.getElementById("count-unanchored"),
+      sseIndicator: document.getElementById("sse-indicator"),
+      sseLabel: document.getElementById("sse-label"),
+      toast: document.getElementById("viewport-toast"),
+      layerButtons: Array.from(document.querySelectorAll("#layer-toggles-bar .layer-toggle-btn")),
+      wbLandmarkSearch: document.getElementById("wb-landmark-search"),
+      wbSearchClear: document.getElementById("wb-search-clear"),
+      wbSearchResults: document.getElementById("wb-search-results"),
+      layerConceptualState: document.getElementById("layer-conceptual-state"),
+      ghostDiffCard: document.getElementById("ghost-diff-card"),
+      timelineEventTicks: document.getElementById("timeline-event-ticks"),
+      auditPanel: document.getElementById("panel-audit"),
+
+      btnPlay: document.getElementById("btn-play"),
+      iconPlay: document.querySelector("#btn-play .icon-play"),
+      iconPause: document.querySelector("#btn-play .icon-pause"),
+      axisButtons: Array.from(document.querySelectorAll("#axis-mode-toggle .axis-btn")),
+      timeScrubber: document.getElementById("time-scrubber"),
+      revisionMarkers: document.getElementById("revision-markers"),
+      timeReadout: document.getElementById("time-readout"),
+      btnWorldlineExtrusion: document.getElementById("btn-worldline-extrusion"),
+      wPhaseGroup: document.getElementById("w-phase-group"),
+      wPhaseSlider: document.getElementById("w-phase-slider"),
+      wPhaseReadout: document.getElementById("w-phase-readout"),
+      sunAngleSlider: document.getElementById("sun-angle-slider"),
+      btnAugurLens: document.getElementById("btn-augur-lens"),
+      btnAugurView: document.getElementById("btn-augur-view"),
+      btnWheelTower: document.getElementById("btn-wheel-tower"),
+      btnTonalAudio: document.getElementById("btn-tonal-audio"),
+      btnTrajectories: document.getElementById("btn-trajectories"),
+      dockRevLabel: document.getElementById("dock-rev-label"),
+      btnBranchLoom: document.getElementById("btn-branch-loom"),
+      branchLoomBtnLabel: document.getElementById("branch-loom-btn-label"),
+      branchLoomDrawer: document.getElementById("branch-loom-drawer"),
+      loomMetaCount: document.getElementById("loom-meta-count"),
+      btnBranchShadows: document.getElementById("btn-branch-shadows"),
+      btnMultiverse3d: document.getElementById("btn-multiverse-3d"),
+      btnCloseLoom: document.getElementById("btn-close-loom"),
+      branchLoomSvg: document.getElementById("branch-loom-svg"),
+    };
+  }
+
+  _initModules() {
+    this._ensureScalePortalOverlay();
+
+    this.engine = new SceneEngine(this.dom.canvasMount, {
+      onSelectEntity: (eid, nodeData, meta) => this.handleViewportSelect(eid, nodeData, meta),
+      onSelectGhost: (eid, ghostData, meta) => this.showGhostDiffCard(eid, ghostData, meta),
+      onDrillContainer: (eid) => this.drillIntoContainer(eid),
+      onDrillTarget: (eid, targetId, nodeData) => this.triggerSeamlessDiveIn(eid, targetId, nodeData),
+      onCameraTelemetry: (telemetry) => this._handleCameraTelemetry(telemetry),
+      onAutoDrill: (eid) => this.handleAutoDrill(eid),
+      onAutoAscend: () => this.handleAutoAscend(),
+      onAutoFractalStep: (eid, genId) => this.handleAutoFractalStep(eid, genId),
+    });
+
+    this.lensManager = new LensManager(this.engine, {
+      onSelectEntity: (eid) => this.selectEntity(eid),
+      onDrillContainer: (eid) => this.drillIntoContainer(eid),
+    });
+
+    this.workbench = new WorkbenchUI({
+      onSelectEntity: (eid) => this.selectEntity(eid, { focus: true }),
+      onFocusEntity: (eid) => this.engine.focusEntity(eid),
+      onDrillContainer: (eid) => this.drillIntoContainer(eid),
+      onUnfoldFractal: (eid, genId) => this.unfoldFractal(eid, genId),
+      onSetEntityState: (eid, machineId, nextVal) => this.setEntityStateLive(eid, machineId, nextVal),
+      onCollapseModalClaim: (claimId) => this.collapseModalClaimLive(claimId),
+      onMountPlugin: (pid) => this.mountPlugin(pid),
+      onUnmountPlugin: (pid) => this.unmountPlugin(pid),
+      onCompileBrief: (payload) => this.compileBrief(payload),
+      onCheckFeasibility: (payload) => this.checkFeasibility(payload),
+      onCommitCommands: (cmds, msg) => this.commitCommands(cmds, msg),
+      onUploadAsset: (file, bindEid) => this.uploadAsset(file, bindEid),
+      onExportSandbox: () => this.exportSandbox(),
+      onImportSandbox: (file) => this.importSandbox(file),
+      onTabChange: (tab) => {
+        if (tab === "audit") this.refreshAuditData();
+      },
+    });
+  }
+
+  _bindControls() {
+    // Sandbox selector
+    this.dom.sandboxSelect.addEventListener("change", () => {
+      const id = this.dom.sandboxSelect.value;
+      if (id && id !== this.state.sandboxId) {
+        this.switchSandbox(id);
+      }
+    });
+
+    // Observer Lens selector
+    this.dom.observerSelect.addEventListener("change", () => {
+      this.state.observerId = this.dom.observerSelect.value || "omniscient";
+      this.engine.setSimulationContext({ observerId: this.state.observerId });
+      this._syncObserverPerspective({ showToast: true });
+      this.refreshCurrentView({ fitCamera: false });
+      if (this.state.selectedEntityId) this.loadEntityDetail(this.state.selectedEntityId);
+    });
+
+    // Branch Loom expand/collapse & actions
+    this.dom.btnBranchLoom?.addEventListener("click", () => {
+      this.setBranchLoomOpen(!this.state.branchLoomOpen);
+    });
+    this.dom.btnCloseLoom?.addEventListener("click", () => {
+      this.setBranchLoomOpen(false);
+    });
+    this.dom.btnBranchShadows?.addEventListener("click", () => {
+      this.setBranchShadows(!this.state.branchShadowsEnabled);
+    });
+    this.dom.btnMultiverse3d?.addEventListener("click", () => {
+      if (this.state.lens === "multiverse") {
+        this.exitMultiverseTopology();
+      } else {
+        this.enterMultiverseTopology();
+      }
+    });
+    this.dom.btnExitTopology?.addEventListener("click", () => {
+      this.exitMultiverseTopology();
+    });
+
+    // Right-edge Architectural Stratum Peel Ruler
+    this.dom.stratumPeelSlider?.addEventListener("input", () => {
+      this.setStratumPeel(Number(this.dom.stratumPeelSlider.value));
+    });
+    this.dom.stratumPeelReadout?.addEventListener("click", () => {
+      this.setStratumPeel(0);
+    });
+    this.dom.stratumRulerCap?.addEventListener("dblclick", () => {
+      this.setStratumPeel(0);
+    });
+
+    // Revision Compare toggle
+    this.dom.btnRevCompare.addEventListener("click", () => {
+      if (this.state.compareRevisionId) {
+        this.state.compareRevisionId = null;
+        this.hideGhostDiffCard();
+      } else {
+        this.state.compareRevisionId = this._pickCompareRevision();
+      }
+      this._syncRevisionCompareUI();
+      this.refreshCurrentView({ fitCamera: false });
+    });
+
+    // Viewport Quick Layer Toggles
+    for (const btn of this.dom.layerButtons) {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.layer;
+        if (!key || !(key in this.state.layers)) return;
+        this.state.layers[key] = !this.state.layers[key];
+        this._syncLayerTogglesUI();
+        this._applyLayerVisibility();
+      });
+    }
+
+    // Fallback click listener for CSS2D revision ghost labels
+    this.dom.canvasMount?.addEventListener("click", (e) => {
+      const ghostEl = e.target?.closest?.(".scene-label.is-ghost");
+      if (!ghostEl) return;
+      const ghosts = Array.isArray(this.state.sceneData?.ghost_nodes) ? this.state.sceneData.ghost_nodes : [];
+      if (ghosts.length === 0) return;
+      const explicitId = ghostEl.dataset?.entityId || null;
+      const labelText = (ghostEl.textContent || "").trim();
+      const matched =
+        (explicitId ? ghosts.find((g) => g.id === explicitId) : null) ||
+        ghosts.find((g) => labelText.startsWith(g.name || g.id));
+      if (matched) {
+        e.stopPropagation();
+        this.showGhostDiffCard(matched.id, matched, { isGhost: true });
+      }
+    });
+
+    // Cinema Mode toggle button + floating restore pill + H keyboard shortcut
+    this.dom.btnCinema?.addEventListener("click", () => {
+      this.setCinemaMode(!this.state.cinemaMode);
+    });
+    this.dom.btnExitCinema?.addEventListener("click", () => {
+      this.setCinemaMode(false);
+    });
+    window.addEventListener("keydown", (e) => {
+      const tag = (e.target?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "h" || e.key === "H") {
+        e.preventDefault();
+        this.setCinemaMode(!this.state.cinemaMode);
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        this.engine.fitCameraToContent(false);
+        this.showToast(t("toast.resetView"), "info");
+      } else if (e.key >= "1" && e.key <= "9") {
+        const presets = Array.isArray(this.state.sceneData?.camera_presets)
+          ? this.state.sceneData.camera_presets
+          : [];
+        const idx = Number(e.key) - 1;
+        if (idx >= 0 && idx < presets.length) {
+          e.preventDefault();
+          this.applyCameraPreset(presets[idx]);
+        }
+      } else if (e.key === "Escape") {
+        if (this.state.cinemaMode) {
+          e.preventDefault();
+          this.setCinemaMode(false);
+        } else if (this.state.lens === "multiverse") {
+          e.preventDefault();
+          this.exitMultiverseTopology();
+        } else if (this.state.layersPopoverOpen) {
+          e.preventDefault();
+          this.setLayersPopoverOpen(false);
+        } else if (this.state.branchLoomOpen) {
+          e.preventDefault();
+          this.setBranchLoomOpen(false);
+        } else if (this.state.activeGhostDiff) {
+          e.preventDefault();
+          this.hideGhostDiffCard();
+        } else if (this.dom.wbSearchResults && !this.dom.wbSearchResults.classList.contains("hidden")) {
+          e.preventDefault();
+          this.dom.wbSearchResults.classList.add("hidden");
+        } else if (!this.state.workbenchCollapsed) {
+          e.preventDefault();
+          this.setWorkbenchCollapsed(true);
+        }
+      }
+    });
+
+    // Landmark Quick-Search inside Right Workbench Drawer
+    this.dom.wbLandmarkSearch?.addEventListener("input", () => {
+      this._renderLandmarkSearchResults(this.dom.wbLandmarkSearch.value);
+    });
+    this.dom.wbLandmarkSearch?.addEventListener("focus", () => {
+      if ((this.dom.wbLandmarkSearch.value || "").trim()) {
+        this._renderLandmarkSearchResults(this.dom.wbLandmarkSearch.value);
+      }
+    });
+    this.dom.wbLandmarkSearch?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        this.dom.wbLandmarkSearch.value = "";
+        this._renderLandmarkSearchResults("");
+        this.dom.wbLandmarkSearch.blur();
+      } else if (e.key === "Enter") {
+        const firstBtn = this.dom.wbSearchResults?.querySelector(".wb-search-item[data-entity-id]");
+        if (firstBtn) {
+          e.preventDefault();
+          firstBtn.click();
+        }
+      }
+    });
+    this.dom.wbSearchClear?.addEventListener("click", () => {
+      if (this.dom.wbLandmarkSearch) {
+        this.dom.wbLandmarkSearch.value = "";
+        this.dom.wbLandmarkSearch.focus();
+      }
+      this._renderLandmarkSearchResults("");
+    });
+    document.addEventListener("pointerdown", (e) => {
+      const wrap = document.getElementById("wb-search-wrap");
+      if (wrap && !wrap.contains(e.target)) {
+        this.dom.wbSearchResults?.classList.add("hidden");
+      }
+    });
+
+    // Language toggle (zh-CN / EN)
+    this.dom.btnLang?.addEventListener("click", () => {
+      toggleLang();
+      this._applyLanguage();
+      this.refreshCurrentView({ fitCamera: false });
+    });
+
+    // Theme toggle
+    this.dom.btnTheme.addEventListener("click", () => {
+      this._userToggledTheme = true;
+      const next = this.state.theme === "light" ? "dark" : "light";
+      this.setTheme(next);
+    });
+
+    // Workbench collapse toggle
+    this.dom.btnToggleWorkbench.addEventListener("click", () => {
+      this.setWorkbenchCollapsed(!this.state.workbenchCollapsed);
+    });
+
+    // HUD buttons
+    this.dom.btnResetCamera.addEventListener("click", () => {
+      this.engine.fitCameraToContent(false);
+    });
+
+    this.dom.cameraPresetsBar?.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        this.dom.cameraPresetsBar.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    this.dom.btnHudLayersPopover?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.setLayersPopoverOpen(!this.state.layersPopoverOpen);
+    });
+
+    this.dom.btnToggleStratumRuler?.addEventListener("click", () => {
+      this.setStratumRulerVisible(!this.state.stratumRulerVisible);
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.state.layersPopoverOpen) return;
+      if (this.dom.hudLeft && this.dom.hudLeft.contains(e.target)) return;
+      this.setLayersPopoverOpen(false);
+    });
+
+    this.dom.btnFollowFocus.addEventListener("click", () => {
+      this.followPrimaryEntity();
+    });
+
+    this.dom.btnAutoZoom?.addEventListener("click", () => {
+      this.state.autoZoomEnabled = !this.state.autoZoomEnabled;
+      this.engine.setAutoZoom(this.state.autoZoomEnabled);
+      this._syncAutoZoomUI();
+    this._syncLayerTogglesUI();
+    if (this.state.activeGhostDiff) {
+      this._renderGhostDiffCard();
+    }
+    });
+
+    this.dom.hudReceiptPill.addEventListener("click", () => {
+      if (this.state.workbenchCollapsed) this.setWorkbenchCollapsed(false);
+      this.workbench.setActiveTab("audit");
+    });
+
+    // Timeline Dock controls
+    this.dom.btnPlay.addEventListener("click", () => {
+      this.setPlaying(!this.state.playing);
+    });
+
+    for (const btn of this.dom.axisButtons) {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.axisMode;
+        if (!mode || mode === this.state.axisMode) return;
+        this.state.axisMode = mode;
+        this._syncAxisModeUI();
+        this.refreshCurrentView({ fitCamera: false });
+      });
+    }
+
+    this.dom.timeScrubber.addEventListener("input", () => {
+      const nextT = Number(this.dom.timeScrubber.value);
+      if (this._scrubOriginT === null) {
+        this._scrubOriginT = this.state.t;
+        this.state.prevT = this._scrubOriginT;
+      }
+      this.state.t = nextT;
+      this._updateTimeReadout();
+      this._emitTimeFlow(nextT);
+      this._updateLoomPlayhead();
+      this.engine.setSimulationContext({ t: nextT });
+      this._scheduleScrubRefresh();
+    });
+
+    this.dom.btnWorldlineExtrusion?.addEventListener("click", () => {
+      this.setWorldlineExtrusion(!this.state.worldlineExtrusionEnabled);
+    });
+
+    this.dom.wPhaseSlider?.addEventListener("input", () => {
+      this.setWPhase(Number(this.dom.wPhaseSlider.value), { refresh: true });
+    });
+
+    this.dom.wPhaseReadout?.addEventListener("click", () => {
+      this.setWPhase(0, { refresh: true });
+    });
+
+    this.dom.sunAngleSlider?.addEventListener("input", () => {
+      this.setSunAngleDeg(Number(this.dom.sunAngleSlider.value));
+    });
+
+    this.dom.btnAugurLens?.addEventListener("click", () => {
+      this.setAugurLens(!this.state.augurLensEnabled);
+    });
+
+    this.dom.btnAugurView?.addEventListener("click", () => {
+      this.setAugurView(!this.state.augurViewEnabled);
+    });
+
+    this.dom.btnWheelTower?.addEventListener("click", () => {
+      this.setWheelToTower(!this.state.wheelTowerEnabled);
+    });
+
+    this.dom.btnTonalAudio?.addEventListener("click", () => {
+      this.setTonalAudio(!this.state.tonalAudioEnabled);
+    });
+
+    this.dom.btnTrajectories.addEventListener("click", () => {
+      this.state.showTrajectories = !this.state.showTrajectories;
+      this.dom.btnTrajectories.classList.toggle("active", this.state.showTrajectories);
+      this.dom.btnTrajectories.setAttribute("aria-pressed", this.state.showTrajectories ? "true" : "false");
+      this.refreshCurrentView({ fitCamera: false });
+    });
+  }
+
+  /* ==================== BOOT & SANDBOX SWITCH ==================== */
+
+  async boot() {
+    this.setWorkbenchCollapsed(true);
+    this.setStratumRulerVisible(false);
+    this._applyLanguage();
+    this._syncLayerTogglesUI();
+    this._applyLayerVisibility();
+    try {
+      const { sandboxes, active_id } = await this.api.listSandboxes();
+      this.state.sandboxes = sandboxes;
+      this._renderSandboxSelect();
+
+      const urlSb = new URLSearchParams(window.location.search).get("sandbox_id");
+      const hasUrlSb = urlSb && sandboxes.some((s) => (s.id || s.sandbox_id) === urlSb);
+      const chosenId = (hasUrlSb ? urlSb : null) || active_id || sandboxes[0]?.id || null;
+      if (chosenId) {
+        this.dom.sandboxSelect.value = chosenId;
+        await this.switchSandbox(chosenId);
+      } else {
+        this.showToast(t("toast.noSandboxes"), "info");
+        this.workbench.renderBuild({ sceneData: null, registries: {}, currentTime: 0 });
+      }
+    } catch (err) {
+      this.showToast(t("toast.listFailed", { msg: err.message }), "error");
+    }
+  }
+
+  _applyLanguage() {
+    applyStaticTranslations(document);
+    this._syncAutoZoomUI();
+    this._syncRevisionCompareUI();
+    this._syncBranchLoomUI();
+    this._updateTimeReadout();
+    const connected = !this.dom.sseIndicator?.classList.contains("disconnected");
+    if (this.dom.sseLabel) {
+      this.dom.sseLabel.textContent = connected ? t("hud.sse.live") : t("hud.sse.offline");
+    }
+    if (this.state.sceneData) {
+      this._syncSceneHUD(this.state.sceneData);
+    } else {
+      this._updateReceiptPill(null);
+    }
+    this._renderAllPanels();
+  }
+
+  _syncAutoZoomUI() {
+    if (!this.dom.btnAutoZoom) return;
+    this.dom.btnAutoZoom.classList.toggle("active", this.state.autoZoomEnabled);
+    this.dom.btnAutoZoom.setAttribute("aria-pressed", this.state.autoZoomEnabled ? "true" : "false");
+    if (this.dom.autoZoomLabel) {
+      this.dom.autoZoomLabel.textContent = this.state.autoZoomEnabled ? t("hud.autoZoomOn") : t("hud.autoZoomOff");
+    }
+  }
+
+  async switchSandbox(sandboxId, options = {}) {
+    const seamless = options?.seamlessTransition || null;
+    this.setPlaying(false);
+    this._abortPending();
+    this._portalZoomInDwellStart = null;
+    this._portalZoomOutDwellStart = null;
+    if (!seamless) {
+      this._hidePortalHint();
+      this._portalCooldownUntil = performance.now() + 1800;
+      if (this._lastDrillParent && this._lastDrillParent.childId !== sandboxId) {
+        this._lastDrillParent = null;
+      }
+    }
+
+    this.state.sandboxId = sandboxId;
+    if (this.dom.sandboxSelect && this.dom.sandboxSelect.value !== sandboxId) {
+      this.dom.sandboxSelect.value = sandboxId;
+    }
+    this.state.branchId = "main";
+    this.state.branches = [];
+    this.state.revisionId = null;
+    this.state.compareRevisionId = null;
+    this.state.revisions = [];
+    this.state.observerId = "omniscient";
+    this.state.rootId = null;
+    this.state.activePresetId = null;
+    this._initialRootApplied = false;
+    this._hasManuallyAscendedToRoot = false;
+    this.state.selectedEntityId = null;
+    this.state.entityDetail = null;
+    this.state.fractalResult = null;
+    this.state.fractalDepth = 2;
+    this.state.scaleFramesById = new Map();
+    this.state.entityAttrsById = new Map();
+    this.state.sandboxMetadata = {};
+    this.state.briefResult = null;
+    this.state.feasibilityResult = null;
+    this.state.lens = "containment";
+    this.state.branchLoomOpen = false;
+    this.state.branchShadowsEnabled = false;
+    this.state.worldlineExtrusionEnabled = false;
+    this.state.xrayEnabled = false;
+    this.state.showTrajectories = false;
+    this.state.wPhase = 0;
+    this.state.wSlice = 0;
+    this.state.stratumPeel = 0;
+    this.state.t = 0;
+    this.state.prevT = 0;
+    this._scrubOriginT = null;
+    this._lastTimeFlowTs = null;
+    this._lastTimeFlowT = null;
+    this.state.snapshotEvents = [];
+    this.state.multiverseData = null;
+    this.state.sliceData = null;
+    this.hideGhostDiffCard();
+
+    this.dom.btnTrajectories?.classList.remove("active");
+    this.dom.btnTrajectories?.setAttribute("aria-pressed", "false");
+    this.setWPhase(0, { refresh: false });
+    this.setAugurLens(false);
+    this.setAugurView(false);
+    this.setWheelToTower(false);
+    this.setStratumPeel(0);
+    this._syncWorldlineExtrusionUI();
+    this._syncTopologyUI();
+    this._syncBranchLoomUI();
+    this._syncRevisionCompareUI();
+    this.lensManager.setWorldlineExtrusion?.(false, null);
+    this.lensManager.setBranchShadows?.(false, null);
+    this.engine.setBranchShadows?.(false, null);
+    this.engine.setTimeFlow?.(0, 0);
+
+    this.engine.setSimulationContext({
+      sandboxId,
+      t: 0,
+      wSlice: 0,
+      observerId: "omniscient",
+      revisionId: "rev_0",
+      xray: false,
+    });
+    this.engine.setSelectedEntity(null);
+    this.lensManager.resetHistory();
+
+    // Connect live SSE stream for this sandbox
+    this.api.connectEvents(sandboxId, {
+      onStatus: (connected) => {
+        this.dom.sseIndicator.classList.toggle("disconnected", !connected);
+        this.dom.sseLabel.textContent = connected ? t("hud.sse.live") : t("hud.sse.offline");
+      },
+      onEvent: (evt) => {
+        if (evt.type === "heartbeat") return;
+        this._scheduleSseRefresh(evt);
+      },
+    });
+
+    // Fetch registries + snapshot metadata (scale_frames & generic entity attrs) before initial scene render
+    const [registries] = await Promise.all([
+      this.api.getRegistries(sandboxId),
+      this._loadSnapshotIndex(sandboxId),
+      this._loadSandboxBranches(sandboxId),
+    ]);
+    this.state.registries = registries || {};
+
+    const sandboxRec = Array.isArray(this.state.sandboxes)
+      ? this.state.sandboxes.find((s) => (s.id || s.sandbox_id) === sandboxId)
+      : null;
+    const defaultObsId =
+      this.state.sandboxMetadata?.default_observer_id ??
+      sandboxRec?.metadata?.default_observer_id;
+    if (typeof defaultObsId === "string" && defaultObsId.trim()) {
+      this.state.observerId = defaultObsId.trim();
+      this.engine.setSimulationContext({ observerId: this.state.observerId });
+    }
+
+    await this.refreshCurrentView({ fitCamera: true, useDefaultTime: true });
+    if (seamless) {
+      this._applySeamlessLandingCamera(seamless);
+    }
+    await this.refreshAuditData();
+    this._renderAllPanels();
+  }
+
+  async _loadSnapshotIndex(sandboxId) {
+    try {
+      const snap = await this.api.getSnapshot(sandboxId);
+      const frames = new Map();
+      for (const sf of Array.isArray(snap?.scale_frames) ? snap.scale_frames : []) {
+        const fid = sf.frame_id || sf.id;
+        if (fid) frames.set(fid, sf);
+      }
+      const attrsMap = new Map();
+      for (const ent of Array.isArray(snap?.entities) ? snap.entities : []) {
+        const eid = ent.entity_id || ent.id;
+        if (eid && ent.attrs && typeof ent.attrs === "object") {
+          attrsMap.set(eid, ent.attrs);
+        }
+      }
+      this.state.scaleFramesById = frames;
+      this.state.entityAttrsById = attrsMap;
+      this.state.snapshotEvents = Array.isArray(snap?.events) ? snap.events : [];
+      this.state.sandboxMetadata =
+        snap?.metadata && typeof snap.metadata === "object" ? snap.metadata : {};
+    } catch {
+      this.state.scaleFramesById = new Map();
+      this.state.entityAttrsById = new Map();
+      this.state.snapshotEvents = [];
+      this.state.sandboxMetadata = {};
+    }
+  }
+
+  async _loadSandboxBranches(sandboxId) {
+    try {
+      const mv = await this.api.getMultiverseView(sandboxId, { observer_id: this.state.observerId });
+      this.state.multiverseData = mv || null;
+      const branches = Array.isArray(mv?.branches) ? mv.branches : [];
+      this.state.branches = branches;
+      this._syncBranchLoomUI();
+    } catch {
+      this.state.multiverseData = null;
+      this.state.branches = [];
+      this._syncBranchLoomUI();
+    }
+  }
+
+  /* ==================== CORE VIEW REFRESH ==================== */
+
+  async refreshCurrentView({ fitCamera = false, useDefaultTime = false } = {}) {
+    if (!this.state.sandboxId) return;
+    if (this._viewAbort) this._viewAbort.abort();
+    const controller = new AbortController();
+    this._viewAbort = controller;
+
+    try {
+      if (this.state.lens === "multiverse") {
+        const mv = await this.api.getMultiverseView(
+          this.state.sandboxId,
+          { observer_id: this.state.observerId },
+          controller.signal
+        );
+        this.state.multiverseData = mv;
+        if (Array.isArray(mv.branches)) {
+          this.state.branches = mv.branches;
+          this._syncBranchLoomUI();
+        }
+        this._updateReceiptPill(mv.receipt);
+        await this.lensManager.renderMultiverse(mv, { fitCamera });
+      } else {
+        // Containment lens (/view/scene + optional /view/diff)
+        const query = {
+          t: useDefaultTime ? null : this.state.t,
+          axis_mode: this.state.axisMode,
+          branch_id: this.state.branchId,
+          revision_id: this.state.revisionId,
+          compare_revision_id: this.state.compareRevisionId,
+          observer_id: this.state.observerId,
+          root_id: this.state.rootId,
+          w_slice: this.state.wSlice,
+        };
+
+        const scene = await this.api.getSceneView(this.state.sandboxId, query, controller.signal);
+
+        // Preserve warm-white architectural sandbox as default theme; user switches dark mode via theme button
+
+        // Generic initial_root_id landing: auto-drill into declared starting container on initial sandbox load
+        if (
+          useDefaultTime &&
+          !this.state.rootId &&
+          !this._initialRootApplied &&
+          !this._hasManuallyAscendedToRoot &&
+          typeof scene?.initial_root_id === "string" &&
+          scene.initial_root_id.trim()
+        ) {
+          this._initialRootApplied = true;
+          this.state.rootId = scene.initial_root_id.trim();
+          return await this.refreshCurrentView({ fitCamera: true, useDefaultTime: true });
+        }
+
+        if (Array.isArray(scene?.nodes)) {
+          for (const n of scene.nodes) {
+            const cachedAttrs = this.state.entityAttrsById.get(n.id);
+            if (cachedAttrs && !n.attrs) {
+              n.attrs = cachedAttrs;
+            }
+          }
+        }
+        this.state.sceneData = scene;
+
+        // Sync returned query bounds, revisions, observers, conditional controls
+        if (Array.isArray(scene.time_bounds) && scene.time_bounds.length === 2) {
+          this.state.timeBounds = [Number(scene.time_bounds[0]) || 0, Number(scene.time_bounds[1]) || 10];
+        }
+        if (useDefaultTime && scene.query && scene.query.t !== undefined && scene.query.t !== null) {
+          this.state.t = Number(scene.query.t) || 0;
+          this.state.prevT = this.state.t;
+        }
+        if (scene.query?.revision_id && !this.state.revisionId) {
+          this.state.revisionId = scene.query.revision_id;
+        }
+        if (Array.isArray(scene.revisions)) {
+          this.state.revisions = scene.revisions;
+        }
+
+        this.engine.setSimulationContext({
+          t: this.state.t,
+          wSlice: this.state.wSlice,
+          observerId: this.state.observerId,
+          revisionId: this.state.revisionId || "rev_0",
+          effectiveTemporalRegimes: scene.effective_temporal_regimes || {},
+          groundingSummary: scene.grounding_summary || null,
+          contagionSummary: scene.contagion_summary || null,
+        });
+
+        // Fetch /view/diff if trajectories toggled or time changed
+        let diffData = null;
+        if (this.state.showTrajectories || Math.abs(this.state.t - this.state.prevT) > 0.01) {
+          try {
+            const tFrom = this.state.showTrajectories ? this.state.timeBounds[0] : Math.min(this.state.prevT, this.state.t);
+            const tTo = this.state.showTrajectories ? this.state.timeBounds[1] : Math.max(this.state.prevT, this.state.t);
+            diffData = await this.api.getDiffView(
+              this.state.sandboxId,
+              {
+                t_from: tFrom,
+                t_to: tTo,
+                branch_id: this.state.branchId,
+                revision_id: this.state.revisionId,
+                observer_id: this.state.observerId,
+              },
+              controller.signal
+            );
+            this.state.diffData = diffData;
+          } catch {
+            diffData = null;
+          }
+        }
+
+        this._syncSceneHUD(scene);
+        await this.lensManager.renderContainment(scene, {
+          diffData,
+          showTrajectories: this.state.showTrajectories,
+          fitCamera,
+        });
+        this.state.prevT = this.state.t;
+        this._scrubOriginT = null;
+        this._applyLayerVisibility();
+
+        // Re-overlay fractal if still active on selected entity
+        if (this.state.fractalResult && this.state.selectedEntityId) {
+          this.lensManager.renderFractalOverlay(this.state.selectedEntityId, this.state.fractalResult);
+        }
+
+        // Keep in-place dimensional instruments synchronized with the primary world
+        if (this.state.stratumPeel > 0) {
+          this.engine.setStratumPeel?.(this.state.stratumPeel);
+        }
+        if (Math.abs(this.state.wPhase) > 0.001) {
+          this.engine.setWPhase?.(this.state.wPhase);
+        }
+        if (this.state.branchShadowsEnabled) {
+          this.lensManager.setBranchShadows?.(true, this.state.multiverseData);
+          this.engine.setBranchShadows?.(true, this.state.multiverseData);
+        }
+        if (this.state.worldlineExtrusionEnabled) {
+          await this._refreshWorldlineExtrusion(controller.signal);
+        }
+        this._syncBranchLoomUI();
+      }
+
+      this._renderAllPanels();
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      this.showToast(t("toast.viewError", { msg: err.message }), "error");
+    }
+  }
+
+  /* ==================== VIEWPORT LAYERS & GHOST REVISION DIFF ==================== */
+
+  _syncLayerTogglesUI() {
+    for (const btn of this.dom.layerButtons || []) {
+      const key = btn.dataset.layer;
+      if (!key || !(key in this.state.layers)) continue;
+      const on = Boolean(this.state.layers[key]);
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    if (this.dom.layerConceptualState) {
+      this.dom.layerConceptualState.textContent = this.state.layers.conceptual
+        ? t("hud.layer.expanded")
+        : t("hud.layer.folded");
+    }
+  }
+
+  _applyLayerVisibility() {
+    this.engine.setConceptualVisible?.(this.state.layers.conceptual);
+    this.engine.setUnanchoredVisible?.(this.state.layers.unanchored);
+    this.engine.setBackdropVisible?.(this.state.layers.backdrop);
+    this.engine.setEnvelopesVisible?.(this.state.layers.envelopes);
+    const backdrop = this.engine._backdropInstance;
+    if (backdrop?.setDistanceRingsVisible) {
+      backdrop.setDistanceRingsVisible(Boolean(this.state.layers.distanceRings));
+    }
+    if (backdrop?.setOverlayVisibility) {
+      backdrop.setOverlayVisibility("borders", Boolean(this.state.layers.borders));
+      backdrop.setOverlayVisibility("roads", Boolean(this.state.layers.roads));
+      backdrop.setOverlayVisibility("rivers", Boolean(this.state.layers.roads));
+      backdrop.setOverlayVisibility("vegetation", Boolean(this.state.layers.vegetation));
+      backdrop.setOverlayVisibility("dynamics", Boolean(this.state.layers.dynamics));
+      backdrop.setOverlayVisibility("towers", Boolean(this.state.layers.towers));
+    }
+    this.engine.setLabelsVisible?.(Boolean(this.state.layers.labels));
+  }
+
+  _renderLandmarkSearchResults(rawQuery) {
+    const resultsEl = this.dom.wbSearchResults;
+    const clearBtn = this.dom.wbSearchClear;
+    if (!resultsEl) return;
+
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (clearBtn) clearBtn.classList.toggle("hidden", !q);
+    if (!q) {
+      resultsEl.innerHTML = "";
+      resultsEl.classList.add("hidden");
+      return;
+    }
+
+    const nodes = Array.isArray(this.state.sceneData?.nodes) ? this.state.sceneData.nodes : [];
+    const nameById = new Map(nodes.map((n) => [n.id, n.observed_form?.label_override || n.name || n.id]));
+    const matches = [];
+    for (const n of nodes) {
+      const displayName = String(n.observed_form?.label_override || n.name || n.id || "");
+      const attrs = n.attrs || {};
+      const haystacks = [
+        displayName,
+        n.id,
+        attrs.short_label,
+        attrs.name_en,
+        attrs.name_zh,
+        attrs.province,
+        attrs.region,
+        attrs.culture,
+        n.type,
+      ]
+        .filter(Boolean)
+        .map((s) => String(s).toLowerCase());
+
+      let score = 0;
+      if (displayName.toLowerCase() === q || String(n.id).toLowerCase() === q) score = 100;
+      else if (displayName.toLowerCase().startsWith(q)) score = 70;
+      else if (haystacks.some((h) => h.startsWith(q))) score = 50;
+      else if (haystacks.some((h) => h.includes(q))) score = 25;
+      if (score === 0) continue;
+
+      const style = String(attrs.visual_style || attrs.style || "").toLowerCase();
+      if (style === "landmark_anchor" || style === "cartographic_pin") score += 12;
+      else if (style === "city_major") score += 8;
+      else if (style === "region_label") score += 5;
+
+      const parentName = n.parent_id ? nameById.get(n.parent_id) || "" : "";
+      const metaParts = [attrs.province || attrs.region || parentName, attrs.culture || n.type].filter(Boolean);
+      matches.push({ node: n, displayName, metaText: metaParts.join(" · "), score });
+    }
+
+    matches.sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName));
+    const top = matches.slice(0, 24);
+    resultsEl.innerHTML = "";
+
+    if (top.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "wb-search-empty";
+      empty.textContent = t("search.empty");
+      resultsEl.appendChild(empty);
+      resultsEl.classList.remove("hidden");
+      return;
+    }
+
+    for (const item of top) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "wb-search-item";
+      btn.dataset.entityId = item.node.id;
+      btn.setAttribute("role", "option");
+
+      const main = document.createElement("span");
+      main.className = "wb-search-item-main";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "wb-search-item-name";
+      nameSpan.textContent = item.displayName;
+      main.appendChild(nameSpan);
+      if (item.metaText) {
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "wb-search-item-meta";
+        metaSpan.textContent = item.metaText;
+        main.appendChild(metaSpan);
+      }
+
+      const flySpan = document.createElement("span");
+      flySpan.className = "wb-search-item-fly";
+      flySpan.textContent = t("search.flyTo");
+
+      btn.appendChild(main);
+      btn.appendChild(flySpan);
+      btn.addEventListener("click", () => {
+        resultsEl.classList.add("hidden");
+        this.selectEntity(item.node.id);
+        this.engine.focusEntity(item.node.id);
+      });
+      resultsEl.appendChild(btn);
+    }
+    resultsEl.classList.remove("hidden");
+  }
+
+
+  handleViewportSelect(entityId, nodeData = null, meta = null) {
+    if (this.state.layersPopoverOpen) this.setLayersPopoverOpen(false);
+    const isGhost = Boolean(
+      meta?.isGhost === true ||
+      meta?.userData?.isGhost === true ||
+      nodeData?.isGhost === true ||
+      nodeData?.userData?.isGhost === true ||
+      (Array.isArray(nodeData?.badges) && nodeData.badges.includes("revision_ghost"))
+    );
+    if (isGhost) {
+      this.showGhostDiffCard(entityId, nodeData, meta);
+      return;
+    }
+    this.selectEntity(entityId);
+  }
+
+  showGhostDiffCard(entityId, ghostNodeData = null, meta = null) {
+    const ghosts = Array.isArray(this.state.sceneData?.ghost_nodes) ? this.state.sceneData.ghost_nodes : [];
+    const nodes = Array.isArray(this.state.sceneData?.nodes) ? this.state.sceneData.nodes : [];
+    const resolvedId = entityId || ghostNodeData?.id || meta?.entityId || null;
+    const ghostNode =
+      (ghostNodeData && (ghostNodeData.id || ghostNodeData.name) ? ghostNodeData : null) ||
+      (resolvedId ? ghosts.find((g) => g.id === resolvedId) : null);
+    if (!ghostNode) return;
+    const liveNode = resolvedId ? nodes.find((n) => n.id === resolvedId) || null : null;
+    this.state.activeGhostDiff = {
+      entityId: resolvedId || ghostNode.id,
+      ghostNode,
+      liveNode,
+    };
+    this._renderGhostDiffCard();
+  }
+
+  hideGhostDiffCard() {
+    this.state.activeGhostDiff = null;
+    if (this.dom.ghostDiffCard) {
+      this.dom.ghostDiffCard.classList.add("hidden");
+      this.dom.ghostDiffCard.innerHTML = "";
+    }
+  }
+
+  _renderGhostDiffCard() {
+    const card = this.dom.ghostDiffCard;
+    const info = this.state.activeGhostDiff;
+    if (!card || !info?.ghostNode) return;
+
+    const { entityId, ghostNode, liveNode } = info;
+    const nodes = Array.isArray(this.state.sceneData?.nodes) ? this.state.sceneData.nodes : [];
+    const nameMap = new Map(nodes.map((n) => [n.id, n.name || n.id]));
+    const oldRev = ghostNode.ghost_from_revision || this.state.compareRevisionId || t("scene.priorRev");
+    const curRev = this.state.revisionId || "latest";
+
+    const fmtCoords = (node) => {
+      const c = node?.spatial_anchor?.coords;
+      return Array.isArray(c) ? `[${c.map((v) => fmtNum(v)).join(", ")}]` : t("inspect.unanchored");
+    };
+    const fmtContainer = (node) => {
+      const pid = node?.spatial_anchor?.container_id || node?.parent_id;
+      return pid ? nameMap.get(pid) || pid : t("inspect.rootNone");
+    };
+    const fmtExistence = (node) => {
+      if (!node) return t("ghostDiff.removedInCurrent");
+      return node.in_world_exists === false ? t("inspect.nonExistent") : node.ontological_mode || "existent";
+    };
+    const fmtStates = (node) => {
+      const st = node?.states;
+      if (!st || typeof st !== "object" || Object.keys(st).length === 0) return "—";
+      return Object.entries(st)
+        .map(([k, v]) => `${k}=${fmtReadable(v)}`)
+        .join(", ");
+    };
+
+    const rows = [
+      {
+        label: t("ghostDiff.field.name"),
+        oldVal: ghostNode.name || entityId,
+        curVal: liveNode ? liveNode.name || entityId : t("ghostDiff.removedInCurrent"),
+      },
+      {
+        label: t("ghostDiff.field.container"),
+        oldVal: fmtContainer(ghostNode),
+        curVal: liveNode ? fmtContainer(liveNode) : "—",
+      },
+      {
+        label: t("ghostDiff.field.coords"),
+        oldVal: fmtCoords(ghostNode),
+        curVal: liveNode ? fmtCoords(liveNode) : "—",
+      },
+      {
+        label: t("ghostDiff.field.stratum"),
+        oldVal: String(ghostNode.spatial_anchor?.stratum ?? 0),
+        curVal: liveNode ? String(liveNode.spatial_anchor?.stratum ?? 0) : "—",
+      },
+      {
+        label: t("ghostDiff.field.zone"),
+        oldVal: ghostNode.zone || "—",
+        curVal: liveNode ? liveNode.zone || "—" : "—",
+      },
+      {
+        label: t("ghostDiff.field.existence"),
+        oldVal: fmtExistence(ghostNode),
+        curVal: fmtExistence(liveNode),
+      },
+      {
+        label: t("ghostDiff.field.states"),
+        oldVal: fmtStates(ghostNode),
+        curVal: liveNode ? fmtStates(liveNode) : "—",
+      },
+    ];
+
+    const changedRows = rows.filter((r) => r.oldVal !== r.curVal);
+    const displayRows = changedRows.length > 0 ? changedRows : rows.slice(0, 3);
+
+    card.innerHTML = `
+      <div class="ghost-diff-head">
+        <div class="ghost-diff-title-wrap">
+          <span class="ghost-diff-kicker">${escHtml(t("ghostDiff.title"))} · ${escHtml(oldRev)} → ${escHtml(curRev)}</span>
+          <h3 class="ghost-diff-name">${escHtml(ghostNode.name || entityId)}</h3>
+        </div>
+        <button type="button" class="ghost-diff-close" data-ghost-close="1" title="${escHtml(t("ghostDiff.close"))}" aria-label="${escHtml(t("ghostDiff.close"))}">×</button>
+      </div>
+      ${
+        changedRows.length === 0
+          ? `<div class="wb-muted">${escHtml(t("ghostDiff.noChanges"))}</div>`
+          : ""
+      }
+      <div class="ghost-diff-table">
+        ${displayRows
+          .map((r) => {
+            const changed = r.oldVal !== r.curVal;
+            return `
+              <div class="ghost-diff-row ${changed ? "is-changed" : ""}">
+                <div class="ghost-diff-row-head">
+                  <span class="ghost-diff-field">${escHtml(r.label)}</span>
+                  <span class="chip ${changed ? "chip-violet" : ""}">${escHtml(changed ? t("ghostDiff.changed") : t("ghostDiff.unchanged"))}</span>
+                </div>
+                <div class="ghost-diff-cols">
+                  <div class="ghost-diff-cell is-old">
+                    <span class="ghost-diff-cell-label">${escHtml(t("ghostDiff.oldValue", { rev: oldRev }))}</span>
+                    ${escHtml(r.oldVal)}
+                  </div>
+                  <div class="ghost-diff-cell">
+                    <span class="ghost-diff-cell-label">${escHtml(t("ghostDiff.currentValue", { rev: curRev }))}</span>
+                    ${escHtml(r.curVal)}
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+      <div class="ghost-diff-footer">
+        ${
+          liveNode
+            ? `<button type="button" class="wb-btn wb-btn-sm wb-btn-primary" data-ghost-inspect="${escHtml(entityId)}">${escHtml(t("ghostDiff.inspectCurrent"))}</button>`
+            : ""
+        }
+        <button type="button" class="wb-btn wb-btn-sm" data-ghost-close="1">${escHtml(t("ghostDiff.close"))}</button>
+      </div>
+    `;
+
+    card.classList.remove("hidden");
+    card.querySelectorAll("[data-ghost-close]").forEach((btn) => {
+      btn.addEventListener("click", () => this.hideGhostDiffCard());
+    });
+    card.querySelector("[data-ghost-inspect]")?.addEventListener("click", (e) => {
+      const targetId = e.currentTarget.dataset.ghostInspect;
+      if (targetId) this.selectEntity(targetId, { focus: true });
+    });
+  }
+
+  /* ==================== ENTITY SELECTION, DRILL & FRACTAL ==================== */
+
+  async selectEntity(entityId, { focus = false } = {}) {
+    this.state.selectedEntityId = entityId || null;
+    this.state.fractalResult = null;
+    this.engine.setSelectedEntity(this.state.selectedEntityId);
+    if (focus && entityId) {
+      this.engine.focusEntity(entityId);
+    }
+
+    if (entityId) {
+      if (this.state.layers.distanceRings) {
+        const nodes = Array.isArray(this.state.sceneData?.nodes) ? this.state.sceneData.nodes : [];
+        const node = nodes.find((n) => n.id === entityId) || null;
+        const coords = node?.spatial_anchor?.coords;
+        if (node?.zone !== "unanchored" && Array.isArray(coords) && coords.length >= 2) {
+          const x = Number(coords[0]);
+          const z = Number(coords.length >= 3 ? coords[2] : 0);
+          if (Number.isFinite(x) && Number.isFinite(z)) {
+            this.engine._backdropInstance?.setDistanceRingsCenter?.(x, z);
+          }
+        }
+      }
+      this._updateScaleIndicator(this.state.sceneData);
+      this._updateRegimeIndicator(this.state.sceneData);
+      if (this.state.workbenchCollapsed) this.setWorkbenchCollapsed(false);
+      this.workbench.setActiveTab("inspect");
+      await this.loadEntityDetail(entityId);
+    } else {
+      this.state.entityDetail = null;
+      this._renderInspectPanel();
+    }
+  }
+
+  async loadEntityDetail(entityId) {
+    if (!this.state.sandboxId || !entityId) return;
+    if (this._entityAbort) this._entityAbort.abort();
+    const controller = new AbortController();
+    this._entityAbort = controller;
+
+    this._renderInspectPanel(true);
+    try {
+      const detail = await this.api.getEntityView(
+        this.state.sandboxId,
+        entityId,
+        {
+          t: this.state.t,
+          branch_id: this.state.branchId,
+          revision_id: this.state.revisionId,
+          observer_id: this.state.observerId,
+        },
+        controller.signal
+      );
+      this.state.entityDetail = detail;
+      this._renderInspectPanel(false);
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      this.state.entityDetail = null;
+      this._renderInspectPanel(false);
+    }
+  }
+
+  drillIntoContainer(containerId) {
+    const nextRoot = containerId || null;
+    if (!nextRoot) {
+      this._hasManuallyAscendedToRoot = true;
+    }
+    this.state.rootId = nextRoot;
+    this.state.activePresetId = null;
+    this.state.lens = "containment";
+    this._syncTopologyUI();
+    this.refreshCurrentView({ fitCamera: true });
+  }
+
+  _isContinuousManifoldWorld() {
+    const arch = String(
+      this.state.sandboxMetadata?.architecture ||
+      this.state.sceneData?.metadata?.architecture ||
+      ""
+    ).toLowerCase();
+    return arch === "single_continuous_manifold" || arch === "orrery_planetary_sandbox" || arch === "unified_planetary_cdlod_sandbox";
+  }
+
+  handleAutoDrill(containerId) {
+    if (performance.now() < this._presetSuppressUntil) return;
+    if (!containerId || containerId === this.state.rootId) return;
+    // Never hijack smooth wheel zoom with a root reload + fitCamera bounce in continuous worlds
+    if (this._isContinuousManifoldWorld()) return;
+    const node = (this.state.sceneData?.nodes || []).find((n) => n.id === containerId);
+    const label = node?.name || containerId;
+    this.drillIntoContainer(containerId);
+    this.showToast(t("toast.autoDrill", { name: label }), "info");
+  }
+
+  handleAutoAscend() {
+    if (performance.now() < this._presetSuppressUntil) return;
+    if (!this.state.rootId) return;
+    const crumbs = Array.isArray(this.state.sceneData?.breadcrumbs) ? this.state.sceneData.breadcrumbs : [];
+    const parentCrumb = crumbs.length >= 2 ? crumbs[crumbs.length - 2] : null;
+    const nextRoot = parentCrumb?.id || null;
+    this.drillIntoContainer(nextRoot);
+    this.showToast(t("toast.autoAscend", { name: parentCrumb?.name || t("hud.root") }), "info");
+  }
+
+  handleAutoFractalStep(entityId, generatorId) {
+    const nextDepth = Math.min(6, Math.max(2, (this.state.fractalDepth || 2) + 1));
+    this.state.fractalDepth = nextDepth;
+    this.state.selectedEntityId = entityId;
+    this.unfoldFractal(entityId, generatorId, nextDepth);
+  }
+
+  followPrimaryEntity() {
+    const nodes = this.state.sceneData?.nodes || [];
+    const target =
+      nodes.find((n) => n.focus_tier === "protagonist") ||
+      nodes.find((n) => n.id === this.state.selectedEntityId) ||
+      nodes.find((n) => n.focus_tier === "major") ||
+      nodes[0];
+    if (!target) {
+      this.showToast(t("toast.noFocusEntity"), "info");
+      return;
+    }
+    this.selectEntity(target.id, { focus: true });
+  }
+
+  async unfoldFractal(entityId, generatorId, depth = 3) {
+    if (!this.state.sandboxId || !generatorId) return;
+    const clampedDepth = Math.min(6, Math.max(1, Number(depth) || 3));
+    this.state.fractalDepth = clampedDepth;
+    try {
+      const data = await this.api.unfoldFractal(this.state.sandboxId, {
+        generator_id: generatorId,
+        depth: clampedDepth,
+        path: "",
+        window_limit: 48,
+      });
+      this.state.fractalResult = data;
+      this.lensManager.renderFractalOverlay(entityId, data);
+      this._updateReceiptPill(data.receipt);
+      this._renderInspectPanel(false);
+      this.showToast(
+        t("toast.fractalUnfolded", {
+          depth: clampedDepth,
+          count: data.nodes?.length || 0,
+          status: tReceipt(data.receipt?.status || "coinductive_streaming"),
+        }),
+        "success"
+      );
+    } catch (err) {
+      this.showToast(t("toast.fractalFailed", { msg: err.message }), "error");
+    }
+  }
+
+  /* ==================== AUDIT, PLUGINS, WRITER, BUILDER ACTIONS ==================== */
+
+  async refreshAuditData() {
+    if (!this.state.sandboxId) return;
+    const [factionData, pluginData] = await Promise.all([
+      this.api
+        .getFactionsView(this.state.sandboxId, {
+          t: this.state.t,
+          branch_id: this.state.branchId,
+          revision_id: this.state.revisionId,
+        })
+        .catch(() => ({ groups: [] })),
+      this.api.listPlugins(this.state.sandboxId).catch(() => ({ mounted: [], available: [] })),
+    ]);
+    this.state.factions = Array.isArray(factionData?.groups) ? factionData.groups : [];
+    this.state.plugins = pluginData || { mounted: [], available: [] };
+    this._renderAuditPanel();
+  }
+
+  async mountPlugin(pluginId) {
+    if (!this.state.sandboxId) return;
+    try {
+      await this.api.mountPlugin(this.state.sandboxId, pluginId);
+      this.showToast(t("toast.mounted", { id: pluginId }), "success");
+      await this.refreshAuditData();
+      await this._loadSnapshotIndex(this.state.sandboxId);
+      await this.refreshCurrentView({ fitCamera: false });
+    } catch (err) {
+      this.showToast(t("toast.mountFailed", { msg: err.message }), "error");
+    }
+  }
+
+  async unmountPlugin(pluginId) {
+    if (!this.state.sandboxId) return;
+    try {
+      await this.api.unmountPlugin(this.state.sandboxId, pluginId);
+      this.showToast(t("toast.unmounted", { id: pluginId }), "success");
+      await this.refreshAuditData();
+      await this._loadSnapshotIndex(this.state.sandboxId);
+      await this.refreshCurrentView({ fitCamera: false });
+    } catch (err) {
+      this.showToast(t("toast.unmountFailed", { msg: err.message }), "error");
+    }
+  }
+
+  async compileBrief(payload) {
+    if (!this.state.sandboxId) return;
+    this.state.writerBusy = true;
+    this._renderWriterPanel();
+    try {
+      const res = await this.api.compileWritingBrief(this.state.sandboxId, {
+        ...payload,
+        branch_id: this.state.branchId,
+        revision_id: this.state.revisionId,
+      });
+      this.state.briefResult = res;
+      this.showToast(t("toast.briefCompiled"), "success");
+    } catch (err) {
+      this.showToast(t("toast.briefError", { msg: err.message }), "error");
+    } finally {
+      this.state.writerBusy = false;
+      this._renderWriterPanel();
+    }
+  }
+
+  async checkFeasibility(payload) {
+    if (!this.state.sandboxId) return;
+    this.state.writerBusy = true;
+    this._renderWriterPanel();
+    try {
+      const res = await this.api.checkFeasibility(this.state.sandboxId, {
+        ...payload,
+        branch_id: this.state.branchId,
+        revision_id: this.state.revisionId,
+      });
+      this.state.feasibilityResult = res;
+      this.showToast(res.feasible || res.ok ? t("toast.feasibleOk") : t("toast.feasibleBlocked"), res.feasible || res.ok ? "success" : "error");
+    } catch (err) {
+      this.showToast(t("toast.feasibleError", { msg: err.message }), "error");
+    } finally {
+      this.state.writerBusy = false;
+      this._renderWriterPanel();
+    }
+  }
+
+  async commitCommands(commands, successMsg = null) {
+    if (!this.state.sandboxId) return;
+    try {
+      await this.api.commitCommands(this.state.sandboxId, commands);
+      this.showToast(successMsg || t("toast.committed"), "success");
+      await this._loadSnapshotIndex(this.state.sandboxId);
+      await this.refreshCurrentView({ fitCamera: false });
+      await this.refreshAuditData();
+      if (this.state.selectedEntityId) {
+        await this.loadEntityDetail(this.state.selectedEntityId);
+      }
+    } catch (err) {
+      this.showToast(t("toast.commitRejected", { msg: err.message }), "error");
+    }
+  }
+
+  async setEntityStateLive(entityId, machineId, nextValue) {
+    if (!this.state.sandboxId || !entityId || !machineId) return;
+    const cmds = [
+      {
+        command_type: "set_state",
+        payload: {
+          state_id: `st_live_${entityId}_${machineId}_${Date.now()}`,
+          entity_id: entityId,
+          machine_id: machineId,
+          value: nextValue,
+          valid_from: this.state.t,
+          branch_id: this.state.branchId,
+          revision_id: this.state.revisionId || "rev_0",
+        },
+      },
+    ];
+    await this.commitCommands(cmds, t("toast.stateUpdated", { machine: machineId, value: nextValue }));
+  }
+
+  async collapseModalClaimLive(claimId) {
+    if (!this.state.sandboxId || !claimId) return;
+    const cmds = [
+      {
+        command_type: "collapse_modal_claim",
+        payload: {
+          claim_id: claimId,
+          observer_id: this.state.observerId,
+          at_time: this.state.t,
+        },
+      },
+    ];
+    await this.commitCommands(cmds, t("toast.claimCollapsed"));
+  }
+
+  async uploadAsset(file, bindEntityId) {
+    if (!this.state.sandboxId) return;
+    try {
+      const res = await this.api.uploadAsset(this.state.sandboxId, file);
+      const assetUrl = res?.url || res?.asset_ref || res?.path;
+      if (bindEntityId && assetUrl) {
+        const isMesh = /\.(glb|gltf)$/i.test(file.name);
+        await this.api.commitCommands(this.state.sandboxId, [
+          {
+            command_type: "add_visual_binding",
+            payload: {
+              binding_id: `vb_asset_${Date.now()}`,
+              entity_id: bindEntityId,
+              visual_mode: isMesh ? "mesh_3d" : "map_2d",
+              asset_ref: assetUrl,
+            },
+          },
+        ]);
+      }
+      this.showToast(t("toast.uploaded", { name: file.name }), "success");
+      await this._loadSnapshotIndex(this.state.sandboxId);
+      await this.refreshCurrentView({ fitCamera: false });
+    } catch (err) {
+      this.showToast(t("toast.uploadFailed", { msg: err.message }), "error");
+    }
+  }
+
+  async exportSandbox() {
+    if (!this.state.sandboxId) return;
+    try {
+      const data = await this.api.exportSandbox(this.state.sandboxId);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${this.state.sandboxId}_portable.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      this.showToast(t("toast.exported"), "success");
+    } catch (err) {
+      this.showToast(t("toast.exportFailed", { msg: err.message }), "error");
+    }
+  }
+
+  async importSandbox(file) {
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      const res = await this.api.importSandbox(parsed);
+      const { sandboxes } = await this.api.listSandboxes();
+      this.state.sandboxes = sandboxes;
+      this._renderSandboxSelect();
+
+      const newId = res?.sandbox_id || parsed?.sandbox_id || sandboxes[sandboxes.length - 1]?.id;
+      if (newId) {
+        this.dom.sandboxSelect.value = newId;
+        await this.switchSandbox(newId);
+      }
+      this.showToast(t("toast.imported"), "success");
+    } catch (err) {
+      this.showToast(t("toast.importFailed", { msg: err.message }), "error");
+    }
+  }
+
+  /* ==================== UI SYNCHRONIZERS ==================== */
+
+  setLens(lens) {
+    this.state.lens = lens === "multiverse" ? "multiverse" : "containment";
+    this._syncTopologyUI();
+    this.refreshCurrentView({ fitCamera: true });
+  }
+
+  enterMultiverseTopology() {
+    if (this.state.lens === "multiverse") return;
+    this.state.lens = "multiverse";
+    this._syncTopologyUI();
+    this.refreshCurrentView({ fitCamera: true });
+    this.showToast(t("toast.topologyEnter"), "info");
+  }
+
+  exitMultiverseTopology() {
+    if (this.state.lens !== "multiverse") return;
+    this.state.lens = "containment";
+    this._syncTopologyUI();
+    this.refreshCurrentView({ fitCamera: true });
+    this.showToast(t("toast.topologyExit"), "info");
+  }
+
+  _syncTopologyUI() {
+    const isTopo = this.state.lens === "multiverse";
+    this.dom.topologyReturnBar?.classList.toggle("hidden", !isTopo);
+    this.dom.btnMultiverse3d?.classList.toggle("active", isTopo);
+    this.dom.btnMultiverse3d?.setAttribute("aria-pressed", isTopo ? "true" : "false");
+    this.dom.stratumRuler?.classList.toggle("hidden", isTopo);
+  }
+
+  setBranchLoomOpen(open) {
+    const next = Boolean(open);
+    this.state.branchLoomOpen = next;
+    this.dom.branchLoomDrawer?.classList.toggle("is-open", next);
+    this.dom.branchLoomDrawer?.setAttribute("aria-hidden", next ? "false" : "true");
+    this.dom.btnBranchLoom?.classList.toggle("is-open", next);
+    this.dom.btnBranchLoom?.setAttribute("aria-expanded", next ? "true" : "false");
+    if (next) {
+      this._renderBranchLoomSvg();
+    }
+  }
+
+  switchBranch(branchId) {
+    const nextId = branchId || "main";
+    if (nextId === this.state.branchId && this.state.lens === "containment") {
+      this._syncBranchLoomUI();
+      return;
+    }
+    this.state.branchId = nextId;
+    this.state.revisionId = null;
+    this.state.compareRevisionId = null;
+    const branchObj = (this.state.branches || []).find((b) => b.branch_id === nextId);
+    this._syncBranchLoomUI();
+    this.refreshCurrentView({ fitCamera: false });
+    this.showToast(t("toast.branchSwitched", { name: branchObj?.label || nextId }), "info");
+  }
+
+  setBranchShadows(enabled) {
+    const next = Boolean(enabled);
+    this.state.branchShadowsEnabled = next;
+    this.dom.btnBranchShadows?.classList.toggle("active", next);
+    this.dom.btnBranchShadows?.setAttribute("aria-pressed", next ? "true" : "false");
+    this.dom.btnBranchLoom?.classList.toggle("has-shadows", next);
+    this.lensManager.setBranchShadows?.(next, this.state.multiverseData);
+    this.engine.setBranchShadows?.(next, this.state.multiverseData);
+    this.showToast(next ? t("toast.shadowsOn") : t("toast.shadowsOff"), "info");
+  }
+
+  async setWorldlineExtrusion(enabled) {
+    const next = Boolean(enabled);
+    this.state.worldlineExtrusionEnabled = next;
+    this._syncWorldlineExtrusionUI();
+    if (!next) {
+      this.lensManager.setWorldlineExtrusion?.(false, null);
+      this.showToast(t("toast.worldlineOff"), "info");
+      return;
+    }
+    if (this.state.lens !== "containment") {
+      this.state.lens = "containment";
+      this._syncTopologyUI();
+      await this.refreshCurrentView({ fitCamera: false });
+    } else {
+      await this._refreshWorldlineExtrusion();
+    }
+    this.showToast(t("toast.worldlineOn"), "info");
+  }
+
+  async _refreshWorldlineExtrusion(signal = undefined) {
+    if (!this.state.sandboxId || !this.state.worldlineExtrusionEnabled) return;
+    try {
+      const sl = await this.api.getSliceView(
+        this.state.sandboxId,
+        {
+          axis: "xyt",
+          branch_id: this.state.branchId,
+          revision_id: this.state.revisionId,
+          observer_id: this.state.observerId,
+          w_slice: this.state.wPhase,
+        },
+        signal
+      );
+      this.state.sliceData = sl;
+      this.lensManager.setWorldlineExtrusion?.(true, sl);
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      this.lensManager.setWorldlineExtrusion?.(true, this.state.sliceData || null);
+    }
+  }
+
+  _syncWorldlineExtrusionUI() {
+    const on = Boolean(this.state.worldlineExtrusionEnabled);
+    this.dom.btnWorldlineExtrusion?.classList.toggle("active", on);
+    this.dom.btnWorldlineExtrusion?.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  setWPhase(w, { refresh = true } = {}) {
+    const clamped = Math.max(-1, Math.min(1, Number.isFinite(Number(w)) ? Number(w) : 0));
+    const rounded = Math.abs(clamped) < 0.005 ? 0 : Number(clamped.toFixed(2));
+    this.state.wPhase = rounded;
+    this.state.wSlice = rounded;
+    if (this.dom.wPhaseSlider) this.dom.wPhaseSlider.value = String(rounded);
+    if (this.dom.wPhaseReadout) {
+      const a = Math.abs(rounded);
+      if (a < 0.04) this.dom.wPhaseReadout.textContent = "现实";
+      else if (a < 0.50) this.dom.wPhaseReadout.textContent = `暗影 ${a.toFixed(2)}`;
+      else this.dom.wPhaseReadout.textContent = `镜像 ${a.toFixed(2)}`;
+    }
+    this.dom.wPhaseGroup?.classList.toggle("is-active", Math.abs(rounded) > 0.005);
+
+    this.engine.setWPhase?.(rounded);
+    this.engine.setSimulationContext({ wSlice: rounded });
+    this._syncTonalAudio();
+    if (refresh && this.state.sceneData?.has_w_dimensions) {
+      this._scheduleScrubRefresh();
+    }
+  }
+
+  setSunAngleDeg(deg) {
+    const val = Number.isFinite(Number(deg)) ? ((Number(deg) % 360) + 360) % 360 : 42;
+    this.state.sunAngleDeg = val;
+    if (this.dom.sunAngleSlider) this.dom.sunAngleSlider.value = String(Math.round(val));
+    this.engine?.setSunAngle?.((val * Math.PI) / 180.0);
+  }
+
+  setAugurLens(enabled) {
+    const on = Boolean(enabled);
+    this.state.augurLensEnabled = on;
+    this.dom.btnAugurLens?.classList.toggle("active", on);
+    this.dom.btnAugurLens?.setAttribute("aria-pressed", on ? "true" : "false");
+    this.engine?.setAugurLensEnabled?.(on);
+  }
+
+  setAugurView(enabled) {
+    const on = Boolean(enabled);
+    this.state.augurViewEnabled = on;
+    this.dom.btnAugurView?.classList.toggle("active", on);
+    this.dom.btnAugurView?.setAttribute("aria-pressed", on ? "true" : "false");
+    this.engine?.setObserverPerspective?.(on ? "unfiltered" : "mortal");
+    this._syncTonalAudio();
+  }
+
+  setWheelToTower(enabled) {
+    const on = Boolean(enabled);
+    this.state.wheelTowerEnabled = on;
+    this.dom.btnWheelTower?.classList.toggle("active", on);
+    this.dom.btnWheelTower?.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on && !this.state.augurViewEnabled) {
+      this.setAugurView(true);
+    }
+    this.engine?.setTowerCollapse?.(on ? 1.0 : 0.0);
+    this._syncTonalAudio();
+  }
+
+  setTonalAudio(enabled) {
+    const on = Boolean(enabled);
+    this.state.tonalAudioEnabled = on;
+    this.dom.btnTonalAudio?.classList.toggle("active", on);
+    this.dom.btnTonalAudio?.setAttribute("aria-pressed", on ? "true" : "false");
+    this.tonalAudio?.setEnabled?.(on);
+    this._syncTonalAudio();
+  }
+
+  _syncTonalAudio() {
+    if (!this.state.tonalAudioEnabled) return;
+    this.tonalAudio?.update?.({
+      regime: this.state.lastTemporalRegime || "linear_present",
+      wPhase: Math.abs(Number(this.state.wPhase) || 0),
+      augurWeight: this.state.augurViewEnabled ? 1.0 : 0.0,
+      towerCollapse: this.state.wheelTowerEnabled ? 1.0 : 0.0,
+    });
+  }
+
+  setStratumPeel(val) {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(Number(val)) ? Number(val) : 0));
+    const rounded = clamped < 0.005 ? 0 : Number(clamped.toFixed(2));
+    this.state.stratumPeel = rounded;
+    this.state.xrayEnabled = rounded > 0.35;
+
+    if (this.dom.stratumPeelSlider) this.dom.stratumPeelSlider.value = String(rounded);
+    if (this.dom.stratumPeelReadout) this.dom.stratumPeelReadout.textContent = rounded.toFixed(2);
+    if (this.dom.stratumTrackFill) {
+      this.dom.stratumTrackFill.style.height = `${(rounded * 100).toFixed(1)}%`;
+    }
+    this.dom.stratumRuler?.classList.toggle("is-active", rounded > 0.005);
+    if (rounded > 0.005 && !this.state.stratumRulerVisible) {
+      this.setStratumRulerVisible(true);
+    }
+
+    this.engine.setStratumPeel?.(rounded);
+    this.engine.setXRay?.(this.state.xrayEnabled);
+  }
+
+  _emitTimeFlow(nextT) {
+    const now = performance.now();
+    let vel = 0;
+    if (this._lastTimeFlowTs !== null && this._lastTimeFlowT !== null) {
+      const dtSec = Math.max(0.016, (now - this._lastTimeFlowTs) / 1000);
+      vel = Math.max(-20, Math.min(20, (nextT - this._lastTimeFlowT) / dtSec));
+    }
+    this._lastTimeFlowTs = now;
+    this._lastTimeFlowT = nextT;
+    this.engine.setTimeFlow?.(vel, nextT);
+
+    if (this._timeFlowResetTimer) clearTimeout(this._timeFlowResetTimer);
+    this._timeFlowResetTimer = setTimeout(() => {
+      this.engine.setTimeFlow?.(0, this.state.t);
+      this._lastTimeFlowTs = null;
+      this._lastTimeFlowT = null;
+    }, 220);
+  }
+
+  setTheme(theme) {
+    this.state.theme = theme === "dark" ? "dark" : "light";
+    this.dom.html.setAttribute("data-theme", this.state.theme);
+    this.dom.iconSun.classList.toggle("hidden", this.state.theme === "dark");
+    this.dom.iconMoon.classList.toggle("hidden", this.state.theme === "light");
+    this.engine.setTheme(this.state.theme);
+    if (this.state.branchLoomOpen) {
+      this._renderBranchLoomSvg();
+    }
+  }
+
+  setCinemaMode(enabled) {
+    const next = Boolean(enabled);
+    if (next === this.state.cinemaMode) return;
+    this.state.cinemaMode = next;
+    document.body.classList.toggle("cinema-mode", next);
+    this.dom.btnCinema?.classList.toggle("active", next);
+    this.dom.btnCinema?.setAttribute("aria-pressed", next ? "true" : "false");
+    this.dom.btnExitCinema?.classList.toggle("hidden", !next);
+    this.engine.setCinemaMode(next);
+    requestAnimationFrame(() => {
+      this.engine.resize();
+      this.engine.refreshLabelsNow();
+    });
+    this.showToast(next ? t("toast.cinemaOn") : t("toast.cinemaOff"), "info");
+  }
+
+  async applyCameraPreset(preset) {
+    if (!preset) return;
+    const suppressUntil = performance.now() + 2800;
+    this._presetSuppressUntil = suppressUntil;
+    this._portalCooldownUntil = Math.max(this._portalCooldownUntil, suppressUntil);
+    if (this.state.layersPopoverOpen) this.setLayersPopoverOpen(false);
+    this._portalZoomInDwellStart = null;
+    this._portalZoomOutDwellStart = null;
+    this._hidePortalHint();
+    this.state.activePresetId = preset.id || preset.label || null;
+    this._syncCameraPresetsUI(this.state.sceneData);
+
+    const nextLens = preset.lens === "multiverse" ? "multiverse" : "containment";
+    const hasRoot = preset.root_id !== undefined;
+    const nextRoot = hasRoot ? preset.root_id || null : this.state.rootId;
+    if (hasRoot && !nextRoot) {
+      this._hasManuallyAscendedToRoot = true;
+    }
+
+    this.state.lens = nextLens;
+    this.state.rootId = nextRoot;
+
+    if (preset.observer_id) {
+      this.state.observerId = String(preset.observer_id);
+      if (this.dom.observerSelect) {
+        this.dom.observerSelect.value = this.state.observerId;
+      }
+    }
+    if (preset.t !== undefined && preset.t !== null && Number.isFinite(Number(preset.t))) {
+      this.state.prevT = this.state.t;
+      this.state.t = Number(preset.t);
+      if (this.dom.timeScrubber) this.dom.timeScrubber.value = String(this.state.t);
+      this._updateTimeReadout();
+    }
+    if (preset.w_slice !== undefined && preset.w_slice !== null && Number.isFinite(Number(preset.w_slice))) {
+      this.setWPhase(Number(preset.w_slice), { refresh: false });
+    }
+    if (preset.revision_id !== undefined) {
+      this.state.revisionId = preset.revision_id ? String(preset.revision_id) : null;
+    }
+    if (preset.compare_revision_id !== undefined) {
+      this.state.compareRevisionId = preset.compare_revision_id ? String(preset.compare_revision_id) : null;
+    } else if (preset.revision_id !== undefined) {
+      this.state.compareRevisionId = null;
+    }
+
+    this.engine.setSimulationContext({
+      t: this.state.t,
+      wSlice: this.state.wSlice,
+      observerId: this.state.observerId,
+      revisionId: this.state.revisionId || "rev_0",
+    });
+
+    this._syncTopologyUI();
+    this._syncRevisionCompareUI();
+    await this.refreshCurrentView({ fitCamera: false });
+
+    if (Array.isArray(preset.position) && Array.isArray(preset.target)) {
+      this.engine.flyCameraTo(preset.position, preset.target, 1.05, "quintInOut");
+    } else {
+      this.engine.fitCameraToContent(false);
+    }
+  }
+
+  _syncCameraPresetsUI(scene) {
+    const bar = this.dom.cameraPresetsBar;
+    if (!bar) return;
+    const presets = Array.isArray(scene?.camera_presets) ? scene.camera_presets : [];
+    const hasPresets = presets.length > 0;
+    bar.classList.toggle("hidden", !hasPresets);
+    this.engine.setHasPresetsBar(hasPresets);
+    if (!hasPresets) {
+      bar.innerHTML = "";
+      return;
+    }
+
+    const lang = getLang();
+    bar.innerHTML = "";
+    const kicker = document.createElement("span");
+    kicker.className = "preset-kicker";
+    kicker.textContent = t("hud.viewpoints");
+    bar.appendChild(kicker);
+
+    for (const preset of presets) {
+      const pid = preset.id || preset.label || "";
+      const label =
+        lang === "en"
+          ? preset.label_en || preset.label || pid
+          : preset.label || preset.label_en || pid;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `preset-pill-btn ${this.state.activePresetId === pid ? "active" : ""}`;
+      btn.dataset.presetId = pid;
+      btn.textContent = label;
+      btn.title = preset.description || label;
+      btn.addEventListener("click", () => {
+        this.applyCameraPreset(preset);
+      });
+      bar.appendChild(btn);
+    }
+
+    const activeBtn = bar.querySelector(".preset-pill-btn.active");
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      requestAnimationFrame(() => {
+        try {
+          activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+        } catch {
+          activeBtn.scrollIntoView();
+        }
+      });
+    }
+  }
+
+  setWorkbenchCollapsed(collapsed) {
+    this.state.workbenchCollapsed = Boolean(collapsed);
+    this.dom.workspaceShell.classList.toggle("workbench-collapsed", this.state.workbenchCollapsed);
+    this.dom.btnToggleWorkbench.classList.toggle("active", !this.state.workbenchCollapsed);
+    this.dom.btnToggleWorkbench.setAttribute("aria-expanded", this.state.workbenchCollapsed ? "false" : "true");
+    requestAnimationFrame(() => this.engine.resize());
+  }
+
+  setLayersPopoverOpen(open) {
+    this.state.layersPopoverOpen = Boolean(open);
+    this.dom.hudLayersPopover?.classList.toggle("hidden", !this.state.layersPopoverOpen);
+    this.dom.btnHudLayersPopover?.classList.toggle("active", this.state.layersPopoverOpen);
+    this.dom.btnHudLayersPopover?.setAttribute("aria-expanded", this.state.layersPopoverOpen ? "true" : "false");
+  }
+
+  setStratumRulerVisible(visible) {
+    this.state.stratumRulerVisible = Boolean(visible);
+    this.dom.stratumRuler?.classList.toggle("is-tucked", !this.state.stratumRulerVisible);
+    this.dom.btnToggleStratumRuler?.classList.toggle("active", this.state.stratumRulerVisible);
+    this.dom.btnToggleStratumRuler?.setAttribute("aria-pressed", this.state.stratumRulerVisible ? "true" : "false");
+  }
+
+  setPlaying(playing) {
+    this.state.playing = Boolean(playing);
+    this.dom.iconPlay.classList.toggle("hidden", this.state.playing);
+    this.dom.iconPause.classList.toggle("hidden", !this.state.playing);
+
+    if (this._playTimer) {
+      clearInterval(this._playTimer);
+      this._playTimer = null;
+    }
+
+    if (this.state.playing) {
+      this._playTimer = setInterval(() => {
+        const [minT, maxT] = this.state.timeBounds;
+        const span = Math.max(1, maxT - minT);
+        const step = span / 40;
+        let next = this.state.t + step;
+        if (next > maxT + 0.0001) next = minT;
+        this.state.prevT = this.state.t;
+        this.state.t = Number(next.toFixed(3));
+        this.dom.timeScrubber.value = String(this.state.t);
+        this._updateTimeReadout();
+        this.engine.setTimeFlow?.(step / 0.42, this.state.t);
+        this._updateLoomPlayhead();
+        this.refreshCurrentView({ fitCamera: false });
+      }, 420);
+    } else {
+      this.engine.setTimeFlow?.(0, this.state.t);
+    }
+  }
+
+  _syncAxisModeUI() {
+    for (const btn of this.dom.axisButtons) {
+      btn.classList.toggle("active", btn.dataset.axisMode === this.state.axisMode);
+    }
+    this._updateTimeReadout();
+  }
+
+  _syncRevisionCompareUI() {
+    const revs = this.state.revisions || [];
+    const hasMulti = revs.length > 1;
+    this.dom.btnRevCompare.classList.toggle("hidden", !hasMulti);
+    const active = Boolean(this.state.compareRevisionId);
+    this.dom.btnRevCompare.classList.toggle("active", active);
+    this.dom.btnRevCompare.setAttribute("aria-pressed", active ? "true" : "false");
+
+    this.dom.hudGhostPill.classList.toggle("hidden", !active);
+    if (active) {
+      this.dom.hudGhostText.textContent = t("hud.ghostActive", {
+        from: this.state.compareRevisionId,
+        to: this.state.revisionId || "latest",
+      });
+    }
+  }
+
+  _pickCompareRevision() {
+    const revs = this.state.revisions || [];
+    if (revs.length < 2) return null;
+    const curIdx = revs.findIndex((r) => r.revision_id === this.state.revisionId);
+    if (curIdx > 0) return revs[curIdx - 1].revision_id;
+    return revs[0].revision_id !== this.state.revisionId ? revs[0].revision_id : revs[1]?.revision_id || null;
+  }
+
+  _syncSceneHUD(scene) {
+    // 1. Breadcrumbs
+    const crumbs = Array.isArray(scene.breadcrumbs) ? scene.breadcrumbs : [];
+    const crumbParts = [`<button type="button" class="crumb-btn ${!this.state.rootId ? "active" : ""}" data-root="">${t("hud.root")}</button>`];
+    crumbs.forEach((c, idx) => {
+      const isLast = idx === crumbs.length - 1;
+      crumbParts.push(`<span class="crumb-sep">/</span>`);
+      crumbParts.push(
+        `<button type="button" class="crumb-btn ${isLast ? "active" : ""}" data-root="${c.id}">${c.name || c.id}</button>`
+      );
+    });
+    this.dom.breadcrumbBar.innerHTML = crumbParts.join("");
+    this.dom.breadcrumbBar.classList.toggle("hidden", crumbs.length === 0);
+    this.dom.breadcrumbBar.querySelectorAll(".crumb-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.drillIntoContainer(btn.dataset.root || null);
+      });
+    });
+
+    // 2. Observer select
+    const observers = Array.isArray(scene.observers) && scene.observers.length > 0
+      ? scene.observers
+      : [{ id: "omniscient", name: "Omniscient Audit" }];
+    const currentObs = this.state.observerId;
+    this.dom.observerSelect.innerHTML = observers
+      .map((o) => `<option value="${o.id}">${o.name || o.id}</option>`)
+      .join("");
+    if (observers.some((o) => o.id === currentObs)) {
+      this.dom.observerSelect.value = currentObs;
+    } else {
+      this.state.observerId = observers[0].id;
+      this.dom.observerSelect.value = this.state.observerId;
+    }
+    this._syncObserverPerspective({ showToast: false });
+
+    // 3. Zone counts
+    this.dom.countPhysical.textContent = String((scene.zones?.physical_ids || []).length);
+    this.dom.countConceptual.textContent = String((scene.zones?.conceptual_ids || []).length);
+    this.dom.countUnanchored.textContent = String((scene.zones?.unanchored_ids || []).length);
+
+    // 4. Receipt pill, dynamic Scale Frame indicator & Live Temporal Regime indicator
+    this._updateReceiptPill(scene.receipt);
+    this._updateScaleIndicator(scene);
+    this._updateRegimeIndicator(scene);
+
+    // 5. Keep in-place Stratum Ruler & W-Phase always available in primary world
+    this._syncTopologyUI();
+
+    // 6. Scrubber bounds & revision markers
+    const [minT, maxT] = this.state.timeBounds;
+    const effectiveMax = maxT > minT ? maxT : minT + 1;
+    this.dom.timeScrubber.min = String(minT);
+    this.dom.timeScrubber.max = String(effectiveMax);
+    this.dom.timeScrubber.step = String(Math.max(0.01, (effectiveMax - minT) / 100));
+    this.dom.timeScrubber.value = String(Math.min(effectiveMax, Math.max(minT, this.state.t)));
+    this._updateTimeReadout();
+
+    this._renderEventTicks(scene, minT, effectiveMax);
+    this._renderRevisionMarkers(minT, effectiveMax);
+    this._syncRevisionCompareUI();
+    this._syncCameraPresetsUI(scene);
+    this.dom.dockRevLabel.textContent = this.state.revisionId || "rev_0";
+  }
+
+  _renderEventTicks(scene, minT, maxT) {
+    const container = this.dom.timelineEventTicks;
+    if (!container) return;
+    container.innerHTML = "";
+
+    const activeEvents = Array.isArray(scene?.active_events) ? scene.active_events : [];
+    const snapEvents = Array.isArray(this.state.snapshotEvents) ? this.state.snapshotEvents : [];
+    const activeIds = new Set(activeEvents.map((ev) => String(ev.event_id || ev.label || "")));
+
+    const merged = [];
+    const seen = new Set();
+    const pushEvent = (ev) => {
+      if (!ev || ev.occurred_at === null || ev.occurred_at === undefined) return;
+      const tVal = Number(ev.occurred_at);
+      if (!Number.isFinite(tVal)) return;
+      if (ev.branch_id && this.state.branchId && ev.branch_id !== this.state.branchId && ev.branch_id !== "main") {
+        return;
+      }
+      const key = String(ev.event_id || `${ev.label || ""}@${tVal}`);
+      if (seen.has(key)) return;
+      seen.add(key);
+      merged.push({
+        id: key,
+        label: ev.label || ev.event_id || `t=${fmtNum(tVal)}`,
+        t: tVal,
+        isActive: activeIds.has(String(ev.event_id || ev.label || "")) || Math.abs(tVal - this.state.t) <= 0.05,
+      });
+    };
+
+    activeEvents.forEach(pushEvent);
+    snapEvents.forEach(pushEvent);
+
+    if (merged.length === 0) {
+      container.classList.add("empty");
+      return;
+    }
+    container.classList.remove("empty");
+
+    const span = Math.max(0.001, maxT - minT);
+    for (const ev of merged) {
+      const pct = Math.min(98, Math.max(2, ((ev.t - minT) / span) * 100));
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = `event-tick-dot ${ev.isActive ? "is-active" : ""}`;
+      dot.style.left = `${pct}%`;
+      dot.title = `${ev.label} (t = ${fmtNum(ev.t)})`;
+      dot.setAttribute("aria-label", dot.title);
+      dot.addEventListener("click", () => {
+        if (this._scrubOriginT === null) {
+          this._scrubOriginT = this.state.t;
+          this.state.prevT = this._scrubOriginT;
+        }
+        this.state.t = ev.t;
+        if (this.dom.timeScrubber) this.dom.timeScrubber.value = String(ev.t);
+        this._updateTimeReadout();
+        this.engine.setSimulationContext({ t: ev.t });
+        this.refreshCurrentView({ fitCamera: false });
+      });
+      container.appendChild(dot);
+    }
+  }
+
+  _renderRevisionMarkers(minT, maxT) {
+    const revs = this.state.revisions || [];
+    const span = Math.max(0.001, maxT - minT);
+    this.dom.revisionMarkers.innerHTML = "";
+    if (revs.length <= 1) return;
+
+    revs.forEach((rev, idx) => {
+      const pct =
+        rev.at_time !== null && rev.at_time !== undefined
+          ? Math.min(98, Math.max(2, ((Number(rev.at_time) - minT) / span) * 100))
+          : (idx / Math.max(1, revs.length - 1)) * 96 + 2;
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = `rev-marker-dot ${rev.revision_id === this.state.revisionId ? "active" : ""}`;
+      dot.style.left = `${pct}%`;
+      dot.title = `${rev.label || rev.revision_id} (${rev.revision_id}${rev.at_time != null ? ` @ t=${fmtNum(rev.at_time)}` : ""})`;
+      dot.addEventListener("click", () => {
+        this.state.revisionId = rev.revision_id;
+        if (rev.at_time !== null && rev.at_time !== undefined) {
+          this.state.prevT = this.state.t;
+          this.state.t = Number(rev.at_time);
+        }
+        if (this.state.compareRevisionId === rev.revision_id) {
+          this.state.compareRevisionId = this._pickCompareRevision();
+        }
+        this.engine.setSimulationContext({
+          t: this.state.t,
+          revisionId: this.state.revisionId || "rev_0",
+        });
+        this.refreshCurrentView({ fitCamera: false });
+      });
+      this.dom.revisionMarkers.appendChild(dot);
+    });
+  }
+
+  _updateReceiptPill(receipt) {
+    const status = receipt?.status || "verified";
+    this.dom.hudReceiptText.textContent = tReceipt(status);
+    this.dom.hudReceiptPill.className = `hud-chip receipt-pill status-${status}`;
+  }
+
+  _syncScalePillPlacement(isPlanetary) {
+    const pill = this.dom.hudScalePill;
+    if (!pill) return;
+    const primaryRow = document.querySelector("#hud-left .hud-primary-row");
+    const popoverStatus = document.querySelector("#hud-layers-popover .hud-popover-status");
+    if (isPlanetary && primaryRow) {
+      if (pill.parentElement !== primaryRow) {
+        primaryRow.appendChild(pill);
+      }
+      pill.classList.add("is-live-planetary");
+    } else if (popoverStatus) {
+      if (pill.parentElement !== popoverStatus) {
+        const receipt = this.dom.hudReceiptPill;
+        if (receipt && receipt.parentElement === popoverStatus) {
+          receipt.insertAdjacentElement("afterend", pill);
+        } else {
+          popoverStatus.appendChild(pill);
+        }
+      }
+      pill.classList.remove("is-live-planetary");
+    }
+  }
+
+  _formatPlanetaryAltitudeReadout(telemetry) {
+    const planetR = Number(telemetry?.planetRadius) || Number(telemetry?.backdropParams?.radius) || 10.0;
+    const originDist = Number(telemetry?.originDist) || (telemetry?.cameraPos ? telemetry.cameraPos.length() : planetR * 2);
+    const spaceBlend = Number.isFinite(Number(telemetry?.spaceBlend)) ? Number(telemetry.spaceBlend) : 0;
+    const rawAlt = Math.max(0, originDist - planetR);
+    const altRatio = rawAlt / Math.max(1e-4, planetR);
+
+    let altKm;
+    if (altRatio >= 0.30) {
+      altKm = altRatio * 1000;
+    } else {
+      const u = Math.max(0, Math.min(1, (altRatio - 0.024) / (0.30 - 0.024)));
+      altKm = 0.32 + 299.68 * Math.pow(u, 2.2);
+    }
+
+    const isEn = getLang() === "en";
+    let tier;
+    if (altKm >= 2600) {
+      tier = spaceBlend < 0.45
+        ? (isEn ? "Orrery Dome" : "天穹浑天仪")
+        : (isEn ? "Deep Orbit" : "深空轨道");
+    } else if (altKm >= 900) {
+      tier = isEn ? "Planetary Orbit" : "行星轨道";
+    } else if (altKm >= 320) {
+      tier = isEn ? "Continental View" : "大陆视野";
+    } else if (altKm >= 75) {
+      tier = isEn ? "Regional Ridges" : "行省山脊";
+    } else if (altKm >= 4) {
+      tier = isEn ? "Basin & City" : "湖城近景";
+    } else {
+      tier = isEn ? "Landmark Macro" : "地标微距";
+    }
+
+    let distText;
+    if (altKm >= 10) {
+      distText = `${Math.round(altKm).toLocaleString("en-US")} km`;
+    } else if (altKm >= 1) {
+      distText = `${altKm.toFixed(1)} km`;
+    } else {
+      const meters = Math.max(20, Math.round((altKm * 1000) / 10) * 10);
+      distText = `${meters} m`;
+    }
+
+    return `${tier} · ${distText}`;
+  }
+
+  _getActiveTemporalFieldConfig() {
+    const scene = this.state?.sceneData || this.state?.scene;
+    const baseSpec = scene?.backdrop?.params?.temporal_field || scene?.backdrop_spec?.params?.temporal_field || null;
+    const proj = scene?.temporal_field_projection || null;
+    if (!baseSpec && !proj) return null;
+    return normalizeTemporalFieldConfig(baseSpec, proj);
+  }
+
+  _formatLocalTemporalPill(sample) {
+    if (!sample) return null;
+    const opLabels = {
+      linear_present: "线性当下",
+      retro_echo: "过去残影",
+      prograde_offset: "未来前推",
+      stasis_asymptote: "冻结静止",
+      non_physical_frame_gated: "时间之外",
+    };
+    const opText = opLabels[sample.phaseOperator] || "线性当下";
+    const rateText = `${sample.localRate.toFixed(2)}×`;
+    let tauText = "锁定";
+    if (sample.phaseOperator === "non_physical_frame_gated") {
+      tauText = sample.mirageVis >= 0.35 ? "海市蜃楼" : "未解析";
+    } else if (sample.localTau != null) {
+      const sign = sample.localTau >= 0 ? "+" : "";
+      tauText = `τ ${sign}${sample.localTau.toFixed(1)}`;
+    }
+    const zonePrefix = sample.label ? `${sample.label} · ` : "";
+    return `${zonePrefix}${opText} | ${tauText} | ${rateText}`;
+  }
+
+  previewGeodesicVoyage(startLatLon, endLatLon) {
+    const cfg = this._getActiveTemporalFieldConfig();
+    if (!cfg || !cfg.enabled) return null;
+    const obsMode = this.engine?.getObserverPerspective?.()?.mode || "mortal";
+    const obsFilter = resolveObserverFilterVec(obsMode);
+    const res = evaluateGeodesicVoyage(
+      cfg,
+      startLatLon,
+      endLatLon,
+      Number(this.state?.t) || 0,
+      Number(this.state?.wSlice) || 0,
+      obsFilter
+    );
+    const dtVal = Number(res.deltaTau);
+    const deltaLabel = Number.isFinite(dtVal) ? `Δτ ${dtVal >= 0 ? "+" : ""}${dtVal.toFixed(2)}` : "";
+    this.engine?.setGeodesicVoyagePreview?.(res.points, res.directionKind, { deltaLabel });
+    return res;
+  }
+
+  _updateLivePlanetaryHud(telemetry) {
+    const isPlanetary = String(telemetry?.backdropProviderId || "").toLowerCase() === "planetary_cdlod";
+    if (!isPlanetary) {
+      if (document.body.dataset.backdropTone) {
+        delete document.body.dataset.backdropTone;
+      }
+      this._syncScalePillPlacement(false);
+      return;
+    }
+
+    const spaceBlend = Number.isFinite(Number(telemetry?.spaceBlend)) ? Number(telemetry.spaceBlend) : 0;
+    const tone = spaceBlend > 0.42 ? "space" : "cathedral";
+    if (document.body.dataset.backdropTone !== tone) {
+      document.body.dataset.backdropTone = tone;
+    }
+
+    if (!this.dom.hudScalePill || !this.dom.hudScaleText) return;
+    this._syncScalePillPlacement(true);
+    const label = this._formatPlanetaryAltitudeReadout(telemetry);
+    if (this._lastLiveScaleLabel !== label) {
+      this._lastLiveScaleLabel = label;
+      this.dom.hudScaleText.textContent = label;
+    }
+    this.dom.hudScalePill.classList.remove("hidden");
+
+    const tfCfg = this._getActiveTemporalFieldConfig();
+    if (tfCfg && tfCfg.enabled && telemetry?.focusSphereDir && this.dom.hudRegimePill) {
+      const obsMode = this.engine?.getObserverPerspective?.()?.mode || "mortal";
+      const obsFilter = resolveObserverFilterVec(obsMode);
+      const sample = evaluateTemporalPointJS(
+        tfCfg,
+        telemetry.focusSphereDir,
+        Number(this.state?.t) || 0,
+        Number(this.state?.wSlice) || 0,
+        obsFilter
+      );
+      const pillText = this._formatLocalTemporalPill(sample);
+      if (pillText && this._lastLiveTemporalPill !== pillText) {
+        this._lastLiveTemporalPill = pillText;
+        if (this.dom.hudRegimeText) {
+          this.dom.hudRegimeText.textContent = pillText;
+        } else {
+          this.dom.hudRegimePill.textContent = pillText;
+        }
+        this.dom.hudRegimePill.dataset.phaseOperator = sample.phaseOperator;
+        this.state.lastTemporalRegime = sample.phaseOperator || "linear_present";
+        this._syncTonalAudio();
+        this.dom.hudRegimePill.classList.remove("hidden");
+      }
+      if (pillText && this.dom.hudScaleText && spaceBlend > 0.35) {
+        const combined = `${label} · ${pillText}`;
+        if (this._lastLiveScaleLabel !== combined) {
+          this._lastLiveScaleLabel = combined;
+          this.dom.hudScaleText.textContent = combined;
+        }
+      }
+    }
+  }
+
+  _updateScaleIndicator(scene) {
+    if (!this.dom.hudScalePill || !this.dom.hudScaleText) return;
+    const provider = String(scene?.backdrop?.provider_id || "").toLowerCase();
+    if (provider === "planetary_cdlod") {
+      this._syncScalePillPlacement(true);
+      const cam = this.engine?.getCameraState?.();
+      if (cam) {
+        const planetR = Number(scene?.backdrop?.params?.radius) || 10.0;
+        const label = this._formatPlanetaryAltitudeReadout({
+          planetRadius: planetR,
+          originDist: cam.originDistance,
+          spaceBlend: this.engine?._lastSpaceBgBlend ?? 0,
+        });
+        this._lastLiveScaleLabel = label;
+        this.dom.hudScaleText.textContent = label;
+        this.dom.hudScalePill.classList.remove("hidden");
+      }
+      return;
+    }
+    this._syncScalePillPlacement(false);
+    const frames = this.state.scaleFramesById;
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+
+    // Resolve active scale_frame_id dynamically from drilled root -> selected node -> top visible node
+    const candidateNodes = [
+      this.state.rootId ? nodes.find((n) => n.id === this.state.rootId) : null,
+      this.state.selectedEntityId ? nodes.find((n) => n.id === this.state.selectedEntityId) : null,
+      ...nodes.filter((n) => !n.outside_root && n.spatial_anchor?.scale_frame_id),
+    ].filter(Boolean);
+
+    let frameId = null;
+    for (const cn of candidateNodes) {
+      if (cn.spatial_anchor?.scale_frame_id) {
+        frameId = cn.spatial_anchor.scale_frame_id;
+        break;
+      }
+    }
+
+    let frame = frameId ? frames.get(frameId) : null;
+    if (!frame && frames.size > 0) {
+      frame = Array.from(frames.values())[0];
+    }
+
+    if (frame) {
+      const label = frame.label || frame.frame_id || frameId;
+      const orderStr =
+        frame.scale_order !== undefined && frame.scale_order !== null
+          ? `10^${frame.scale_order}`
+          : "";
+      const unitStr = frame.unit_label && !label.includes(`(${frame.unit_label})`) ? ` (${frame.unit_label})` : "";
+      const parts = [`${label}${unitStr}`];
+      if (orderStr) parts.push(orderStr);
+      this.dom.hudScaleText.textContent = parts.join(" · ");
+      this.dom.hudScalePill.classList.remove("hidden");
+    } else if (frameId) {
+      this.dom.hudScaleText.textContent = String(frameId);
+      this.dom.hudScalePill.classList.remove("hidden");
+    } else {
+      this.dom.hudScalePill.classList.add("hidden");
+    }
+  }
+
+  _updateRegimeIndicator(scene) {
+    if (!this.dom.hudRegimePill || !this.dom.hudRegimeText) return;
+    const effMap =
+      scene?.effective_temporal_regimes && typeof scene.effective_temporal_regimes === "object"
+        ? scene.effective_temporal_regimes
+        : {};
+    const rawList = Array.isArray(scene?.temporal_regimes) ? scene.temporal_regimes : [];
+    const fallbackMap = {};
+    for (const tr of rawList) {
+      if (tr?.domain_id) fallbackMap[tr.domain_id] = tr;
+    }
+
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    const candidates = [
+      this.state.rootId ? nodes.find((n) => n.id === this.state.rootId) : null,
+      this.state.selectedEntityId ? nodes.find((n) => n.id === this.state.selectedEntityId) : null,
+      ...nodes.filter((n) => !n.outside_root),
+    ].filter(Boolean);
+
+    let chosenRegime = null;
+    let chosenDomain = null;
+    for (const cn of candidates) {
+      const dom = cn.domain_id;
+      if (dom && effMap[dom]) {
+        chosenDomain = dom;
+        chosenRegime = effMap[dom];
+        break;
+      }
+      if (cn.effective_temporal_regime) {
+        chosenDomain = dom || "default";
+        chosenRegime = { regime: cn.effective_temporal_regime };
+        break;
+      }
+      if (dom && fallbackMap[dom]) {
+        chosenDomain = dom;
+        chosenRegime = fallbackMap[dom];
+        break;
+      }
+    }
+
+    if (!chosenRegime) {
+      const firstKey = Object.keys(effMap)[0] || Object.keys(fallbackMap)[0];
+      if (firstKey) {
+        chosenDomain = firstKey;
+        chosenRegime = effMap[firstKey] || fallbackMap[firstKey];
+      }
+    }
+
+    const regimeName =
+      typeof chosenRegime === "string"
+        ? chosenRegime
+        : chosenRegime?.effective_regime || chosenRegime?.regime || null;
+
+    if (regimeName) {
+      const safeKey = String(regimeName).toLowerCase().replace(/[^a-z0-9_]/g, "");
+      this.dom.hudRegimeText.textContent = tRegime(regimeName);
+      this.dom.hudRegimePill.className = `hud-chip regime-pill regime-${safeKey}`;
+      this.dom.hudRegimePill.title = `${t("hud.regimeTitle")}${chosenDomain ? ` (${chosenDomain})` : ""}`;
+    } else {
+      this.dom.hudRegimePill.classList.add("hidden");
+    }
+  }
+
+  _updateTimeReadout() {
+    const prefix =
+      this.state.axisMode === "sequence_order"
+        ? getLang() === "zh"
+          ? "序 = "
+          : "ord = "
+        : "t = ";
+    this.dom.timeReadout.textContent = `${prefix}${fmtNum(this.state.t)}`;
+  }
+
+  _renderSandboxSelect() {
+    if (this.state.sandboxes.length === 0) {
+      this.dom.sandboxSelect.innerHTML = `<option value="">${t("nav.noSandboxes")}</option>`;
+      return;
+    }
+    this.dom.sandboxSelect.innerHTML = this.state.sandboxes
+      .map((s) => `<option value="${s.id}">${s.title || s.id}</option>`)
+      .join("");
+  }
+
+  _getNormalizedBranches() {
+    const raw = Array.isArray(this.state.branches) ? this.state.branches : [];
+    if (raw.length > 0) return raw;
+    const [minT, maxT] = this.state.timeBounds || [0, 10];
+    return [
+      {
+        branch_id: this.state.branchId || "main",
+        label: "Main",
+        start_time: minT,
+        end_time: maxT,
+      },
+    ];
+  }
+
+  _syncBranchLoomUI() {
+    const branches = this._getNormalizedBranches();
+    const active =
+      branches.find((b) => b.branch_id === this.state.branchId) ||
+      branches[0];
+    const activeLabel = active?.label || active?.branch_id || "Main";
+    const shortName = activeLabel.length > 14 ? `${activeLabel.slice(0, 13)}…` : activeLabel;
+
+    if (this.dom.branchLoomBtnLabel) {
+      this.dom.branchLoomBtnLabel.textContent = t("loom.btnLabel", {
+        name: shortName,
+        n: branches.length,
+      });
+    }
+    if (this.dom.loomMetaCount) {
+      this.dom.loomMetaCount.textContent = t("loom.branchCount", { n: branches.length });
+    }
+    this.dom.btnBranchShadows?.classList.toggle("active", Boolean(this.state.branchShadowsEnabled));
+    this.dom.btnBranchShadows?.setAttribute("aria-pressed", this.state.branchShadowsEnabled ? "true" : "false");
+    this.dom.btnBranchLoom?.classList.toggle("has-shadows", Boolean(this.state.branchShadowsEnabled));
+    if (this.state.branchLoomOpen) {
+      this._renderBranchLoomSvg();
+    }
+  }
+
+  _computeLoomTimeRange(branches, mv) {
+    const [bMin, bMax] = this.state.timeBounds || [0, 10];
+    let tMin = Number.isFinite(Number(bMin)) ? Number(bMin) : 0;
+    let tMax = Number.isFinite(Number(bMax)) ? Number(bMax) : 10;
+    const consider = (v) => {
+      if (v === null || v === undefined) return;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return;
+      if (n < tMin) tMin = n;
+      if (n > tMax) tMax = n;
+    };
+    for (const b of branches) {
+      consider(b.start_time);
+      consider(b.end_time);
+    }
+    for (const f of Array.isArray(mv?.forks) ? mv.forks : []) consider(f.at_time);
+    for (const m of Array.isArray(mv?.merges) ? mv.merges : []) consider(m.at_time);
+    if (tMax <= tMin) tMax = tMin + 1;
+    return [tMin, tMax];
+  }
+
+  _updateLoomPlayhead() {
+    const svg = this.dom.branchLoomSvg;
+    if (!svg || !this.state.branchLoomOpen) return;
+    const playhead = svg.querySelector("#loom-playhead-group");
+    if (!playhead) return;
+    const tMin = Number(svg.dataset.tmin ?? 0);
+    const tMax = Number(svg.dataset.tmax ?? 10);
+    const xStart = Number(svg.dataset.xstart ?? 166);
+    const xEnd = Number(svg.dataset.xend ?? 752);
+    const u = Math.max(0, Math.min(1, (this.state.t - tMin) / Math.max(0.0001, tMax - tMin)));
+    const x = xStart + u * (xEnd - xStart);
+    playhead.setAttribute("transform", `translate(${x.toFixed(1)}, 0)`);
+  }
+
+  _renderBranchLoomSvg() {
+    const svg = this.dom.branchLoomSvg;
+    if (!svg) return;
+
+    const mv = this.state.multiverseData || {};
+    const branches = this._getNormalizedBranches();
+    const forks = Array.isArray(mv.forks) ? mv.forks : [];
+    const merges = Array.isArray(mv.merges) ? mv.merges : [];
+    const bridges = Array.isArray(mv.cross_bridges) ? mv.cross_bridges : [];
+
+    const isDark = this.state.theme === "dark";
+    const lanePalette = isDark
+      ? ["#C8A25E", "#6FA4AE", "#A58FB8", "#72A37E", "#C47F64"]
+      : ["#7E6034", "#2E626D", "#68507A", "#48694C", "#8F523B"];
+    const brassStroke = isDark ? "#D8B46E" : "#7E6034";
+    const gridStroke = isDark ? "rgba(200,162,94,0.14)" : "rgba(74,59,38,0.14)";
+    const braidSecondary = isDark ? "#A58FB8" : "#68507A";
+
+    const [tMin, tMax] = this._computeLoomTimeRange(branches, mv);
+    const W = 776;
+    const X_START = 166;
+    const X_END = 758;
+    const TOP_PAD = 17;
+    const LANE_H = 25;
+    const BOT_PAD = branches.length <= 1 ? 24 : 9;
+    const H = TOP_PAD + branches.length * LANE_H + BOT_PAD;
+
+    const timeToX = (val) => {
+      const n = Number(val);
+      const u = Number.isFinite(n) ? (n - tMin) / Math.max(0.0001, tMax - tMin) : 0;
+      return X_START + Math.max(0, Math.min(1, u)) * (X_END - X_START);
+    };
+
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.dataset.tmin = String(tMin);
+    svg.dataset.tmax = String(tMax);
+    svg.dataset.xstart = String(X_START);
+    svg.dataset.xend = String(X_END);
+
+    const laneMeta = new Map();
+    branches.forEach((b, idx) => {
+      const y = TOP_PAD + idx * LANE_H + LANE_H * 0.5;
+      const sx = timeToX(b.start_time ?? tMin);
+      const ex = timeToX(b.end_time ?? tMax);
+      const color = lanePalette[idx % lanePalette.length];
+      laneMeta.set(b.branch_id, {
+        y,
+        sx,
+        ex: Math.max(sx + 24, ex),
+        color,
+        branch: b,
+      });
+    });
+
+    const parts = [];
+
+    // 1. Subtle architectural epoch gridlines + axis labels
+    const tickCount = 5;
+    for (let i = 0; i < tickCount; i++) {
+      const frac = i / (tickCount - 1);
+      const tx = X_START + frac * (X_END - X_START);
+      const tv = tMin + frac * (tMax - tMin);
+      parts.push(
+        `<line x1="${tx.toFixed(1)}" y1="${TOP_PAD - 4}" x2="${tx.toFixed(1)}" y2="${H - BOT_PAD + 4}" stroke="${gridStroke}" stroke-width="1" stroke-dasharray="2 3" />`
+      );
+      parts.push(
+        `<text x="${tx.toFixed(1)}" y="10" text-anchor="middle" class="loom-axis-tick-text">t=${fmtNum(tv)}</text>`
+      );
+    }
+
+    // 2. Cross-branch portal bridges (dashed vertical arcs)
+    bridges.forEach((br, idx) => {
+      const src = laneMeta.get(br.source_branch);
+      const dst = laneMeta.get(br.target_branch);
+      if (!src || !dst) return;
+      const bx = X_START + (0.2 + ((idx % 5) / 5) * 0.6) * (X_END - X_START);
+      const cx = bx + (src.y < dst.y ? 16 : -16);
+      const cy = (src.y + dst.y) * 0.5;
+      parts.push(
+        `<path d="M ${bx.toFixed(1)} ${src.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${dst.y.toFixed(1)}" fill="none" stroke="${brassStroke}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.72"><title>${escHtml(t("loom.bridgeTag"))}: ${escHtml(br.source_branch)} ↔ ${escHtml(br.target_branch)}</title></path>`
+      );
+    });
+
+    // 3. Forks (cubic bezier arcs + junction eyelets)
+    for (const f of forks) {
+      const src = laneMeta.get(f.from_branch);
+      const dst = laneMeta.get(f.to_branch);
+      if (!src || !dst) continue;
+      const x0 = timeToX(f.at_time ?? tMin);
+      const x1 = Math.min(X_END, Math.max(x0 + 26, dst.sx));
+      const mx = (x0 + x1) * 0.5;
+      parts.push(
+        `<path d="M ${x0.toFixed(1)} ${src.y.toFixed(1)} C ${mx.toFixed(1)} ${src.y.toFixed(1)}, ${mx.toFixed(1)} ${dst.y.toFixed(1)}, ${x1.toFixed(1)} ${dst.y.toFixed(1)}" fill="none" stroke="${brassStroke}" stroke-width="1.6" opacity="0.9"><title>${escHtml(t("loom.forkTag"))} @ t=${fmtNum(f.at_time ?? tMin)}</title></path>`
+      );
+      parts.push(
+        `<circle cx="${x0.toFixed(1)}" cy="${src.y.toFixed(1)}" r="3.2" fill="${isDark ? "#151921" : "#F4EFE4"}" stroke="${brassStroke}" stroke-width="1.5" />`
+      );
+    }
+
+    // 4. Merges & Confluence Braids (double-helix weave when paraconsistent_union / braided_layers)
+    for (const m of merges) {
+      const src = laneMeta.get(m.from_branch);
+      const dst = laneMeta.get(m.to_branch);
+      if (!src || !dst) continue;
+      const x1 = timeToX(m.at_time ?? tMax);
+      const x0 = Math.max(X_START, Math.min(x1 - 28, src.ex));
+      const mx = (x0 + x1) * 0.5;
+      const isBraided = m.policy === "paraconsistent_union" || m.policy === "braided_layers";
+      if (isBraided) {
+        const ptsA = [];
+        const ptsB = [];
+        const steps = 18;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const inv = 1 - u;
+          const bx = inv * inv * inv * x0 + 3 * inv * inv * u * mx + 3 * inv * u * u * mx + u * u * u * x1;
+          const by = inv * inv * inv * src.y + 3 * inv * inv * u * src.y + 3 * inv * u * u * dst.y + u * u * u * dst.y;
+          const wave = Math.sin(u * Math.PI * 5) * 3.4 * Math.sin(u * Math.PI);
+          ptsA.push(`${i === 0 ? "M" : "L"} ${bx.toFixed(1)} ${(by + wave).toFixed(1)}`);
+          ptsB.push(`${i === 0 ? "M" : "L"} ${bx.toFixed(1)} ${(by - wave).toFixed(1)}`);
+        }
+        parts.push(
+          `<path d="${ptsA.join(" ")}" fill="none" stroke="${brassStroke}" stroke-width="1.5" opacity="0.95"><title>${escHtml(t("loom.braidTag"))} @ t=${fmtNum(m.at_time ?? tMax)}</title></path>`
+        );
+        parts.push(
+          `<path d="${ptsB.join(" ")}" fill="none" stroke="${braidSecondary}" stroke-width="1.4" opacity="0.92"><title>${escHtml(t("loom.braidTag"))} @ t=${fmtNum(m.at_time ?? tMax)}</title></path>`
+        );
+        parts.push(
+          `<polygon points="${x1.toFixed(1)},${(dst.y - 4.2).toFixed(1)} ${(x1 + 4.2).toFixed(1)},${dst.y.toFixed(1)} ${x1.toFixed(1)},${(dst.y + 4.2).toFixed(1)} ${(x1 - 4.2).toFixed(1)},${dst.y.toFixed(1)}" fill="${brassStroke}" stroke="${isDark ? "#151921" : "#F4EFE4"}" stroke-width="1" />`
+        );
+      } else {
+        parts.push(
+          `<path d="M ${x0.toFixed(1)} ${src.y.toFixed(1)} C ${mx.toFixed(1)} ${src.y.toFixed(1)}, ${mx.toFixed(1)} ${dst.y.toFixed(1)}, ${x1.toFixed(1)} ${dst.y.toFixed(1)}" fill="none" stroke="${src.color}" stroke-width="1.5" stroke-dasharray="4 2" opacity="0.88"><title>${escHtml(t("loom.mergeTag"))} @ t=${fmtNum(m.at_time ?? tMax)}</title></path>`
+        );
+        parts.push(
+          `<circle cx="${x1.toFixed(1)}" cy="${dst.y.toFixed(1)}" r="3.2" fill="${src.color}" stroke="${isDark ? "#151921" : "#F4EFE4"}" stroke-width="1.2" />`
+        );
+      }
+    }
+
+    // 5. Branch lanes (clickable rows)
+    branches.forEach((b) => {
+      const info = laneMeta.get(b.branch_id);
+      if (!info) return;
+      const isActive = b.branch_id === this.state.branchId;
+      const rawName = b.label || b.branch_id || "Main";
+      const displayName = rawName.length > 20 ? `${rawName.slice(0, 19)}…` : rawName;
+      const rowTop = info.y - LANE_H * 0.5 + 1;
+      parts.push(`
+        <g class="loom-lane-group ${isActive ? "is-active" : ""}" data-branch-id="${escHtml(b.branch_id)}" role="button" tabindex="0">
+          <rect class="loom-lane-bg" x="2" y="${rowTop.toFixed(1)}" width="${W - 4}" height="${LANE_H - 2}" rx="2" />
+          <rect class="loom-lane-hit" x="2" y="${rowTop.toFixed(1)}" width="${W - 4}" height="${LANE_H - 2}" />
+          <circle cx="14" cy="${info.y.toFixed(1)}" r="${isActive ? 3.5 : 2.6}" fill="${isActive ? info.color : "transparent"}" stroke="${info.color}" stroke-width="1.4" />
+          <text x="24" y="${(info.y + 3.5).toFixed(1)}" class="loom-lane-label"><title>${escHtml(rawName)}</title>${escHtml(displayName)}</text>
+          <line x1="${info.sx.toFixed(1)}" y1="${info.y.toFixed(1)}" x2="${info.ex.toFixed(1)}" y2="${info.y.toFixed(1)}" stroke="${info.color}" stroke-width="${isActive ? 2.6 : 1.7}" stroke-linecap="round" opacity="${isActive ? 1 : 0.72}" />
+          <circle cx="${info.sx.toFixed(1)}" cy="${info.y.toFixed(1)}" r="${isActive ? 3.2 : 2.4}" fill="${info.color}" />
+          <circle cx="${info.ex.toFixed(1)}" cy="${info.y.toFixed(1)}" r="${isActive ? 3.2 : 2.4}" fill="${isActive ? brassStroke : info.color}" stroke="${isDark ? "#151921" : "#F4EFE4"}" stroke-width="1" />
+        </g>
+      `);
+    });
+
+    // 6. Single-branch quiet archival hint
+    if (branches.length <= 1) {
+      parts.push(
+        `<text x="${X_START}" y="${(H - 6).toFixed(1)}" class="loom-single-hint">${escHtml(t("loom.singleBranchHint"))}</text>`
+      );
+    }
+
+    // 7. Live vertical time playhead cursor
+    const playX = timeToX(this.state.t);
+    parts.push(`
+      <g id="loom-playhead-group" transform="translate(${playX.toFixed(1)}, 0)" pointer-events="none">
+        <line x1="0" y1="${TOP_PAD - 5}" x2="0" y2="${H - BOT_PAD + 5}" stroke="${brassStroke}" stroke-width="1.4" />
+        <polygon points="-3.5,${TOP_PAD - 6} 3.5,${TOP_PAD - 6} 0,${TOP_PAD - 1}" fill="${brassStroke}" />
+      </g>
+    `);
+
+    svg.innerHTML = parts.join("");
+    svg.querySelectorAll(".loom-lane-group").forEach((g) => {
+      const bid = g.dataset.branchId;
+      g.addEventListener("click", () => {
+        if (bid) this.switchBranch(bid);
+      });
+      g.addEventListener("keydown", (e) => {
+        if ((e.key === "Enter" || e.key === " ") && bid) {
+          e.preventDefault();
+          this.switchBranch(bid);
+        }
+      });
+    });
+  }
+
+  _renderAllPanels() {
+    this._renderInspectPanel(false);
+    this._renderAuditPanel();
+    this._renderWriterPanel();
+    this.workbench.renderBuild({
+      sceneData: this.state.sceneData,
+      registries: this.state.registries,
+      currentTime: this.state.t,
+    });
+  }
+
+  _renderInspectPanel(loading = false) {
+    const nodes = this.state.sceneData?.nodes || [];
+    const selectedNode = this.state.selectedEntityId
+      ? nodes.find((n) => n.id === this.state.selectedEntityId) || null
+      : null;
+    this.workbench.renderInspect({
+      sceneData: this.state.sceneData,
+      selectedNode,
+      entityDetail: this.state.entityDetail,
+      fractalResult: this.state.fractalResult,
+      registries: this.state.registries,
+      loading,
+    });
+  }
+
+  _renderAuditPanel() {
+    const activeReceipt =
+      this.state.lens === "multiverse"
+        ? this.state.multiverseData?.receipt
+        : this.state.lens === "slice"
+        ? this.state.sliceData?.receipt
+        : this.state.sceneData?.receipt;
+    this.workbench.renderAudit({
+      receipt: activeReceipt,
+      activeLaws: this.state.sceneData?.active_laws || [],
+      factions: this.state.factions,
+      plugins: this.state.plugins,
+    });
+    this._appendExtendedAuditSections();
+  }
+
+  _appendExtendedAuditSections() {
+    const panel = this.dom.auditPanel;
+    const scene = this.state.sceneData;
+    if (!panel || !scene) return;
+
+    const nodes = Array.isArray(scene.nodes) ? scene.nodes : [];
+    const nameMap = new Map(nodes.map((n) => [n.id, n.name || n.id]));
+    const chipForEntity = (eid) => {
+      const idStr = String(eid || "");
+      const label = nameMap.get(idStr) || idStr;
+      if (nameMap.has(idStr)) {
+        return `<button type="button" class="chip chip-clickable" data-audit-select-entity="${escHtml(idStr)}">${escHtml(label)}</button>`;
+      }
+      return `<span class="chip">${escHtml(label)}</span>`;
+    };
+
+    const htmlParts = [];
+
+    // 1. Law Cascade Trace
+    const cascadeTrace = Array.isArray(scene.law_cascade_trace) ? scene.law_cascade_trace : [];
+    if (cascadeTrace.length > 0) {
+      htmlParts.push(`
+        <div class="wb-card">
+          <div class="wb-card-header">
+            <h3 class="wb-card-title">${escHtml(t("audit.cascadeTitle"))}</h3>
+            <span class="chip chip-teal">${cascadeTrace.length}</span>
+          </div>
+          <div class="wb-list">
+            ${cascadeTrace
+              .map((entry) => {
+                const isActive = Boolean(entry.active);
+                return `
+                  <div class="wb-list-item ${isActive ? "is-ok" : "is-warning"}">
+                    <div class="wb-item-top">
+                      <span class="wb-item-title">${escHtml(entry.rule_profile_id || entry.law_binding_id || "law")}</span>
+                      <div class="chip-row">
+                        <span class="chip ${isActive ? "chip-sage" : "chip-amber"}">${escHtml(
+                          isActive ? t("audit.cascadeActive") : t("audit.cascadeInactive")
+                        )}</span>
+                        <span class="chip">P${escHtml(entry.priority ?? 100)}</span>
+                      </div>
+                    </div>
+                    <div class="wb-item-meta">
+                      ${escHtml(t("audit.lawMeta", { scope: entry.scope_ref || "global", source: entry.source_handle_id || "root" }))}
+                      ${entry.conflict_policy ? ` · ${escHtml(entry.conflict_policy)}` : ""}
+                    </div>
+                    ${entry.reason ? `<div class="wb-item-meta">${escHtml(entry.reason)}</div>` : ""}
+                    ${
+                      entry.grounding_cascade_involved
+                        ? `<div class="chip-row"><span class="chip chip-crimson">${escHtml(t("audit.cascadeGroundingInvolved"))}</span></div>`
+                        : ""
+                    }
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `);
+    }
+
+    // 2. Active Domain Effects
+    const domainEffects =
+      scene.active_domain_effects && typeof scene.active_domain_effects === "object"
+        ? Object.entries(scene.active_domain_effects)
+        : [];
+    if (domainEffects.length > 0) {
+      htmlParts.push(`
+        <div class="wb-card">
+          <div class="wb-card-header">
+            <h3 class="wb-card-title">${escHtml(t("audit.domainEffectsTitle"))}</h3>
+            <span class="chip chip-violet">${domainEffects.length}</span>
+          </div>
+          <div class="wb-list">
+            ${domainEffects
+              .map(([scopeKey, eff]) => {
+                const enabled = Array.isArray(eff?.enabled_rules) ? eff.enabled_rules : [];
+                const disabled = Array.isArray(eff?.disabled_rules) ? eff.disabled_rules : [];
+                const invariants = Array.isArray(eff?.enforced_invariants) ? eff.enforced_invariants : [];
+                const modifiers =
+                  eff?.domain_modifiers && typeof eff.domain_modifiers === "object"
+                    ? Object.entries(eff.domain_modifiers)
+                    : [];
+                const conflicts = Array.isArray(eff?.conflicts) ? eff.conflicts : [];
+                const tempOverride = eff?.temporal_regime_override;
+                return `
+                  <div class="wb-list-item ${conflicts.length > 0 ? "is-error" : ""}">
+                    <div class="wb-item-top">
+                      <span class="wb-item-title">${escHtml(eff?.scope_ref || scopeKey)}</span>
+                      <span class="chip chip-teal">${(eff?.active_law_ids || []).length}</span>
+                    </div>
+                    ${
+                      tempOverride
+                        ? `<div class="wb-item-meta"><strong>${escHtml(t("audit.temporalOverride"))}:</strong> ${escHtml(fmtReadable(tempOverride))}</div>`
+                        : ""
+                    }
+                    ${
+                      enabled.length > 0
+                        ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.enabledRules"))}</div><div class="chip-row">${enabled
+                            .map((r) => `<span class="chip chip-sage">${escHtml(r)}</span>`)
+                            .join("")}</div></div>`
+                        : ""
+                    }
+                    ${
+                      disabled.length > 0
+                        ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.disabledRules"))}</div><div class="chip-row">${disabled
+                            .map((r) => `<span class="chip chip-amber">${escHtml(r)}</span>`)
+                            .join("")}</div></div>`
+                        : ""
+                    }
+                    ${
+                      invariants.length > 0
+                        ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.enforcedInvariants"))}</div><div class="chip-row">${invariants
+                            .map((inv) => `<span class="chip chip-teal">${escHtml(inv)}</span>`)
+                            .join("")}</div></div>`
+                        : ""
+                    }
+                    ${
+                      modifiers.length > 0
+                        ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.domainModifiers"))}</div><div class="kv-grid">${modifiers
+                            .map(([mk, mv]) => `<span class="kv-key">${escHtml(mk)}</span><span class="kv-val">${escHtml(fmtReadable(mv))}</span>`)
+                            .join("")}</div></div>`
+                        : ""
+                    }
+                    ${
+                      conflicts.length > 0
+                        ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.conflicts"))}</div><ul class="brief-bullets">${conflicts
+                            .map((c) => `<li>${escHtml(fmtReadable(c))}</li>`)
+                            .join("")}</ul></div>`
+                        : ""
+                    }
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `);
+    }
+
+    // 3. Grounding Summary
+    const gSum = scene.grounding_summary && typeof scene.grounding_summary === "object" ? scene.grounding_summary : null;
+    if (gSum) {
+      const ungroundedIds = Array.isArray(gSum.ungrounded_ids) ? gSum.ungrounded_ids : [];
+      const brokenEntries =
+        gSum.broken_dependencies && typeof gSum.broken_dependencies === "object"
+          ? Object.entries(gSum.broken_dependencies).filter(([, deps]) => Array.isArray(deps) && deps.length > 0)
+          : [];
+      const overrideEntries =
+        gSum.effective_states_override && typeof gSum.effective_states_override === "object"
+          ? Object.entries(gSum.effective_states_override).filter(([, ov]) => ov && Object.keys(ov).length > 0)
+          : [];
+      const hasGroundingData =
+        Number(gSum.ungrounded_count || 0) > 0 ||
+        ungroundedIds.length > 0 ||
+        brokenEntries.length > 0 ||
+        overrideEntries.length > 0;
+
+      if (hasGroundingData) {
+        htmlParts.push(`
+          <div class="wb-card">
+            <div class="wb-card-header">
+              <h3 class="wb-card-title">${escHtml(t("audit.groundingTitle"))}</h3>
+              <span class="chip chip-crimson">${escHtml(gSum.ungrounded_count ?? ungroundedIds.length)}</span>
+            </div>
+            ${
+              ungroundedIds.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.ungroundedEntities"))}</div><div class="chip-row">${ungroundedIds
+                    .map((eid) => chipForEntity(eid))
+                    .join("")}</div></div>`
+                : ""
+            }
+            ${
+              brokenEntries.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.brokenDependencies"))}</div><div class="wb-list">${brokenEntries
+                    .map(
+                      ([eid, deps]) => `
+                    <div class="wb-list-item is-error">
+                      <div class="wb-item-top">${chipForEntity(eid)}<span class="chip chip-crimson">${deps.length}</span></div>
+                      ${deps
+                        .map(
+                          (d) =>
+                            `<div class="wb-item-meta">${escHtml(d.source_id || "?")} · ${escHtml(d.contract_id || "grounding")}${d.reason ? ` — ${escHtml(d.reason)}` : ""}</div>`
+                        )
+                        .join("")}
+                    </div>
+                  `
+                    )
+                    .join("")}</div></div>`
+                : ""
+            }
+            ${
+              overrideEntries.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.stateOverrides"))}</div><div class="wb-list">${overrideEntries
+                    .map(
+                      ([eid, ov]) => `
+                    <div class="wb-list-item is-warning">
+                      <div class="wb-item-top">${chipForEntity(eid)}</div>
+                      <div class="wb-item-meta">${escHtml(fmtReadable(ov))}</div>
+                    </div>
+                  `
+                    )
+                    .join("")}</div></div>`
+                : ""
+            }
+          </div>
+        `);
+      }
+    }
+
+    // 4. Contagion Summary
+    const cSum = scene.contagion_summary && typeof scene.contagion_summary === "object" ? scene.contagion_summary : null;
+    if (cSum) {
+      const targetIds = Array.isArray(cSum.contagion_target_ids) ? cSum.contagion_target_ids : [];
+      const sources = Array.isArray(cSum.active_contagion_sources) ? cSum.active_contagion_sources : [];
+      const effectEntries =
+        cSum.contagion_effects && typeof cSum.contagion_effects === "object"
+          ? Object.entries(cSum.contagion_effects).filter(([, list]) => Array.isArray(list) && list.length > 0)
+          : [];
+      const hasContagionData =
+        Number(cSum.contagion_target_count || 0) > 0 ||
+        targetIds.length > 0 ||
+        sources.length > 0 ||
+        effectEntries.length > 0;
+
+      if (hasContagionData) {
+        htmlParts.push(`
+          <div class="wb-card">
+            <div class="wb-card-header">
+              <h3 class="wb-card-title">${escHtml(t("audit.contagionTitle"))}</h3>
+              <span class="chip chip-violet">${escHtml(cSum.contagion_target_count ?? targetIds.length)}</span>
+            </div>
+            ${
+              sources.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.contagionSources"))}</div><div class="chip-row">${sources
+                    .map((sid) => chipForEntity(sid))
+                    .join("")}</div></div>`
+                : ""
+            }
+            ${
+              targetIds.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.contagionTargets"))}</div><div class="chip-row">${targetIds
+                    .map((tid) => chipForEntity(tid))
+                    .join("")}</div></div>`
+                : ""
+            }
+            ${
+              effectEntries.length > 0
+                ? `<div class="brief-section"><div class="brief-section-title">${escHtml(t("audit.contagionEffects"))}</div><div class="wb-list">${effectEntries
+                    .map(
+                      ([tid, effs]) => `
+                    <div class="wb-list-item is-warning">
+                      <div class="wb-item-top">${chipForEntity(tid)}<span class="chip chip-violet">${effs.length}</span></div>
+                      ${effs
+                        .map(
+                          (ce) =>
+                            `<div class="wb-item-meta">${escHtml(ce.source_id || ce.via_id || "?")} · ${escHtml(ce.effect_kind || ce.contract_id || "contagion")}${ce.summary ? ` — ${escHtml(ce.summary)}` : ce.propagated_state ? ` — ${escHtml(fmtReadable(ce.propagated_state))}` : ""}</div>`
+                        )
+                        .join("")}
+                    </div>
+                  `
+                    )
+                    .join("")}</div></div>`
+                : ""
+            }
+          </div>
+        `);
+      }
+    }
+
+    if (htmlParts.length > 0) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "wb-list";
+      wrapper.innerHTML = htmlParts.join("");
+      wrapper.querySelectorAll("[data-audit-select-entity]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const eid = btn.dataset.auditSelectEntity;
+          if (eid) this.selectEntity(eid, { focus: true });
+        });
+      });
+      panel.appendChild(wrapper);
+    }
+  }
+
+  _renderWriterPanel() {
+    this.workbench.renderWriter({
+      sceneData: this.state.sceneData,
+      currentTime: this.state.t,
+      briefResult: this.state.briefResult,
+      feasibilityResult: this.state.feasibilityResult,
+      busy: this.state.writerBusy,
+    });
+  }
+
+  /* ==================== HELPERS ==================== */
+
+  _scheduleScrubRefresh() {
+    if (this._scrubTimer) clearTimeout(this._scrubTimer);
+    this._scrubTimer = setTimeout(() => {
+      this.refreshCurrentView({ fitCamera: false });
+    }, 65);
+  }
+
+  _scheduleSseRefresh(evt) {
+    if (this._sseRefreshTimer) clearTimeout(this._sseRefreshTimer);
+    this._sseRefreshTimer = setTimeout(async () => {
+      if (evt.type === "sandbox_created") {
+        const { sandboxes } = await this.api.listSandboxes().catch(() => ({ sandboxes: this.state.sandboxes }));
+        this.state.sandboxes = sandboxes;
+        this._renderSandboxSelect();
+        if (this.state.sandboxId) this.dom.sandboxSelect.value = this.state.sandboxId;
+      }
+      await this._loadSnapshotIndex(this.state.sandboxId);
+      await this.refreshCurrentView({ fitCamera: false });
+      await this.refreshAuditData();
+      if (this.state.selectedEntityId) {
+        await this.loadEntityDetail(this.state.selectedEntityId);
+      }
+    }, 140);
+  }
+
+  _abortPending() {
+    if (this._viewAbort) this._viewAbort.abort();
+    if (this._entityAbort) this._entityAbort.abort();
+    if (this._scrubTimer) clearTimeout(this._scrubTimer);
+    if (this._sseRefreshTimer) clearTimeout(this._sseRefreshTimer);
+  }
+
+  _resolveActiveObserverRecord() {
+    const obsId = this.state.observerId || "omniscient";
+    const observers = Array.isArray(this.state.sceneData?.observers)
+      ? this.state.sceneData.observers
+      : [];
+    const matched = observers.find((o) => o && (o.id === obsId || o.observer_id === obsId));
+    const cachedAttrs = this.state.entityAttrsById?.get(obsId);
+    if (matched) {
+      if (cachedAttrs && !matched.attrs) {
+        return { ...matched, attrs: cachedAttrs };
+      }
+      return matched;
+    }
+    return cachedAttrs ? { id: obsId, attrs: cachedAttrs } : { id: obsId };
+  }
+
+  _syncObserverPerspective({ showToast = false } = {}) {
+    const activeObserver = this._resolveActiveObserverRecord();
+    const mode = resolveObserverPerspectiveMode(activeObserver);
+    this.engine.setObserverPerspective?.(mode, activeObserver);
+    if (showToast) {
+      const obsLabel = activeObserver?.name || activeObserver?.id || this.state.observerId || "omniscient";
+      const isEn = getLang() === "en";
+      const modeLabels = isEn
+        ? {
+            armillary: "Armillary Sphere",
+            lunar_lattice: "Lunar Lattice",
+            cyclic_horizon: "Cyclic Horizon",
+            unfiltered_planes: "Unfiltered Planes",
+            mortal: "Mortal",
+            structural: "Structural",
+            transcendent: "Transcendent",
+          }
+        : {
+            armillary: "星象浑天仪",
+            lunar_lattice: "双月织格",
+            cyclic_horizon: "轮回星桥",
+            unfiltered_planes: "无滤镜位面",
+            mortal: "凡人视角",
+            structural: "结构解析",
+            transcendent: "全知超验",
+          };
+      const modeLabel = modeLabels[mode] || mode;
+      const msg = isEn
+        ? `Observer perspective: ${obsLabel} (${modeLabel})`
+        : `已切换观察者视角：${obsLabel}（${modeLabel}）`;
+      this.showToast(msg, "info");
+    }
+    return mode;
+  }
+
+
+  /* ==================== SEAMLESS SCALE PORTAL (GLOBE <-> TERRAIN) ==================== */
+
+  _ensureScalePortalOverlay() {
+    const stage = this.dom.viewportStage;
+    if (!stage || this.dom.portalVeil) return;
+
+    const veil = document.createElement("div");
+    veil.id = "scale-portal-veil";
+    veil.className = "scale-portal-veil";
+    veil.setAttribute("aria-hidden", "true");
+    stage.appendChild(veil);
+
+    const hint = document.createElement("div");
+    hint.id = "scale-portal-hint";
+    hint.className = "scale-portal-hint";
+    hint.setAttribute("role", "status");
+    hint.setAttribute("aria-live", "polite");
+    hint.innerHTML =
+      '<span class="scale-portal-hint-dot"></span>' +
+      '<span class="scale-portal-hint-text"></span>' +
+      '<span class="scale-portal-hint-bar"><span class="scale-portal-hint-fill"></span></span>';
+    stage.appendChild(hint);
+
+    this.dom.portalVeil = veil;
+    this.dom.portalHint = hint;
+    this.dom.portalHintText = hint.querySelector(".scale-portal-hint-text");
+    this.dom.portalHintFill = hint.querySelector(".scale-portal-hint-fill");
+  }
+
+  _hasSandboxId(sandboxId) {
+    if (!sandboxId || !Array.isArray(this.state.sandboxes)) return false;
+    return this.state.sandboxes.some((s) => (s.id || s.sandbox_id) === sandboxId);
+  }
+
+  _isGlobeBackdrop(telemetry) {
+    const pid = String(telemetry?.backdropProviderId || "").toLowerCase();
+    const url = String(telemetry?.backdropRendererUrl || "").toLowerCase();
+    return pid === "textured_globe" || url.includes("textured_globe");
+  }
+
+  _resolveZoomOutTarget() {
+    const meta = this.state.sandboxMetadata || {};
+    const sceneMeta = this.state.sceneData?.metadata || {};
+    const explicitTarget =
+      meta.zoom_out_target ||
+      meta.parent_sandbox_id ||
+      sceneMeta.zoom_out_target ||
+      sceneMeta.parent_sandbox_id ||
+      null;
+    if (typeof explicitTarget === "string" && explicitTarget.trim()) {
+      const targetId = explicitTarget.trim();
+      if (targetId !== this.state.sandboxId && this._hasSandboxId(targetId)) {
+        return targetId;
+      }
+    }
+    if (
+      this._lastDrillParent &&
+      this._lastDrillParent.childId === this.state.sandboxId &&
+      this._lastDrillParent.parentId &&
+      this._hasSandboxId(this._lastDrillParent.parentId)
+    ) {
+      return this._lastDrillParent.parentId;
+    }
+    return null;
+  }
+
+  _findDrillableAnchors() {
+    const nodes = Array.isArray(this.state.sceneData?.nodes) ? this.state.sceneData.nodes : [];
+    const anchors = [];
+    for (const n of nodes) {
+      const cachedAttrs = this.state.entityAttrsById?.get(n.id);
+      const rawTarget =
+        n?.attrs?.drill_target ||
+        n?.metadata?.drill_target ||
+        cachedAttrs?.drill_target ||
+        null;
+      if (typeof rawTarget !== "string" || !rawTarget.trim()) continue;
+      const targetId = rawTarget.trim();
+      if (targetId === this.state.sandboxId || !this._hasSandboxId(targetId)) continue;
+      const worldPos = this.engine.getEntityWorldPosition(n.id);
+      if (!worldPos) continue;
+      anchors.push({
+        entityId: n.id,
+        name: n.name || n.id,
+        targetSandboxId: targetId,
+        worldPos,
+        nodeData: n,
+      });
+    }
+    return anchors;
+  }
+
+  _showPortalHint(mode, text, progress = 0) {
+    if (!this.dom.portalHint) return;
+    this._portalHintVisible = true;
+    this._portalHintMode = mode;
+    this.dom.portalHint.dataset.mode = mode || "info";
+    if (this.dom.portalHintText) {
+      this.dom.portalHintText.textContent = text;
+    }
+    if (this.dom.portalHintFill) {
+      const clamped = Math.max(0, Math.min(1, Number(progress) || 0));
+      this.dom.portalHintFill.style.transform = `scaleX(${clamped.toFixed(3)})`;
+    }
+    this.dom.portalHint.classList.add("visible");
+  }
+
+  _hidePortalHint() {
+    if (!this._portalHintVisible || !this.dom.portalHint) return;
+    this._portalHintVisible = false;
+    this._portalHintMode = null;
+    this.dom.portalHint.classList.remove("visible");
+    if (this.dom.portalHintFill) {
+      this.dom.portalHintFill.style.transform = "scaleX(0)";
+    }
+  }
+
+  _setPortalVeilVisible(visible, mode = "dive") {
+    if (!this.dom.portalVeil) return;
+    this.dom.portalVeil.dataset.mode = mode;
+    this.dom.portalVeil.classList.toggle("active", Boolean(visible));
+  }
+
+  _sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  _handleCameraTelemetry(telemetry) {
+    if (!telemetry) return;
+    this._updateLivePlanetaryHud(telemetry);
+    if (this._portalState !== "idle") return;
+    if (this.state.lens !== "containment") {
+      this._portalZoomInDwellStart = null;
+      this._portalZoomOutDwellStart = null;
+      this._hidePortalHint();
+      return;
+    }
+    if (!this.state.autoZoomEnabled || telemetry.isCameraAnimating || telemetry.inputLocked) {
+      this._portalZoomInDwellStart = null;
+      this._portalZoomOutDwellStart = null;
+      if (telemetry.isCameraAnimating) this._hidePortalHint();
+      return;
+    }
+
+    const now = telemetry.now || performance.now();
+    if (now < this._portalCooldownUntil || now < this._presetSuppressUntil) {
+      this._portalZoomInDwellStart = null;
+      this._portalZoomOutDwellStart = null;
+      this._hidePortalHint();
+      return;
+    }
+
+    const wheelRecent = now - (telemetry.lastWheelTs || 0) < 680;
+    const zoomVel = Number(telemetry.zoomVelocity) || 0;
+    const isEn = getLang() === "en";
+
+    // ---------- 1. Globe -> Terrain (continuous zoom-in toward drill_target anchor) ----------
+    if (this._isGlobeBackdrop(telemetry)) {
+      this._portalZoomOutDwellStart = null;
+      const anchors = this._findDrillableAnchors();
+      if (anchors.length === 0) {
+        this._portalZoomInDwellStart = null;
+        this._hidePortalHint();
+        return;
+      }
+
+      const globeRadius = Math.max(
+        2,
+        Number(telemetry.backdropParams?.radius) || 9.2
+      );
+      const camPos = telemetry.cameraPos;
+      const camFwd = telemetry.cameraForward;
+      const camOriginDist = telemetry.originDist || camPos.length();
+      const surfaceAltitude = Math.max(0, camOriginDist - globeRadius);
+      const camRadialLen = Math.max(1e-5, camPos.length());
+
+      let best = null;
+      let bestScore = Infinity;
+
+      for (const anchor of anchors) {
+        const ax = anchor.worldPos.x;
+        const ay = anchor.worldPos.y;
+        const az = anchor.worldPos.z;
+        const dx = ax - camPos.x;
+        const dy = ay - camPos.y;
+        const dz = az - camPos.z;
+        const distToAnchor = Math.hypot(dx, dy, dz);
+        const invDist = 1 / Math.max(1e-5, distToAnchor);
+        const facingDot = (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) * invDist;
+
+        const aLen = Math.max(1e-5, Math.hypot(ax, ay, az));
+        const radialDot =
+          (camPos.x * ax + camPos.y * ay + camPos.z * az) / (camRadialLen * aLen);
+
+        // Require camera to be on the anchor's hemisphere or actively looking toward it
+        if (facingDot < 0.35 && radialDot < 0.45) continue;
+
+        const score = distToAnchor - Math.max(0, facingDot) * globeRadius * 0.25;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { anchor, distToAnchor, facingDot, radialDot };
+        }
+      }
+
+      if (!best) {
+        this._portalZoomInDwellStart = null;
+        this._hidePortalHint();
+        return;
+      }
+
+      const hintDist = globeRadius * 1.55;
+      const hideDist = globeRadius * 1.78;
+      const triggerAnchorDist = globeRadius * 0.96;
+      const triggerSurfaceAlt = globeRadius * 0.52;
+      const inTriggerZone =
+        (best.distToAnchor <= triggerAnchorDist || surfaceAltitude <= triggerSurfaceAlt) &&
+        (best.facingDot >= 0.40 || best.radialDot >= 0.52);
+      const zoomingIn = (wheelRecent && telemetry.lastWheelDir < 0) || zoomVel < -0.10;
+
+      if (inTriggerZone && zoomingIn) {
+        if (!this._portalZoomInDwellStart) {
+          this._portalZoomInDwellStart = now;
+        }
+        const dwellMs = now - this._portalZoomInDwellStart;
+        const progress = Math.min(1, 0.35 + (dwellMs / 180) * 0.65);
+        const label = isEn
+          ? `Atmospheric Entry · ${best.anchor.name}`
+          : `正在穿入大气层 · ${best.anchor.name}`;
+        this._showPortalHint("dive", label, progress);
+
+        if (dwellMs >= 180 && (telemetry.scrollIntentAccum || 0) >= 65) {
+          this._portalZoomInDwellStart = null;
+          this.triggerSeamlessDiveIn(
+            best.anchor.entityId,
+            best.anchor.targetSandboxId,
+            best.anchor.nodeData
+          );
+          return;
+        }
+      } else if (best.distToAnchor <= hintDist && zoomingIn) {
+        this._portalZoomInDwellStart = null;
+        const approachProgress = Math.max(
+          0.08,
+          Math.min(0.45, (hintDist - best.distToAnchor) / Math.max(0.5, hintDist - triggerAnchorDist) * 0.45)
+        );
+        const label = isEn
+          ? `Keep zooming to descend · ${best.anchor.name}`
+          : `继续拉近下钻大陆 · ${best.anchor.name}`;
+        this._showPortalHint("dive", label, approachProgress);
+      } else if (best.distToAnchor > hideDist || !zoomingIn) {
+        this._portalZoomInDwellStart = null;
+        this._hidePortalHint();
+      }
+      return;
+    }
+
+    // ---------- 2. Terrain -> Globe (continuous zoom-out above atmosphere threshold) ----------
+    this._portalZoomInDwellStart = null;
+    const zoomOutTarget = this._resolveZoomOutTarget();
+    if (!zoomOutTarget) {
+      this._portalZoomOutDwellStart = null;
+      this._hidePortalHint();
+      return;
+    }
+
+    const contentRadius = Math.max(4, telemetry.contentRadius || 10);
+    const camDist = telemetry.cameraDist || 0;
+    const triggerDist = contentRadius * 2.45;
+    const hintDist = contentRadius * 1.95;
+    const hideDist = contentRadius * 1.75;
+    const zoomingOut = (wheelRecent && telemetry.lastWheelDir > 0) || zoomVel > 0.10;
+
+    if (camDist > triggerDist && zoomingOut) {
+      if (!this._portalZoomOutDwellStart) {
+        this._portalZoomOutDwellStart = now;
+      }
+      const dwellMs = now - this._portalZoomOutDwellStart;
+      const progress = Math.min(1, 0.35 + (dwellMs / 220) * 0.65);
+      const altRatio = (camDist / contentRadius).toFixed(2);
+      const label = isEn
+        ? `Upper Atmosphere (${altRatio}×) · Ascending to Orbit`
+        : `大气层高度 (${altRatio}×) · 即将退回星球轨道`;
+      this._showPortalHint("ascend", label, progress);
+
+      if (dwellMs >= 220) {
+        this._portalZoomOutDwellStart = null;
+        this.triggerSeamlessAscendOut(zoomOutTarget);
+      }
+    } else if (camDist > hintDist && zoomingOut) {
+      this._portalZoomOutDwellStart = null;
+      const approach = Math.max(
+        0.08,
+        Math.min(0.42, ((camDist - hintDist) / Math.max(0.5, triggerDist - hintDist)) * 0.42)
+      );
+      const label = isEn
+        ? "Atmosphere Boundary · Keep zooming out for planetary view"
+        : "接近大气层边界 · 继续拉远退回星球全景";
+      this._showPortalHint("ascend", label, approach);
+    } else if (camDist < hideDist || !zoomingOut) {
+      this._portalZoomOutDwellStart = null;
+      this._hidePortalHint();
+    }
+  }
+
+  async triggerSeamlessDiveIn(anchorEntityId, targetSandboxId, nodeData = null) {
+    if (this._portalState !== "idle") return;
+    if (!targetSandboxId || targetSandboxId === this.state.sandboxId) return;
+    if (!this._hasSandboxId(targetSandboxId)) return;
+
+    this._portalState = "transitioning";
+    this._portalZoomInDwellStart = null;
+    this._portalZoomOutDwellStart = null;
+    const sourceSandboxId = this.state.sandboxId;
+    this._lastDrillParent = {
+      parentId: sourceSandboxId,
+      childId: targetSandboxId,
+      anchorEntityId: anchorEntityId || null,
+    };
+
+    const isEn = getLang() === "en";
+    const anchorLabel = nodeData?.name || anchorEntityId || "";
+    this._showPortalHint(
+      "dive",
+      isEn
+        ? `Descending through atmosphere${anchorLabel ? " · " + anchorLabel : ""}`
+        : `穿过大气层下钻${anchorLabel ? " · " + anchorLabel : ""}`,
+      1
+    );
+
+    try {
+      this.engine.setInputLocked(true);
+      this.engine.stopCameraMotion();
+
+      const anchorPos = anchorEntityId ? this.engine.getEntityWorldPosition(anchorEntityId) : null;
+      const camState = this.engine.getCameraState();
+      const backdropParams = this.engine.getActiveBackdropSpec()?.params || null;
+      const globeRadius = Math.max(2, Number(backdropParams?.radius) || 9.2);
+
+      if (anchorPos) {
+        const normal = anchorPos.clone().normalize();
+        const diveGoalPos = anchorPos.clone().addScaledVector(normal, globeRadius * 0.14);
+        this.engine.flyCameraTo(diveGoalPos, anchorPos, 0.46, "cubicIn");
+      } else {
+        const toward = camState.position.clone().lerp(camState.target, 0.65);
+        this.engine.flyCameraTo(toward, camState.target, 0.44, "cubicIn");
+      }
+
+      await this._sleep(160);
+      this._setPortalVeilVisible(true, "dive");
+      await this._sleep(260);
+
+      await this.switchSandbox(targetSandboxId, {
+        seamlessTransition: {
+          direction: "dive_in",
+          sourceSandboxId,
+          anchorEntityId,
+        },
+      });
+
+      await this._sleep(60);
+      this._setPortalVeilVisible(false, "dive");
+      await this._sleep(260);
+    } catch (err) {
+      this._setPortalVeilVisible(false, "dive");
+      console.warn("[WorldSandbox] Seamless dive-in failed:", err);
+    } finally {
+      this.engine.setInputLocked(false);
+      this._portalCooldownUntil = performance.now() + 1800;
+      this._portalState = "idle";
+      this._hidePortalHint();
+    }
+  }
+
+  async triggerSeamlessAscendOut(targetSandboxId) {
+    if (this._portalState !== "idle") return;
+    if (!targetSandboxId || targetSandboxId === this.state.sandboxId) return;
+    if (!this._hasSandboxId(targetSandboxId)) return;
+
+    this._portalState = "transitioning";
+    this._portalZoomInDwellStart = null;
+    this._portalZoomOutDwellStart = null;
+    const sourceSandboxId = this.state.sandboxId;
+    const isEn = getLang() === "en";
+
+    this._showPortalHint(
+      "ascend",
+      isEn ? "Ascending to planetary orbit" : "突破大气层 · 返回星球轨道",
+      1
+    );
+
+    try {
+      this.engine.setInputLocked(true);
+      this.engine.stopCameraMotion();
+
+      const camState = this.engine.getCameraState();
+      const contentRadius = this.engine.getContentRadius();
+      const offset = camState.position.clone().sub(camState.target);
+      const ascendGoalPos = camState.target
+        .clone()
+        .addScaledVector(offset, 1.52)
+        .add({ x: 0, y: contentRadius * 0.45, z: 0 });
+      this.engine.flyCameraTo(ascendGoalPos, camState.target, 0.44, "cubicIn");
+
+      await this._sleep(150);
+      this._setPortalVeilVisible(true, "ascend");
+      await this._sleep(260);
+
+      await this.switchSandbox(targetSandboxId, {
+        seamlessTransition: {
+          direction: "ascend_out",
+          sourceSandboxId,
+        },
+      });
+
+      await this._sleep(60);
+      this._setPortalVeilVisible(false, "ascend");
+      await this._sleep(260);
+    } catch (err) {
+      this._setPortalVeilVisible(false, "ascend");
+      console.warn("[WorldSandbox] Seamless ascend-out failed:", err);
+    } finally {
+      this.engine.setInputLocked(false);
+      this._portalCooldownUntil = performance.now() + 1800;
+      this._portalState = "idle";
+      this._hidePortalHint();
+    }
+  }
+
+  _applySeamlessLandingCamera(seamless) {
+    const presets = Array.isArray(this.state.sceneData?.camera_presets)
+      ? this.state.sceneData.camera_presets
+      : [];
+    const primaryPreset = presets.find(
+      (p) => Array.isArray(p?.position) && p.position.length >= 3 && Array.isArray(p?.target) && p.target.length >= 3
+    );
+    const currentCam = this.engine.getCameraState();
+    const landingPos = primaryPreset
+      ? [Number(primaryPreset.position[0]) || 0, Number(primaryPreset.position[1]) || 0, Number(primaryPreset.position[2]) || 0]
+      : [currentCam.position.x, currentCam.position.y, currentCam.position.z];
+    const landingTarget = primaryPreset
+      ? [Number(primaryPreset.target[0]) || 0, Number(primaryPreset.target[1]) || 0, Number(primaryPreset.target[2]) || 0]
+      : [currentCam.target.x, currentCam.target.y, currentCam.target.z];
+
+    const dx = landingPos[0] - landingTarget[0];
+    const dy = landingPos[1] - landingTarget[1];
+    const dz = landingPos[2] - landingTarget[2];
+    const contentRadius = this.engine.getContentRadius();
+
+    if (seamless.direction === "dive_in") {
+      // High-altitude atmospheric entry -> silky decelerating dive to continental panorama
+      const highEntryPos = [
+        landingTarget[0] + dx * 1.56,
+        landingTarget[1] + dy * 1.56 + contentRadius * 0.28,
+        landingTarget[2] + dz * 1.56,
+      ];
+      this.engine.flyCameraTo(highEntryPos, landingTarget, 0);
+      this.engine.flyCameraTo(landingPos, landingTarget, 1.05, "quintOut");
+    } else if (seamless.direction === "ascend_out") {
+      // Close orbital emergence -> smooth pull-back to full planetary orrery framing
+      const emergePos = [
+        landingTarget[0] + dx * 0.58,
+        landingTarget[1] + dy * 0.58,
+        landingTarget[2] + dz * 0.58,
+      ];
+      this.engine.flyCameraTo(emergePos, landingTarget, 0);
+      this.engine.flyCameraTo(landingPos, landingTarget, 1.05, "quintOut");
+    }
+  }
+
+  showToast(message, kind = "info") {
+    if (!this.dom.toast) return;
+    this.dom.toast.textContent = message;
+    this.dom.toast.className = `viewport-toast ${kind === "error" ? "toast-error" : kind === "success" ? "toast-success" : ""}`;
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.dom.toast.classList.add("hidden");
+    }, 3400);
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  window.__worldSandboxApp = new WorldSandboxApp();
+});

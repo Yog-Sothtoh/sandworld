@@ -1,0 +1,37 @@
+plugin_id: modal_and_braided_history
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Modal Collapse, Braided History & Bounded Recursion Mechanism
+description: >
+  Domain-neutral Layer 2 mechanism plugin validating potential/superposed collapse,
+  paraconsistent_both and braided_layers coexistence without false conflict errors,
+  bounded non-well-founded traversal (coinductive_streaming vs counterexample), and
+  proportional mixture dominant-component evaluation.
+scope_refs:
+  - global
+rule_profiles:
+  - modal_and_braided_history
+traits:
+  modal_and_braided_mechanism: paraconsistent_aware
+  supports_coinductive_streaming: true
+  supports_proportion_mixtures: true
+incompatible_traits: []
+schemas_and_registries:
+  rule_profiles:
+    modal_and_braided_history:
+      id: modal_and_braided_history
+      label: Modal, Braided History & Bounded Grounding
+      kind: mechanism
+  relation_contracts:
+    proportional_mixture:
+      contract_id: proportional_mixture
+      version: "1.0.0"
+      co_occupancy: interpenetrating
+      separability: inseparable_co_principle
+      traits:
+        - proportional_measure
+visual_metadata:
+  badge_icon: layers
+  badge_color: "#6b5ca5"
+  conservative_fallback: "superposed_halo_badge"
+  diagnostic_prefix: MODAL

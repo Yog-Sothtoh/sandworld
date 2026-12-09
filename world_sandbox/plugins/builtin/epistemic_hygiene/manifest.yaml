@@ -1,0 +1,24 @@
+plugin_id: epistemic_hygiene
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Epistemic Hygiene & Predication Guard
+description: >
+  Domain-neutral epistemic validation plugin auditing Belnap truth conflicts,
+  received_at premature knowledge leaks, RedactionMask breaches, apophatic_only
+  positive literal assertions, quality_neutral_immutable target mutations, and
+  bounded metanarrative nesting depth via Clingo ASP.
+scope_refs:
+  - global
+rule_profiles:
+  - epistemic_hygiene
+asp_files:
+  - rules.lp
+traits:
+  epistemic_validation: hygiene_guard
+  honors_redaction_masks: true
+  honors_apophatic_predication: true
+  bounded_metanarrative_depth: true
+incompatible_traits: []
+visual_metadata:
+  badge_icon: eye
+  diagnostic_prefix: EPISTEMIC

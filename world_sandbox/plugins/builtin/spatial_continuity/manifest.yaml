@@ -1,0 +1,24 @@
+plugin_id: spatial_continuity
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Spatial Continuity Guard
+description: >
+  Domain-neutral spatial continuity rule plugin checking simultaneous co-occupancy,
+  blocked container transitions, and unbridged cross-domain teleportation via Clingo ASP
+  while honoring RelationContract traits, open passages, BridgeContracts, ProperTimeStep
+  self-coexistence, higher-dimensional shifts, and omnipresent_anchor morphisms.
+scope_refs:
+  - global
+rule_profiles:
+  - spatial_continuity
+asp_files:
+  - rules.lp
+traits:
+  spatial_validation: trait_aware
+  honors_co_occupancy_traits: true
+  honors_bridge_contracts: true
+  honors_proper_time_coexistence: true
+incompatible_traits: []
+visual_metadata:
+  badge_icon: compass
+  diagnostic_prefix: SPATIAL

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorldSandbox V3 — 普适世界状态观测台</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three.module.min.js",
+      "three/addons/": "/vendor/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Topbar: fixed 52px, museum cartographer's bar with open breathing center -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-group topbar-left">
+      <div class="brand-mark" title="WorldSandbox V3">
+        <svg class="brand-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"></polygon>
+          <polyline points="3 7 12 12 21 7"></polyline>
+          <line x1="12" y1="22" x2="12" y2="12"></line>
+        </svg>
+        <span class="brand-title">WorldSandbox</span>
+        <span class="brand-badge">V3</span>
+      </div>
+
+      <label class="sr-only" for="sandbox-select">Sandbox</label>
+      <select id="sandbox-select" class="select-control topbar-select sandbox-select" aria-label="Active Sandbox">
+        <option value="" data-i18n="nav.loadingSandboxes">正在加载沙盒...</option>
+      </select>
+    </div>
+
+    <div class="topbar-group topbar-center" aria-hidden="true"></div>
+
+    <div class="topbar-group topbar-right">
+      <div class="observer-picker">
+        <span class="picker-caption" data-i18n="nav.observerCaption">视角</span>
+        <label class="sr-only" for="observer-select">Observer Lens</label>
+        <select id="observer-select" class="select-control topbar-select observer-select" aria-label="Observer Lens"></select>
+      </div>
+
+      <button type="button" id="btn-revision-compare" class="icon-pill-btn hidden" aria-pressed="false" data-i18n-title="nav.diffRevTitle" title="切换与前一世界修订版本的鬼影叠层对比">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="3" y="4" width="9" height="11" rx="1.5" stroke-dasharray="2.5 2"></rect>
+          <rect x="8" y="6" width="9" height="11" rx="1.5"></rect>
+        </svg>
+        <span data-i18n="nav.diffRev">修订对比</span>
+      </button>
+
+      <button type="button" id="btn-cinema" class="icon-pill-btn" aria-pressed="false" data-i18n-title="nav.cinemaTitle" title="切换全屏观测模式 (快捷键 H)">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13"></path>
+        </svg>
+        <span data-i18n="nav.cinema">全屏 (H)</span>
+      </button>
+
+      <button type="button" id="btn-lang" class="icon-pill-btn lang-btn" data-i18n="nav.langToggle" data-i18n-title="nav.langTitle" title="Switch interface language to English">EN</button>
+
+      <button type="button" id="btn-theme" class="icon-btn" data-i18n-title="nav.themeTitle" title="切换暖白 / 深色观测台主题" aria-label="Toggle Theme">
+        <svg class="icon-sun" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="10" cy="10" r="3.5"></circle>
+          <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"></path>
+        </svg>
+        <svg class="icon-moon hidden" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M15.5 12.6A6 6 0 0 1 7.4 4.5a6.2 6.2 0 1 0 8.1 8.1Z"></path>
+        </svg>
+      </button>
+
+      <button type="button" id="btn-toggle-workbench" class="icon-pill-btn" aria-expanded="false" aria-controls="workbench-drawer" data-i18n-title="nav.inspectorTitle" title="展开或收起右侧地点详情面板">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="2.5" y="3.5" width="15" height="13" rx="1.8"></rect>
+          <line x1="12.5" y1="3.5" x2="12.5" y2="16.5"></line>
+        </svg>
+        <span data-i18n="nav.inspector">地点详情</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main flex workspace: full-bleed 3D primary viewport + collapsed-by-default right detail drawer -->
+  <main class="workspace-shell workbench-collapsed" id="workspace-shell">
+    <section class="viewport-stage" id="viewport-stage" aria-label="3D Observatory Viewport">
+      <div id="canvas-mount" class="canvas-mount"></div>
+
+      <!-- Minimal Top-Left Observatory Controls (single sleek row + on-demand popover) -->
+      <div class="hud-left" id="hud-left">
+        <div class="hud-row hud-primary-row">
+          <nav class="hud-chip breadcrumb-bar hidden" id="breadcrumb-bar" aria-label="Container Breadcrumbs">
+            <button type="button" class="crumb-btn active" data-root="" data-i18n="hud.root">全局总览</button>
+          </nav>
+
+          <button type="button" id="btn-reset-camera" class="hud-chip hud-pill-btn" data-i18n-title="hud.resetViewTitle" title="重置相机以完整框选当前场景">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 8a5.5 5.5 0 1 1 1.4 3.7"></path>
+              <polyline points="2.5 11.8 2.5 8.5 5.8 8.5"></polyline>
+            </svg>
+            <span data-i18n="hud.resetView">重置视角</span>
+          </button>
+
+          <button type="button" id="btn-hud-layers-popover" class="hud-chip hud-pill-btn" aria-expanded="false" aria-controls="hud-layers-popover" data-i18n-title="hud.layersPopoverTitle" title="切换 3D 图层、交互选项与场景状态">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="8 2 14 5.2 8 8.4 2 5.2"></polygon>
+              <polyline points="2 8.2 8 11.4 14 8.2"></polyline>
+              <polyline points="2 11.2 8 14.4 14 11.2"></polyline>
+            </svg>
+            <span data-i18n="hud.layersPopover">图层与显示</span>
+            <span class="popover-caret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+
+        <!-- On-demand Compact Layers & Display Popover (preserves all legacy DOM IDs) -->
+        <div class="hud-popover hidden" id="hud-layers-popover" role="region" aria-label="Layers and Display Options">
+          <div class="hud-popover-section">
+            <div class="hud-popover-heading" data-i18n="hud.popover.layers">显示图层</div>
+            <div class="layer-toggles-bar hud-popover-layers" id="layer-toggles-bar" role="group" aria-label="Viewport Layers">
+              <button type="button" id="btn-layer-backdrop" class="layer-toggle-btn active" data-layer="backdrop" aria-pressed="true" data-i18n-title="hud.layer.backdropTitle" title="显示或隐藏 3D 地形与建筑模型">
+                <span class="layer-dot layer-dot-backdrop"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.backdrop">3D 地貌与建筑</span>
+              </button>
+              <button type="button" id="btn-layer-envelopes" class="layer-toggle-btn active" data-layer="envelopes" aria-pressed="true" data-i18n-title="hud.layer.envelopesTitle" title="显示或隐藏区域边界框">
+                <span class="layer-dot layer-dot-envelopes"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.envelopes">区域边界框</span>
+              </button>
+              <button type="button" id="btn-layer-distance-rings" class="layer-toggle-btn" data-layer="distanceRings" aria-pressed="false" data-i18n-title="hud.layer.distanceRingsTitle" title="显示或隐藏同心测距圈（开启后点击任意城市或地标可重定圆心）">
+                <span class="layer-dot layer-dot-distance-rings"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.distanceRings">同心测距圈</span>
+              </button>
+              <button type="button" id="btn-layer-unanchored" class="layer-toggle-btn active" data-layer="unanchored" aria-pressed="true" data-i18n-title="hud.layer.unanchoredTitle" title="显示或隐藏自由实体停泊区">
+                <span class="layer-dot layer-dot-unanchored"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.unanchored">自由实体</span>
+              </button>
+              <button type="button" id="btn-layer-borders" class="layer-toggle-btn active" data-layer="borders" aria-pressed="true" data-i18n-title="hud.layer.bordersTitle" title="显示或隐藏行政疆域边界线">
+                <span class="layer-dot layer-dot-borders"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.borders">行政疆域线</span>
+              </button>
+              <button type="button" id="btn-layer-roads" class="layer-toggle-btn active" data-layer="roads" aria-pressed="true" data-i18n-title="hud.layer.roadsTitle" title="显示或隐藏主干道与交通路网">
+                <span class="layer-dot layer-dot-roads"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.roads">官道与路网</span>
+              </button>
+              <button type="button" id="btn-layer-vegetation" class="layer-toggle-btn active" data-layer="vegetation" aria-pressed="true" data-i18n-title="hud.layer.vegetationTitle" title="显示或隐藏地表生态植被与地物群落">
+                <span class="layer-dot layer-dot-vegetation"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.vegetation">生态植被</span>
+              </button>
+              <button type="button" id="btn-layer-dynamics" class="layer-toggle-btn active" data-layer="dynamics" aria-pressed="true" data-i18n-title="hud.layer.dynamicsTitle" title="显示或隐藏云层、船只、烟尘与灯塔等动态微景">
+                <span class="layer-dot layer-dot-dynamics"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.dynamics">动态微景</span>
+              </button>
+              <button type="button" id="btn-layer-towers" class="layer-toggle-btn active" data-layer="towers" aria-pressed="true" data-i18n-title="hud.layer.towersTitle" title="显示或隐藏锚点塔石与张力连线网络">
+                <span class="layer-dot layer-dot-towers"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.towers">圣塔张力网</span>
+              </button>
+              <button type="button" id="btn-layer-labels" class="layer-toggle-btn active" data-layer="labels" aria-pressed="true" data-i18n-title="hud.layer.labelsTitle" title="显示或隐藏 3D 地名标签（关闭后可纯享摄影画面）">
+                <span class="layer-dot layer-dot-labels"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.labels">地名标签</span>
+              </button>
+              <button type="button" id="btn-layer-conceptual" class="layer-toggle-btn" data-layer="conceptual" aria-pressed="false" data-i18n-title="hud.layer.conceptualTitle" title="默认折叠抽象域以聚焦物理世界，点击即可展开">
+                <span class="layer-dot layer-dot-conceptual"></span>
+                <span class="layer-btn-label" data-i18n="hud.layer.conceptual">抽象域</span>
+                <span class="layer-state-tag" id="layer-conceptual-state" data-i18n="hud.layer.folded">已折叠</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-popover-section">
+            <div class="hud-popover-heading" data-i18n="hud.popover.controls">导航与工具</div>
+            <div class="hud-popover-actions">
+              <button type="button" id="btn-auto-zoom" class="hud-toggle-pill active" aria-pressed="true" data-i18n-title="hud.autoZoomTitle" title="滚轮缩放接近容器时自动下钻、拉远时自动回退">
+                <span class="chip-dot"></span>
+                <span id="auto-zoom-label">自动缩放: 开</span>
+              </button>
+              <button type="button" id="btn-follow-focus" class="hud-mini-btn" data-i18n="hud.followFocus" data-i18n-title="hud.followFocusTitle" title="聚焦当前主追踪实体">跟随焦点</button>
+              <button type="button" id="btn-toggle-stratum-ruler" class="hud-toggle-pill" aria-pressed="false" data-i18n-title="ruler.stratumTitle" title="显示或隐藏右侧地层剥离标尺">
+                <span class="chip-dot"></span>
+                <span data-i18n="hud.layer.stratumRuler">地层剥离标尺</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-popover-section">
+            <div class="hud-popover-heading" data-i18n="hud.popover.status">场景状态</div>
+            <div class="hud-popover-status">
+              <button type="button" id="hud-receipt-pill" class="hud-chip receipt-pill status-verified" data-i18n-title="hud.receiptTitle" title="点击前往「审计」页签查看完整求值回执">
+                <span class="status-dot"></span>
+                <span id="hud-receipt-text">已校验</span>
+              </button>
+
+              <div class="hud-chip scale-pill hidden" id="hud-scale-pill">
+                <span class="scale-kicker" data-i18n="hud.scaleKicker">尺度</span>
+                <strong id="hud-scale-text">—</strong>
+              </div>
+
+              <div class="hud-chip regime-pill hidden" id="hud-regime-pill" data-i18n-title="hud.regimeTitle" title="当前域实时计算生效的时间制度">
+                <span class="regime-dot"></span>
+                <span class="scale-kicker" data-i18n="hud.regimeKicker">时间制度</span>
+                <strong id="hud-regime-text">—</strong>
+              </div>
+
+              <div class="hud-chip ghost-pill hidden" id="hud-ghost-pill">
+                <span class="ghost-swatch"></span>
+                <span id="hud-ghost-text"></span>
+              </div>
+            </div>
+
+            <div class="zone-legend hud-popover-legend" id="zone-legend">
+              <span class="legend-item"><i class="dot dot-physical"></i><span data-i18n="hud.zone.physical">物理</span> <strong id="count-physical">0</strong></span>
+              <span class="legend-sep"></span>
+              <span class="legend-item"><i class="dot dot-conceptual"></i><span data-i18n="hud.zone.conceptual">概念</span> <strong id="count-conceptual">0</strong></span>
+              <span class="legend-sep"></span>
+              <span class="legend-item"><i class="dot dot-unanchored"></i><span data-i18n="hud.zone.unanchored">自由</span> <strong id="count-unanchored">0</strong></span>
+              <span class="legend-sep"></span>
+              <span class="legend-item sse-badge" id="sse-indicator" data-i18n-title="hud.sse.title" title="实时事件流连接状态"><i class="dot dot-sse"></i><span id="sse-label">实时</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- On-demand 3D Multiverse Topology Return Banner (hidden in primary world) -->
+      <div class="topology-return-bar hidden" id="topology-return-bar" role="status">
+        <span class="topology-return-dot" aria-hidden="true"></span>
+        <span class="topology-return-label" data-i18n="loom.topologyBanner">3D 多元宇宙拓扑视图</span>
+        <button type="button" id="btn-exit-topology" class="topology-return-btn" data-i18n="loom.exitTopology" data-i18n-title="loom.exitTopologyTitle" title="退回主世界连续视口 (快捷键 ESC)">返回主世界 (ESC)</button>
+      </div>
+
+      <!-- Right-edge Architectural Stratum Peel Ruler (tucked by default, toggled via Layers & Display) -->
+      <aside class="stratum-ruler is-tucked" id="stratum-peel-ruler" aria-label="Stratum Peel Ruler">
+        <div class="stratum-ruler-cap" data-i18n="ruler.stratum" data-i18n-title="ruler.stratumTitle" title="拖动标尺原位半透明剥离地表，透视地下地层（双击归零）">地层</div>
+        <div class="stratum-ruler-body">
+          <div class="stratum-ruler-ticks" aria-hidden="true">
+            <span class="ruler-tick is-major" data-val="1"></span>
+            <span class="ruler-tick"></span>
+            <span class="ruler-tick is-major" data-val="0.75"></span>
+            <span class="ruler-tick"></span>
+            <span class="ruler-tick is-major" data-val="0.5"></span>
+            <span class="ruler-tick"></span>
+            <span class="ruler-tick is-major" data-val="0.25"></span>
+            <span class="ruler-tick"></span>
+            <span class="ruler-tick is-major" data-val="0"></span>
+          </div>
+          <div class="stratum-track-wrap">
+            <div class="stratum-track-fill" id="stratum-track-fill"></div>
+            <input
+              type="range"
+              id="stratum-peel-slider"
+              class="stratum-peel-slider"
+              min="0"
+              max="1"
+              step="0.02"
+              value="0"
+              aria-label="Stratum Peel Depth"
+              aria-orientation="vertical"
+            />
+          </div>
+        </div>
+        <button type="button" id="stratum-peel-readout" class="stratum-ruler-readout" data-i18n-title="ruler.resetTitle" title="点击归零地表剥离">0.00</button>
+      </aside>
+
+      <!-- Cinema Mode Minimal Floating Restore Pill -->
+      <button type="button" id="btn-exit-cinema" class="cinema-restore-pill hidden" data-i18n="hud.exitCinema" data-i18n-title="nav.cinemaTitle" title="切换全屏观测模式 (快捷键 H)">退出全屏 (H)</button>
+
+      <!-- Transient Toast Notification -->
+      <div class="viewport-toast hidden" id="viewport-toast" role="status" aria-live="polite"></div>
+
+      <!-- Revision Ghost Diff Comparison Card -->
+      <aside class="ghost-diff-card hidden" id="ghost-diff-card" aria-label="Revision Ghost Comparison"></aside>
+
+      <!-- Bottom Floating Stack: Sleek Single-Row Camera Viewpoints + Expandable Branch Loom + Timeline Dock -->
+      <div class="viewport-bottom-stack" id="viewport-bottom-stack">
+        <nav class="camera-presets-bar hidden" id="camera-presets-bar" aria-label="Camera Viewpoints"></nav>
+
+        <!-- Expandable Branch Loom Drawer (collapsed by default, expands upward cleanly above dock) -->
+        <section class="branch-loom-drawer" id="branch-loom-drawer" aria-label="Branch Loom" aria-hidden="true">
+          <div class="branch-loom-inner">
+            <div class="loom-header">
+              <div class="loom-title-group">
+                <svg class="loom-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+                  <path d="M2 8h12"></path>
+                  <path d="M5 8c1.5 0 2-3.5 4.2-3.5H14"></path>
+                  <path d="M5 8c1.5 0 2 3.5 4.2 3.5H14"></path>
+                  <circle cx="5" cy="8" r="1.2" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span class="loom-title" data-i18n="loom.title">世界线织机</span>
+                <span class="loom-meta" id="loom-meta-count">1 分支</span>
+              </div>
+
+              <div class="loom-actions">
+                <button type="button" id="btn-branch-shadows" class="loom-action-btn" aria-pressed="false" data-i18n-title="loom.shadowsTitle" title="在主世界中叠加其他世界线的半透明幻影">
+                  <span class="chip-dot"></span>
+                  <span data-i18n="loom.shadows">多影叠层</span>
+                </button>
+                <button type="button" id="btn-multiverse-3d" class="loom-secondary-btn" aria-pressed="false" data-i18n-title="loom.topology3dTitle" title="按需切入 3D 多元宇宙拓扑（ESC 返回主世界）">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="8 1.8 14 5 14 11 8 14.2 2 11 2 5"></polygon>
+                    <polyline points="2 5 8 8.2 14 5"></polyline>
+                    <line x1="8" y1="14.2" x2="8" y2="8.2"></line>
+                  </svg>
+                  <span data-i18n="loom.topology3d">3D 拓扑</span>
+                </button>
+                <button type="button" id="btn-close-loom" class="loom-close-btn" data-i18n-title="loom.collapseTitle" title="收起世界线织机 (ESC)" aria-label="Collapse Branch Loom">×</button>
+              </div>
+            </div>
+
+            <div class="loom-canvas-wrap" id="loom-canvas-wrap">
+              <svg id="branch-loom-svg" class="branch-loom-svg" role="img" aria-label="Worldline Branching Diagram"></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bottom Floating Timeline Dock (centered strictly inside viewport-stage) -->
+        <div class="timeline-dock" id="timeline-dock">
+          <div class="dock-primary-row">
+            <button type="button" id="btn-play" class="dock-play-btn" data-i18n-title="dock.playTitle" title="播放 / 暂停时间推演" aria-label="Play or Pause">
+              <svg class="icon-play" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                <polygon points="4,2.5 13.5,8 4,13.5"></polygon>
+              </svg>
+              <svg class="icon-pause hidden" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                <rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"></rect>
+                <rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"></rect>
+              </svg>
+            </button>
+
+            <div class="axis-toggle" id="axis-mode-toggle" role="group" aria-label="Timeline Axis Mode">
+              <button type="button" class="axis-btn active" data-axis-mode="world_time" data-i18n="dock.axis.worldTime">世界时 t</button>
+              <button type="button" class="axis-btn" data-axis-mode="sequence_order" data-i18n="dock.axis.order">叙事序</button>
+            </div>
+
+            <div class="scrubber-wrap">
+              <div class="scrubber-track-row">
+                <div class="timeline-event-ticks" id="timeline-event-ticks" aria-label="Timeline Events"></div>
+                <input type="range" id="time-scrubber" class="time-scrubber" min="0" max="10" step="0.05" value="0" aria-label="Timeline Position" />
+                <div class="revision-markers" id="revision-markers" aria-label="World Revisions"></div>
+              </div>
+            </div>
+
+            <div class="time-readout" id="time-readout">t = 0.00</div>
+          </div>
+
+          <div class="dock-secondary-row">
+            <div class="dock-toggles-left">
+              <button type="button" id="btn-worldline-extrusion" class="dock-chip-btn" aria-pressed="false" data-i18n-title="dock.worldlineExtrusionTitle" title="在当前 3D 地形上方原位拉升 X-Y-T 时空丝带">
+                <span class="chip-dot"></span>
+                <span data-i18n="dock.worldlineExtrusion">世界线拉升</span>
+              </button>
+
+              <div class="dock-w-phase" id="w-phase-group" data-i18n-title="dock.wPhaseTitle" title="横向现实侧移（0=表层现实，0.5=暗影现实，1.0=背面镜像）">
+                <label for="w-phase-slider" class="w-phase-label" data-i18n="dock.wPhase">W 侧移</label>
+                <input type="range" id="w-phase-slider" class="w-phase-slider" min="0" max="1" step="0.02" value="0" aria-label="W Phase Shift" />
+                <button type="button" id="w-phase-readout" class="w-phase-readout" data-i18n-title="dock.wPhaseResetTitle" title="点击归零 W 侧移">现实</button>
+              </div>
+
+              <div class="dock-sun-phase" id="sun-angle-group" title="拖动日照角度，在阴影中连续翻阅无穷平行可能">
+                <label for="sun-angle-slider" class="w-phase-label">日照</label>
+                <input type="range" id="sun-angle-slider" class="w-phase-slider sun-angle-slider" min="0" max="360" step="2" value="42" aria-label="Solar Angle" />
+              </div>
+
+              <button type="button" id="btn-augur-lens" class="dock-dim-btn" aria-pressed="false" title="开启光学透镜（或按住 Shift 在球面划过）局部掀开暗影与镜像现实">透镜</button>
+              <button type="button" id="btn-augur-view" class="dock-dim-btn" aria-pressed="false" title="纵向升维：脱掉凡人压扁滤镜，显露大圆桥塔光穹与准音调波纹">升维</button>
+              <button type="button" id="btn-wheel-tower" class="dock-dim-btn" aria-pressed="false" title="视轮成塔（O → I）奇点演出">轮→塔</button>
+              <button type="button" id="btn-tonal-audio" class="dock-dim-btn" aria-pressed="false" title="开启/静音程序化音调建筑声景">声景</button>
+
+              <button type="button" id="btn-trajectories" class="dock-chip-btn" aria-pressed="false" data-i18n-title="dock.trajectoriesTitle" title="显示或隐藏历史运动轨迹弧线">
+                <span class="chip-dot"></span><span data-i18n="dock.trajectories">轨迹</span>
+              </button>
+            </div>
+
+            <div class="dock-toggles-right">
+              <span class="dock-rev-label" id="dock-rev-label">rev_0</span>
+              <button type="button" id="btn-branch-loom" class="dock-branch-btn" aria-expanded="false" aria-controls="branch-loom-drawer" data-i18n-title="loom.toggleTitle" title="展开或收起世界线织机，切换分支与多影叠层">
+                <span class="branch-dot" aria-hidden="true"></span>
+                <span id="branch-loom-btn-label">Main · 1 分支</span>
+                <span class="branch-caret" aria-hidden="true">▾</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Collapsible Right Workbench Drawer (360px flex sibling, collapsed by default) -->
+    <aside class="workbench-drawer" id="workbench-drawer" aria-label="Location Details Workbench">
+      <nav class="workbench-tabs" id="workbench-tabs" role="tablist">
+        <button type="button" class="wb-tab active" role="tab" aria-selected="true" data-tab="inspect" data-i18n="tab.inspect">详情</button>
+        <button type="button" class="wb-tab" role="tab" aria-selected="false" data-tab="audit" data-i18n="tab.audit">审计</button>
+        <button type="button" class="wb-tab" role="tab" aria-selected="false" data-tab="writer" data-i18n="tab.writer">写作</button>
+        <button type="button" class="wb-tab" role="tab" aria-selected="false" data-tab="build" data-i18n="tab.build">构建</button>
+      </nav>
+
+      <div class="wb-search-wrap" id="wb-search-wrap">
+        <div class="wb-search-box">
+          <svg class="wb-search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.8"></circle>
+            <line x1="10.6" y1="10.6" x2="14" y2="14"></line>
+          </svg>
+          <input
+            type="search"
+            id="wb-landmark-search"
+            class="wb-search-input"
+            autocomplete="off"
+            spellcheck="false"
+            data-i18n-placeholder="search.placeholder"
+            placeholder="快速检索地标 / 城市 / 区域 (中英文)..."
+            aria-label="Quick search landmarks"
+          />
+          <button type="button" id="wb-search-clear" class="wb-search-clear hidden" data-i18n-title="search.clear" title="清空搜索" aria-label="Clear search">×</button>
+        </div>
+        <div class="wb-search-results hidden" id="wb-search-results" role="listbox"></div>
+      </div>
+
+      <div class="workbench-body">
+        <div class="wb-panel active" id="panel-inspect" data-panel="inspect" role="tabpanel"></div>
+        <div class="wb-panel" id="panel-audit" data-panel="audit" role="tabpanel"></div>
+        <div class="wb-panel" id="panel-writer" data-panel="writer" role="tabpanel"></div>
+        <div class="wb-panel" id="panel-build" data-panel="build" role="tabpanel"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+plugin_id: dynamic_law_field
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Dynamic Law Field Mechanism
+description: >
+  Domain-neutral Layer 2 mechanism plugin monitoring scoped ResourceField levels
+  (field intensity, consensus density, ambient flux) to dynamically recommend or
+  audit local RuleProfile activations and diagnose out-of-profile anomaly backlash.
+scope_refs:
+  - global
+rule_profiles:
+  - dynamic_law_field
+traits:
+  law_field_mechanism: threshold_driven
+  supports_dynamic_profile_switching: true
+incompatible_traits: []
+schemas_and_registries:
+  rule_profiles:
+    dynamic_law_field:
+      id: dynamic_law_field
+      label: Dynamic Law Field Monitor
+      kind: mechanism
+visual_metadata:
+  badge_icon: waveform
+  badge_color: "#2b7a78"
+  conservative_fallback: "field_contour_ring"
+  diagnostic_prefix: LAW_FIELD
