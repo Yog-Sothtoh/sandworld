@@ -158,26 +158,9 @@ const IMPOSTOR_FRAGMENT_SHADER = /* glsl */ `
     return (cellIdx + safeLocal) / uGridSize;
   }
 
-  // Fast 4x4 Bayer ordered dither threshold in [0, 1) for artifact-free altitude fade
+  // Interleaved Gradient Noise threshold in [0, 1) for smooth, grid-free distance/altitude fade
   float bayer4x4(vec2 fragCoord) {
-    vec2 p = mod(floor(fragCoord), 4.0);
-    int idx = int(p.x) + int(p.y) * 4;
-    if (idx == 0) return 0.0 / 16.0;
-    if (idx == 1) return 8.0 / 16.0;
-    if (idx == 2) return 2.0 / 16.0;
-    if (idx == 3) return 10.0 / 16.0;
-    if (idx == 4) return 12.0 / 16.0;
-    if (idx == 5) return 4.0 / 16.0;
-    if (idx == 6) return 14.0 / 16.0;
-    if (idx == 7) return 6.0 / 16.0;
-    if (idx == 8) return 3.0 / 16.0;
-    if (idx == 9) return 11.0 / 16.0;
-    if (idx == 10) return 1.0 / 16.0;
-    if (idx == 11) return 9.0 / 16.0;
-    if (idx == 12) return 15.0 / 16.0;
-    if (idx == 13) return 7.0 / 16.0;
-    if (idx == 14) return 13.0 / 16.0;
-    return 5.0 / 16.0;
+    return fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
   }
 
   // Subtle Rodrigues hue rotation in linear RGB around (1,1,1)

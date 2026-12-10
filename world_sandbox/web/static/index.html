@@ -344,9 +344,9 @@
                 <span data-i18n="dock.worldlineExtrusion">世界线拉升</span>
               </button>
 
-              <div class="dock-w-phase" id="w-phase-group" data-i18n-title="dock.wPhaseTitle" title="横向现实侧移（0=表层现实，0.5=暗影现实，1.0=背面镜像）">
+              <div class="dock-w-phase" id="w-phase-group" data-i18n-title="dock.wPhaseTitle" title="横向现实侧移（-1.0=镜像世界，0=表层现实，+1.0=暗影现实）">
                 <label for="w-phase-slider" class="w-phase-label" data-i18n="dock.wPhase">W 侧移</label>
-                <input type="range" id="w-phase-slider" class="w-phase-slider" min="0" max="1" step="0.02" value="0" aria-label="W Phase Shift" />
+                <input type="range" id="w-phase-slider" class="w-phase-slider" min="-1" max="1" step="0.02" value="0" aria-label="W Phase Shift" />
                 <button type="button" id="w-phase-readout" class="w-phase-readout" data-i18n-title="dock.wPhaseResetTitle" title="点击归零 W 侧移">现实</button>
               </div>
 

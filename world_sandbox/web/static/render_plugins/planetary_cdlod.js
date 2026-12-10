@@ -40,6 +40,7 @@ import {
   updateImpostorForestUniforms,
 } from "./forest_impostors.js";
 import { createRadialMegacity } from "./megacity_builder.js";
+import { evaluateAnchorBranchWeight } from "./cosmology_model.js";
 
 function _parseRegionBounds(reg) {
   if (!reg || typeof reg !== "object") return null;
@@ -348,6 +349,12 @@ export async function createBackdrop(spec, ctx) {
     uSeaLevel: { value: seaLevel },
     uHeightScale: { value: heightScale },
     uSunDir: { value: sunDir.clone() },
+  };
+
+  const roadOverlayUniforms = {
+    uRoadWidthScale: { value: 0.76 },
+    uRoadContrast: { value: 1.05 },
+    uRoadAltAlpha: { value: 0.86 },
   };
 
   // ---------------------------------------------------------------------------
@@ -832,6 +839,98 @@ varying vec3 vPlanetObjPos;`
    * Build a chunk BufferGeometry with 64-bit floating-origin center, 1-ring halo normals,
    * seam-safe equirectangular UVs, and slope-adaptive downward skirts.
    */
+  let currentDebugMode = "normal";
+  let debugChunkMaterial = null;
+  function getDebugChunkMaterial() {
+    if (debugChunkMaterial) return debugChunkMaterial;
+    debugChunkMaterial = trackMat(new T.ShaderMaterial({
+      uniforms: {
+        uDebugMode: { value: 0.0 },
+        uSeaLevel: { value: seaLevel },
+      },
+      vertexShader: /* glsl */`
+        attribute float aElevation;
+        varying float vElev;
+        varying vec2 vLocalUv;
+        void main() {
+          vElev = aElevation;
+          vLocalUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uDebugMode;
+        uniform float uSeaLevel;
+        varying float vElev;
+        varying vec2 vLocalUv;
+        void main() {
+          if (uDebugMode < 1.5) {
+            // 1: LOD + patch bounds (caller sets per-mesh or elevation bands)
+            float gx = abs(fract(vLocalUv.x * 28.0) - 0.5);
+            float gy = abs(fract(vLocalUv.y * 28.0) - 0.5);
+            float grid = smoothstep(0.42, 0.49, max(gx, gy));
+            vec3 landCol = mix(vec3(0.10, 0.28, 0.55), vec3(0.85, 0.52, 0.20), smoothstep(uSeaLevel - 0.04, uSeaLevel + 0.18, vElev));
+            gl_FragColor = vec4(mix(landCol, vec3(0.95, 0.95, 0.25), grid * 0.65), 1.0);
+          } else {
+            // 2: Raw heightmap gray
+            gl_FragColor = vec4(vec3(clamp(vElev, 0.0, 1.0)), 1.0);
+          }
+        }
+      `,
+    }));
+    return debugChunkMaterial;
+  }
+
+  function _projectCubeDirToFaceUV(cx, cy, cz) {
+    const ax = Math.abs(cx);
+    const ay = Math.abs(cy);
+    const az = Math.abs(cz);
+    let f = 0, u = 0, v = 0;
+    if (ax >= ay && ax >= az) {
+      if (cx >= 0) { f = 0; u = -cz / ax; v = cy / ax; }
+      else { f = 1; u = cz / ax; v = cy / ax; }
+    } else if (ay >= ax && ay >= az) {
+      if (cy >= 0) { f = 2; u = cx / ay; v = -cz / ay; }
+      else { f = 3; u = cx / ay; v = cz / ay; }
+    } else {
+      if (cz >= 0) { f = 4; u = cx / az; v = cy / az; }
+      else { f = 5; u = -cx / az; v = cy / az; }
+    }
+    return {
+      face: f,
+      u: clamp(u, -0.999999, 0.999999),
+      v: clamp(v, -0.999999, 0.999999),
+    };
+  }
+
+  function findNeighborLeaf(face, u, v) {
+    if (u >= -1.0 && u <= 1.0 && v >= -1.0 && v <= 1.0) {
+      return findLeafAtFaceUV(faceRoots[face], clamp(u, -0.999999, 0.999999), clamp(v, -0.999999, 0.999999));
+    }
+    const cf = CUBE_FACES[face];
+    const cx = cf.normal[0] + u * cf.right[0] + v * cf.up[0];
+    const cy = cf.normal[1] + u * cf.right[1] + v * cf.up[1];
+    const cz = cf.normal[2] + u * cf.right[2] + v * cf.up[2];
+    const mapped = _projectCubeDirToFaceUV(cx, cy, cz);
+    return findLeafAtFaceUV(faceRoots[mapped.face], mapped.u, mapped.v);
+  }
+
+  function computeNodeEdgeCoarseMask(node) {
+    const eps = 1e-4;
+    const midU = node.uMin + node.size * 0.5;
+    const midV = node.vMin + node.size * 0.5;
+    const nL = findNeighborLeaf(node.face, node.uMin - eps, midV);
+    const nR = findNeighborLeaf(node.face, node.uMin + node.size + eps, midV);
+    const nD = findNeighborLeaf(node.face, midU, node.vMin - eps);
+    const nU = findNeighborLeaf(node.face, midU, node.vMin + node.size + eps);
+    let mask = 0;
+    if (nL && nL.depth < node.depth) mask |= 1;
+    if (nR && nR.depth < node.depth) mask |= 2;
+    if (nD && nD.depth < node.depth) mask |= 4;
+    if (nU && nU.depth < node.depth) mask |= 8;
+    return mask;
+  }
+
   function buildChunkMesh(node) {
     const N = chunkSegments;
     const row = N + 1;
@@ -976,14 +1075,54 @@ varying vec3 vPlanetObjPos;`
       }
     }
 
+    // Snap odd boundary vertices along edges bordering coarser (depth - 1) neighbors to eliminate T-junction notches
+    const edgeCoarseMask = computeNodeEdgeCoarseMask(node);
+    node._edgeCoarseMask = edgeCoarseMask;
+    function _snapOddVertex(dstIdx, aIdx, bIdx) {
+      const d3 = dstIdx * 3, a3 = aIdx * 3, b3 = bIdx * 3;
+      positions[d3] = 0.5 * (positions[a3] + positions[b3]);
+      positions[d3 + 1] = 0.5 * (positions[a3 + 1] + positions[b3 + 1]);
+      positions[d3 + 2] = 0.5 * (positions[a3 + 2] + positions[b3 + 2]);
+      let nx = 0.5 * (normals[a3] + normals[b3]);
+      let ny = 0.5 * (normals[a3 + 1] + normals[b3 + 1]);
+      let nz = 0.5 * (normals[a3 + 2] + normals[b3 + 2]);
+      const nl = Math.hypot(nx, ny, nz) || 1.0;
+      normals[d3] = nx / nl;
+      normals[d3 + 1] = ny / nl;
+      normals[d3 + 2] = nz / nl;
+      elevations[dstIdx] = 0.5 * (elevations[aIdx] + elevations[bIdx]);
+      slopes[dstIdx] = 0.5 * (slopes[aIdx] + slopes[bIdx]);
+      const d2 = dstIdx * 2, a2 = aIdx * 2, b2 = bIdx * 2;
+      uvs[d2] = 0.5 * (uvs[a2] + uvs[b2]);
+      uvs[d2 + 1] = 0.5 * (uvs[a2 + 1] + uvs[b2 + 1]);
+      if (colors) {
+        colors[d3] = 0.5 * (colors[a3] + colors[b3]);
+        colors[d3 + 1] = 0.5 * (colors[a3 + 1] + colors[b3 + 1]);
+        colors[d3 + 2] = 0.5 * (colors[a3 + 2] + colors[b3 + 2]);
+      }
+    }
+    if (edgeCoarseMask & 1) {
+      for (let j = 1; j < N; j += 2) _snapOddVertex(j * row, (j - 1) * row, (j + 1) * row);
+    }
+    if (edgeCoarseMask & 2) {
+      for (let j = 1; j < N; j += 2) _snapOddVertex(j * row + N, (j - 1) * row + N, (j + 1) * row + N);
+    }
+    if (edgeCoarseMask & 4) {
+      for (let i = 1; i < N; i += 2) _snapOddVertex(i, i - 1, i + 1);
+    }
+    if (edgeCoarseMask & 8) {
+      const topOff = N * row;
+      for (let i = 1; i < N; i += 2) _snapOddVertex(topOff + i, topOff + i - 1, topOff + i + 1);
+    }
+
     // Tightly bounded skirt depth: seals 2:1 LOD seams with zero vertical horizon ribbon artifacts
     const chunkArc = radius * span * 0.86;
     const slopeScale = 1.0 + maxEdgeSlope * 0.35;
-    const coarseCap = node.depth <= 1 ? heightScale * 0.006 : (node.depth === 2 ? heightScale * 0.018 : heightScale * 0.075);
-    const depthReliefFloor = heightScale * 0.022 * Math.pow(0.58, Math.max(0, node.depth - 3));
+    const coarseCap = node.depth <= 1 ? heightScale * 0.008 : (node.depth === 2 ? heightScale * 0.024 : heightScale * 0.095);
+    const depthReliefFloor = heightScale * 0.028 * Math.pow(0.62, Math.max(0, node.depth - 3));
     const baseSkirtDepth = clamp(
-      Math.max(depthReliefFloor, chunkArc * skirtRatio * 0.32) * slopeScale,
-      radius * 0.00014,
+      Math.max(depthReliefFloor, chunkArc * skirtRatio * 0.38) * slopeScale,
+      radius * 0.00022,
       coarseCap
     );
     const skirtBottomOffset = coreVertCount;
@@ -1002,9 +1141,9 @@ varying vec3 vPlanetObjPos;`
       const rz = _scratchDirs[ep3 + 2];
 
       const srcElev = elevations[srcVIdx];
-      const landFactor = smoothstep(seaLevel - 0.001, seaLevel + 0.045, srcElev);
+      const landFactor = smoothstep(seaLevel - 0.035, seaLevel + 0.055, srcElev);
       const sagitta = (chunkArc * chunkArc) / (8.0 * Math.max(0.001, radius));
-      const oceanTuck = Math.max(sagitta * 1.85, baseSkirtDepth * 0.55, radius * 0.0025);
+      const oceanTuck = Math.max(sagitta * 2.1, baseSkirtDepth * 0.65, radius * 0.0032);
       const localSkirt = oceanTuck + (Math.max(baseSkirtDepth, oceanTuck) - oceanTuck) * landFactor;
 
       positions[dp3] = positions[sp3] - rx * localSkirt;
@@ -1062,14 +1201,15 @@ varying vec3 vPlanetObjPos;`
         geo.attributes.color.needsUpdate = true;
       }
     }
-    geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), boundRadius + baseSkirtDepth);
+    geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), boundRadius + baseSkirtDepth + heightScale * 1.5);
 
     if (!node.mesh) {
-      const mesh = new T.Mesh(geo, terrainMaterial);
+      const mesh = new T.Mesh(geo, currentDebugMode === "normal" ? terrainMaterial : getDebugChunkMaterial());
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.name = `cdlod_f${node.face}_d${node.depth}`;
+      if (node.depth > minDepth) mesh.visible = false;
       node.mesh = mesh;
       terrainGroup.add(mesh);
     }
@@ -1390,8 +1530,23 @@ varying vec3 vPlanetObjPos;`
         if (wantMerge) {
           if (!node.mesh || node.dirty) {
             _buildQueue.push({ node, priority: computeFocusPriority(node, radius * 0.08) });
+            let mergeReady = 0;
             for (let i = 0; i < 4; i++) {
-              traverse(node.children[i], parentVisible);
+              if (isSubtreeRenderReady(node.children[i])) mergeReady++;
+            }
+            if (mergeReady === 4) {
+              if (node.mesh) node.mesh.visible = false;
+              for (let i = 0; i < 4; i++) {
+                traverse(node.children[i], parentVisible);
+              }
+            } else if (node.mesh) {
+              node.mesh.visible = parentVisible && inFrustum;
+              for (let i = 0; i < 4; i++) setSubtreeVisible(node.children[i], false);
+              if (parentVisible && inFrustum) recordVisibleLeaf(node);
+            } else {
+              for (let i = 0; i < 4; i++) {
+                traverse(node.children[i], parentVisible);
+              }
             }
           } else {
             mergeNode(node);
@@ -1435,31 +1590,52 @@ varying vec3 vPlanetObjPos;`
       traverse(faceRoots[f], true);
     }
 
-    // 2:1 Balanced Quadtree enforcement: ensure adjacent same-face leaves differ by at most 1 depth
+    // Multi-pass Cross-Face 2:1 Balanced Quadtree enforcement (covers lon=135 deg cube-face seam)
     if (_activeLeaves.length > 0) {
-      const eps = 1e-5;
+      const eps = 1e-4;
+      for (let pass = 0; pass < 5; pass++) {
+        let splitAny = false;
+        const passLeaves = [];
+        for (let i = 0; i < _activeLeaves.length; i++) {
+          const lf = _activeLeaves[i];
+          if (lf.isLeaf()) passLeaves.push(lf);
+          else if (lf.children) {
+            for (let c = 0; c < 4; c++) if (lf.children[c].isLeaf()) passLeaves.push(lf.children[c]);
+          }
+        }
+        for (let i = 0; i < passLeaves.length; i++) {
+          const leaf = passLeaves[i];
+          if (!leaf.isLeaf() || !leaf.mesh || leaf.depth >= focusMaxDepth) continue;
+          const midU = leaf.uMin + leaf.size * 0.5;
+          const midV = leaf.vMin + leaf.size * 0.5;
+          const nLeft = findNeighborLeaf(leaf.face, leaf.uMin - eps, midV);
+          const nRight = findNeighborLeaf(leaf.face, leaf.uMin + leaf.size + eps, midV);
+          const nDown = findNeighborLeaf(leaf.face, midU, leaf.vMin - eps);
+          const nUp = findNeighborLeaf(leaf.face, midU, leaf.vMin + leaf.size + eps);
+          const maxNeighborDepth = Math.max(
+            nLeft ? nLeft.depth : 0,
+            nRight ? nRight.depth : 0,
+            nDown ? nDown.depth : 0,
+            nUp ? nUp.depth : 0
+          );
+          if (maxNeighborDepth - leaf.depth > 1) {
+            splitNode(leaf);
+            splitAny = true;
+            for (let c = 0; c < 4; c++) {
+              const ch = leaf.children[c];
+              _buildQueue.push({ node: ch, priority: computeFocusPriority(ch, radius * 0.25) });
+            }
+          }
+        }
+        if (!splitAny) break;
+      }
       for (let i = 0; i < _activeLeaves.length; i++) {
         const leaf = _activeLeaves[i];
-        if (!leaf.isLeaf() || leaf.depth >= focusMaxDepth) continue;
-        const fRoot = faceRoots[leaf.face];
-        const midU = leaf.uMin + leaf.size * 0.5;
-        const midV = leaf.vMin + leaf.size * 0.5;
-        const nLeft = leaf.uMin > -1.0 + eps ? findLeafAtFaceUV(fRoot, leaf.uMin - eps, midV) : null;
-        const nRight = leaf.uMin + leaf.size < 1.0 - eps ? findLeafAtFaceUV(fRoot, leaf.uMin + leaf.size + eps, midV) : null;
-        const nDown = leaf.vMin > -1.0 + eps ? findLeafAtFaceUV(fRoot, midU, leaf.vMin - eps) : null;
-        const nUp = leaf.vMin + leaf.size < 1.0 - eps ? findLeafAtFaceUV(fRoot, midU, leaf.vMin + leaf.size + eps) : null;
-        const maxNeighborDepth = Math.max(
-          nLeft ? nLeft.depth : 0,
-          nRight ? nRight.depth : 0,
-          nDown ? nDown.depth : 0,
-          nUp ? nUp.depth : 0
-        );
-        if (maxNeighborDepth - leaf.depth > 1) {
-          splitNode(leaf);
-          for (let c = 0; c < 4; c++) {
-            const ch = leaf.children[c];
-            _buildQueue.push({ node: ch, priority: computeFocusPriority(ch, radius * 0.25) });
-          }
+        if (!leaf.isLeaf() || !leaf.mesh) continue;
+        const mask = computeNodeEdgeCoarseMask(leaf);
+        if (leaf._edgeCoarseMask !== undefined && leaf._edgeCoarseMask !== mask) {
+          leaf.dirty = true;
+          _buildQueue.push({ node: leaf, priority: computeFocusPriority(leaf, radius * 0.15) });
         }
       }
     }
@@ -1959,7 +2135,7 @@ varying vec3 vPlanetObjPos;`
       : radius * 0.004;
     const kind = String(item.kind || "road").toLowerCase();
     const layerKey = String(item.layer_key || (kind === "river" ? "rivers" : "roads")).toLowerCase();
-    const radialOffset = kind === "river" ? radius * 0.00032 : radius * 0.00088;
+    const radialOffset = kind === "river" ? radius * 0.00032 : radius * 0.00050;
     const isRoad = kind === "road";
     const roadSeaCutoff = seaLevel + 0.002;
 
@@ -2033,6 +2209,7 @@ varying vec3 vPlanetObjPos;`
     const vertCount = samplePts.length * 2;
     const positions = new Float32Array(vertCount * 3);
     const normals = new Float32Array(vertCount * 3);
+    const sideOffsets = new Float32Array(vertCount * 3);
     const uvs = new Float32Array(vertCount * 2);
     const indices = vertCount > 65000
       ? new Uint32Array(validSegCount * 6)
@@ -2072,13 +2249,24 @@ varying vec3 vPlanetObjPos;`
 
       const vLeft = i * 2;
       const vRight = vLeft + 1;
-      positions[vLeft * 3] = sp.x - sideVec.x * halfW;
-      positions[vLeft * 3 + 1] = sp.y - sideVec.y * halfW;
-      positions[vLeft * 3 + 2] = sp.z - sideVec.z * halfW;
+      const offX = sideVec.x * halfW;
+      const offY = sideVec.y * halfW;
+      const offZ = sideVec.z * halfW;
+      positions[vLeft * 3] = sp.x - offX;
+      positions[vLeft * 3 + 1] = sp.y - offY;
+      positions[vLeft * 3 + 2] = sp.z - offZ;
 
-      positions[vRight * 3] = sp.x + sideVec.x * halfW;
-      positions[vRight * 3 + 1] = sp.y + sideVec.y * halfW;
-      positions[vRight * 3 + 2] = sp.z + sideVec.z * halfW;
+      positions[vRight * 3] = sp.x + offX;
+      positions[vRight * 3 + 1] = sp.y + offY;
+      positions[vRight * 3 + 2] = sp.z + offZ;
+
+      sideOffsets[vLeft * 3] = -offX;
+      sideOffsets[vLeft * 3 + 1] = -offY;
+      sideOffsets[vLeft * 3 + 2] = -offZ;
+
+      sideOffsets[vRight * 3] = offX;
+      sideOffsets[vRight * 3 + 1] = offY;
+      sideOffsets[vRight * 3 + 2] = offZ;
 
       normals[vLeft * 3] = normalVec.x;
       normals[vLeft * 3 + 1] = normalVec.y;
@@ -2123,149 +2311,357 @@ varying vec3 vPlanetObjPos;`
     const geo = trackGeo(new T.BufferGeometry());
     geo.setAttribute("position", new T.BufferAttribute(positions, 3));
     geo.setAttribute("normal", new T.BufferAttribute(normals, 3));
+    geo.setAttribute("aRoadSide", new T.BufferAttribute(sideOffsets, 3));
     geo.setAttribute("uv", new T.BufferAttribute(uvs, 2));
     geo.setIndex(new T.BufferAttribute(indices, 1));
     geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), radius + heightScale * 2.0);
 
-    let roadTex = null;
+    let roadTexSet = null;
     if (kind !== "river" && typeof document !== "undefined") {
-      if (!buildSplineOverlayMesh._roadTex) {
-        const W = 128;
-        const H = 256;
-        const c = document.createElement("canvas");
-        c.width = W;
-        c.height = H;
-        const g = c.getContext("2d");
-        g.clearRect(0, 0, W, H);
+      if (!buildSplineOverlayMesh._roadTexSet) {
+        const W = 256;
+        const H = 512;
+        const albedoCanvas = document.createElement("canvas");
+        albedoCanvas.width = W;
+        albedoCanvas.height = H;
+        const ag = albedoCanvas.getContext("2d");
+        const albedoImg = ag.createImageData(W, H);
+        const aData = albedoImg.data;
 
-        // 1. Soft feathered grass & packed-dirt shoulders
-        const shoulderGrad = g.createLinearGradient(0, 0, W, 0);
-        shoulderGrad.addColorStop(0.00, "rgba(86, 94, 58, 0.0)");
-        shoulderGrad.addColorStop(0.10, "rgba(96, 102, 66, 0.42)");
-        shoulderGrad.addColorStop(0.17, "rgba(126, 110, 82, 0.85)");
-        shoulderGrad.addColorStop(0.23, "rgba(110, 98, 78, 0.96)");
-        shoulderGrad.addColorStop(0.77, "rgba(110, 98, 78, 0.96)");
-        shoulderGrad.addColorStop(0.83, "rgba(126, 110, 82, 0.85)");
-        shoulderGrad.addColorStop(0.90, "rgba(96, 102, 66, 0.42)");
-        shoulderGrad.addColorStop(1.00, "rgba(86, 94, 58, 0.0)");
-        g.fillStyle = shoulderGrad;
-        g.fillRect(0, 0, W, H);
+        const normalCanvas = document.createElement("canvas");
+        normalCanvas.width = W;
+        normalCanvas.height = H;
+        const ng = normalCanvas.getContext("2d");
+        const normalImg = ng.createImageData(W, H);
+        const nData = normalImg.data;
 
-        // Subtle organic grit along dirt shoulders
+        const roughCanvas = document.createElement("canvas");
+        roughCanvas.width = W;
+        roughCanvas.height = H;
+        const rg = roughCanvas.getContext("2d");
+        const roughImg = rg.createImageData(W, H);
+        const rData = roughImg.data;
+
+        const heightField = new Float32Array(W * H);
+
         const hash2 = (x, y) => {
           const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
           return n - Math.floor(n);
         };
-        for (let py = 0; py < H; py += 2) {
-          for (let px = 4; px < W - 4; px += 2) {
-            const uNorm = px / W;
-            const inShoulder = (uNorm > 0.05 && uNorm < 0.21) || (uNorm > 0.79 && uNorm < 0.95);
-            if (!inShoulder) continue;
-            const n = hash2(px, py);
-            if (n > 0.62) {
-              const edgeAlpha = uNorm < 0.5
-                ? smoothstep(0.05, 0.18, uNorm)
-                : smoothstep(0.95, 0.82, uNorm);
-              g.fillStyle = n > 0.82
-                ? `rgba(82, 92, 54, ${(0.35 * edgeAlpha).toFixed(2)})`
-                : `rgba(148, 130, 98, ${(0.28 * edgeAlpha).toFixed(2)})`;
-              g.fillRect(px, py, 2, 2);
+        const valueNoise = (x, y, periodY) => {
+          const xi = Math.floor(x);
+          const yi = Math.floor(y);
+          const xf = x - xi;
+          const yf = y - yi;
+          const u = xf * xf * (3.0 - 2.0 * xf);
+          const v = yf * yf * (3.0 - 2.0 * yf);
+          const y0 = ((yi % periodY) + periodY) % periodY;
+          const y1 = ((yi + 1) % periodY + periodY) % periodY;
+          const a = hash2(xi, y0);
+          const b = hash2(xi + 1, y0);
+          const c = hash2(xi, y1);
+          const d = hash2(xi + 1, y1);
+          return (a + (b - a) * u) + ((c + (d - a) * u) - (a + (b - a) * u)) * v;
+        };
+        const fbmTileY = (x, y, basePeriodY) => {
+          let sum = 0.0;
+          let amp = 0.5;
+          let freq = 1.0;
+          for (let oct = 0; oct < 4; oct++) {
+            sum += amp * valueNoise(x * freq, y * freq, basePeriodY * freq);
+            freq *= 2.0;
+            amp *= 0.5;
+          }
+          return sum;
+        };
+
+        // Procedural weathered cobblestone / flagstone carriageway + gravel verge synthesis
+        const rows = 24;
+        const cols = 5;
+        const curbRows = 16;
+        const roadU0 = 0.23;
+        const roadU1 = 0.77;
+        const roadSpan = roadU1 - roadU0;
+
+        for (let py = 0; py < H; py++) {
+          const v = py / H;
+          for (let px = 0; px < W; px++) {
+            const u = px / W;
+            const idx = py * W + px;
+            const p4 = idx * 4;
+
+            const distCenter = Math.abs(u - 0.5) * 2.0; // 0 at centerline, 1 at outer edge
+            const macroNoise = fbmTileY(u * 10.0, v * 20.0, 20);
+            const microNoise = fbmTileY(u * 38.0 + 7.3, v * 76.0 + 3.1, 76);
+            const pebbleNoise = hash2(Math.floor(px * 0.5), Math.floor(py * 0.5));
+
+            // Organic noisy verge boundary so edges never look like straight tape
+            const edgeWarp = (macroNoise - 0.5) * 0.14 + (microNoise - 0.5) * 0.05;
+            const dEff = distCenter + edgeWarp;
+
+            // Verge alpha: 0 at outer border, feathered gravel/soil transition inward
+            const vergeAlpha = 1.0 - smoothstep(0.58, 0.96, dEff);
+            if (vergeAlpha <= 0.005) {
+              heightField[idx] = 0.0;
+              aData[p4] = 88;
+              aData[p4 + 1] = 82;
+              aData[p4 + 2] = 66;
+              aData[p4 + 3] = 0;
+              rData[p4] = 242;
+              rData[p4 + 1] = 242;
+              rData[p4 + 2] = 242;
+              rData[p4 + 3] = 255;
+              continue;
             }
+
+            // Base packed-earth & gravel shoulder palette
+            let rCol = 96 + macroNoise * 24 + (microNoise - 0.5) * 16;
+            let gCol = 89 + macroNoise * 21 + (microNoise - 0.5) * 14;
+            let bCol = 71 + macroNoise * 16 + (microNoise - 0.5) * 12;
+            let hVal = 0.16 + macroNoise * 0.14 + microNoise * 0.09;
+            let roughVal = 0.92 - microNoise * 0.06;
+
+            // Scattered verge gravel & mossy soil patches
+            const inShoulder = dEff > 0.48 && dEff < 0.94;
+            if (inShoulder) {
+              if (pebbleNoise > 0.78) {
+                const pBoost = (pebbleNoise - 0.78) / 0.22;
+                rCol += pBoost * 24;
+                gCol += pBoost * 21;
+                bCol += pBoost * 16;
+                hVal += pBoost * 0.22;
+                roughVal -= pBoost * 0.08;
+              } else if (macroNoise < 0.42) {
+                // Subtle earthy moss/grass tint at outer shoulder
+                const mW = smoothstep(0.58, 0.88, dEff) * (0.42 - macroNoise) * 1.6;
+                rCol = rCol * (1.0 - mW * 0.35) + 66 * (mW * 0.35);
+                gCol = gCol * (1.0 - mW * 0.35) + 78 * (mW * 0.35);
+                bCol = bCol * (1.0 - mW * 0.35) + 50 * (mW * 0.35);
+              }
+            }
+
+            // Cut-stone kerbs flanking the carriageway (u in 0.18..0.245 and 0.755..0.82)
+            const inLeftKerb = u >= 0.175 && u <= 0.242;
+            const inRightKerb = u >= 0.758 && u <= 0.825;
+            if (inLeftKerb || inRightKerb) {
+              const ku = inLeftKerb ? (u - 0.175) / 0.067 : (u - 0.758) / 0.067;
+              const kvScaled = v * curbRows;
+              const kRow = Math.floor(kvScaled) % curbRows;
+              const kFracY = kvScaled - Math.floor(kvScaled);
+              const kSeed = hash2(kRow + (inLeftKerb ? 13 : 41), 7);
+              const edgeChip = (microNoise - 0.5) * 0.14;
+              const distEdgeU = Math.min(ku, 1.0 - ku) + edgeChip;
+              const distEdgeV = Math.min(kFracY, 1.0 - kFracY) + edgeChip * 0.7;
+              const kerbMask = smoothstep(0.06, 0.20, distEdgeU) * smoothstep(0.05, 0.16, distEdgeV);
+              // Dirt encroachment on outer half of kerb
+              const dirtCover = smoothstep(0.58, 0.92, dEff) * 0.45;
+              const stoneWeight = clamp(kerbMask * (1.0 - dirtCover), 0.0, 1.0);
+              if (stoneWeight > 0.01) {
+                const bevel = clamp(Math.min(distEdgeU, distEdgeV) * 3.8, 0.0, 1.0);
+                const dome = 0.55 + 0.40 * Math.sqrt(bevel) + (microNoise - 0.5) * 0.12;
+                const kTone = 122 + (kSeed - 0.5) * 28 + (microNoise - 0.5) * 14;
+                const kR = kTone + 6;
+                const kG = kTone + 1;
+                const kB = kTone - 9;
+                rCol = rCol * (1.0 - stoneWeight) + kR * stoneWeight;
+                gCol = gCol * (1.0 - stoneWeight) + kG * stoneWeight;
+                bCol = bCol * (1.0 - stoneWeight) + kB * stoneWeight;
+                hVal = hVal * (1.0 - stoneWeight) + dome * stoneWeight;
+                roughVal = roughVal * (1.0 - stoneWeight) + (0.76 - bevel * 0.10 + (microNoise - 0.5) * 0.08) * stoneWeight;
+              }
+            }
+
+            // Staggered weathered flagstone / cobblestone courses across carriageway
+            if (u >= roadU0 && u <= roadU1) {
+              const ru = (u - roadU0) / roadSpan;
+              const rvScaled = v * rows;
+              const rIdx = Math.floor(rvScaled) % rows;
+              const rFracY = rvScaled - Math.floor(rvScaled);
+              const rowStagger = (rIdx % 2) * 0.48 + (hash2(rIdx, 91) - 0.5) * 0.14;
+              const colScaled = ru * cols + rowStagger;
+              const cIdx = Math.floor(colScaled);
+              const cFracX = colScaled - cIdx;
+
+              const cellSeedA = hash2(cIdx * 17 + rIdx * 31, rIdx * 11 + 5);
+              const cellSeedB = hash2(cIdx * 23 + 9, rIdx * 19 + 3);
+
+              // Organic jittered mortar joints
+              const jWarpX = (microNoise - 0.5) * 0.13;
+              const jWarpY = (macroNoise - 0.5) * 0.11;
+              const dxJoint = Math.min(cFracX, 1.0 - cFracX) + jWarpX;
+              const dyJoint = Math.min(rFracY, 1.0 - rFracY) + jWarpY;
+              const jointDist = Math.min(dxJoint, dyJoint);
+
+              // Smooth stone dome vs sunken dark mortar crevice
+              const stoneMask = smoothstep(0.055, 0.155, jointDist);
+              const stoneBevel = smoothstep(0.07, 0.34, jointDist);
+
+              // Subtle dual carriage wheel-rut tracks at ru ~ 0.28 and ru ~ 0.72
+              const rutL = Math.exp(-Math.pow((ru - 0.28) / 0.11, 2.0));
+              const rutR = Math.exp(-Math.pow((ru - 0.72) / 0.11, 2.0));
+              const rutFactor = clamp(rutL + rutR, 0.0, 1.0);
+              const crownFactor = 1.0 - Math.abs(ru - 0.5) * 1.4;
+
+              // Mortar bed color (dark earthy soil + crevice AO)
+              const mR = 54 + macroNoise * 16;
+              const mG = 50 + macroNoise * 14;
+              const mB = 42 + macroNoise * 11;
+
+              // Individual weathered flagstone albedo (muted warm limestone/fieldstone, never white tape)
+              const baseStone = 114 + (cellSeedA - 0.5) * 34 + crownFactor * 8 - rutFactor * 12;
+              const warmShift = (cellSeedB - 0.5) * 14;
+              const grain = (microNoise - 0.5) * 18;
+              const seamAO = 0.76 + 0.24 * stoneBevel;
+              const sR = clamp((baseStone + 7 + warmShift + grain) * seamAO, 48, 178);
+              const sG = clamp((baseStone + 2 + warmShift * 0.6 + grain * 0.9) * seamAO, 45, 168);
+              const sB = clamp((baseStone - 10 - warmShift * 0.4 + grain * 0.8) * seamAO, 38, 152);
+
+              rCol = mR + (sR - mR) * stoneMask;
+              gCol = mG + (sG - mG) * stoneMask;
+              bCol = mB + (sB - mB) * stoneMask;
+
+              // Heightfield: mortar crevice ~0.12, domed stone ~0.62..0.95, wheel ruts slightly depressed
+              const stoneH = 0.56 + 0.32 * stoneBevel + (cellSeedA - 0.5) * 0.10 + (microNoise - 0.5) * 0.08 - rutFactor * 0.08;
+              hVal = 0.12 + (stoneH - 0.12) * stoneMask;
+
+              // Roughness: worn stone tops smoother (0.58-0.74), wheel ruts polished slightly, mortar matte (0.95)
+              const stoneRough = clamp(0.76 - stoneBevel * 0.12 - rutFactor * 0.08 + (microNoise - 0.5) * 0.09, 0.54, 0.88);
+              roughVal = 0.95 + (stoneRough - 0.95) * stoneMask;
+            }
+
+            heightField[idx] = clamp(hVal, 0.0, 1.0);
+            aData[p4] = clamp(Math.round(rCol), 0, 255);
+            aData[p4 + 1] = clamp(Math.round(gCol), 0, 255);
+            aData[p4 + 2] = clamp(Math.round(bCol), 0, 255);
+            aData[p4 + 3] = clamp(Math.round(vergeAlpha * 255), 0, 255);
+
+            const rByte = clamp(Math.round(roughVal * 255), 0, 255);
+            rData[p4] = rByte;
+            rData[p4 + 1] = rByte;
+            rData[p4 + 2] = rByte;
+            rData[p4 + 3] = 255;
           }
         }
 
-        // 2. Dark mortar bed under cobblestone carriageway
-        g.fillStyle = "rgba(68, 62, 54, 0.98)";
-        g.fillRect(Math.round(W * 0.20), 0, Math.round(W * 0.60), H);
+        // Compute tangent-space normal map via 3x3 Sobel filter over heightField (wrapping Y seamlessly)
+        const normalStrength = 4.2;
+        const sampleH = (x, y) => {
+          const cx = clamp(x, 0, W - 1);
+          const cy = ((y % H) + H) % H;
+          return heightField[cy * W + cx];
+        };
+        for (let py = 0; py < H; py++) {
+          for (let px = 0; px < W; px++) {
+            const tl = sampleH(px - 1, py - 1);
+            const t  = sampleH(px,     py - 1);
+            const tr = sampleH(px + 1, py - 1);
+            const l  = sampleH(px - 1, py);
+            const r  = sampleH(px + 1, py);
+            const bl = sampleH(px - 1, py + 1);
+            const b  = sampleH(px,     py + 1);
+            const br = sampleH(px + 1, py + 1);
 
-        // 3. Crisp cut-stone curbs on left & right edges (x: 19%..26% and 74%..81%)
-        const curbRows = 12;
-        const curbH = H / curbRows;
-        for (let r = 0; r < curbRows; r++) {
-          const y0 = r * curbH + 1.5;
-          const bh = curbH - 3;
-          const jitterL = (hash2(r, 11) - 0.5) * 18;
-          const jitterR = (hash2(r, 29) - 0.5) * 18;
-          const drawCurb = (x0, cw, j) => {
-            const base = Math.round(196 + j);
-            g.fillStyle = `rgb(${base}, ${base - 8}, ${base - 22})`;
-            g.fillRect(x0, y0, cw, bh);
-            g.fillStyle = "rgba(255, 250, 236, 0.32)";
-            g.fillRect(x0, y0, cw, 2.5);
-            g.fillStyle = "rgba(38, 34, 28, 0.48)";
-            g.fillRect(x0, y0 + bh - 2.5, cw, 2.5);
-          };
-          drawCurb(Math.round(W * 0.195), Math.round(W * 0.065), jitterL);
-          drawCurb(Math.round(W * 0.740), Math.round(W * 0.065), jitterR);
-        }
+            const dX = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+            const dY = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
+            let nx = -dX * normalStrength;
+            let ny = -dY * normalStrength;
+            let nz = 1.0;
+            const invLen = 1.0 / Math.hypot(nx, ny, nz);
+            nx *= invLen;
+            ny *= invLen;
+            nz *= invLen;
 
-        // 4. Crisp staggered cobblestone courses across carriageway (x: 27%..73%)
-        const roadX0 = Math.round(W * 0.270);
-        const roadW = Math.round(W * 0.460);
-        const rows = 16;
-        const cols = 4;
-        const cellH = H / rows;
-        const cellW = roadW / cols;
-        for (let r = 0; r < rows; r++) {
-          const stagger = (r % 2) * 0.5;
-          for (let col = -1; col <= cols; col++) {
-            const sx = roadX0 + (col + stagger) * cellW + 1.5;
-            const sy = r * cellH + 1.5;
-            const sw = cellW - 3.0;
-            const sh = cellH - 3.0;
-            const clippedX0 = Math.max(roadX0, sx);
-            const clippedX1 = Math.min(roadX0 + roadW, sx + sw);
-            if (clippedX1 - clippedX0 < 2.5) continue;
-
-            const h = hash2(col + r * 7, r * 13);
-            const uCenter = ((clippedX0 + clippedX1) * 0.5 - roadX0) / roadW;
-            const crownBoost = (1.0 - Math.abs(uCenter - 0.5) * 1.4) * 20.0;
-            const stoneR = clamp(Math.round(154 + h * 42 + crownBoost), 95, 224);
-            const stoneG = clamp(Math.round(144 + h * 36 + crownBoost), 88, 210);
-            const stoneB = clamp(Math.round(126 + h * 30 + crownBoost * 0.8), 76, 188);
-
-            g.fillStyle = `rgb(${stoneR}, ${stoneG}, ${stoneB})`;
-            g.beginPath();
-            if (typeof g.roundRect === "function") {
-              g.roundRect(clippedX0, sy, clippedX1 - clippedX0, sh, 2.8);
-            } else {
-              g.rect(clippedX0, sy, clippedX1 - clippedX0, sh);
-            }
-            g.fill();
-
-            // Crisp top highlight bevel & bottom shadow on each cobblestone
-            g.fillStyle = "rgba(255, 248, 232, 0.26)";
-            g.fillRect(clippedX0 + 1, sy, Math.max(1, clippedX1 - clippedX0 - 2), 2);
-            g.fillStyle = "rgba(32, 28, 24, 0.28)";
-            g.fillRect(clippedX0 + 1, sy + sh - 2, Math.max(1, clippedX1 - clippedX0 - 2), 2);
+            const p4 = (py * W + px) * 4;
+            nData[p4] = clamp(Math.round((nx * 0.5 + 0.5) * 255), 0, 255);
+            nData[p4 + 1] = clamp(Math.round((ny * 0.5 + 0.5) * 255), 0, 255);
+            nData[p4 + 2] = clamp(Math.round((nz * 0.5 + 0.5) * 255), 0, 255);
+            nData[p4 + 3] = 255;
           }
         }
 
-        const rt = new T.CanvasTexture(c);
-        rt.wrapS = T.ClampToEdgeWrapping;
-        rt.wrapT = T.RepeatWrapping;
-        rt.anisotropy = maxAnisotropy;
-        rt.colorSpace = T.SRGBColorSpace;
-        buildSplineOverlayMesh._roadTex = trackTex(rt);
+        ag.putImageData(albedoImg, 0, 0);
+        ng.putImageData(normalImg, 0, 0);
+        rg.putImageData(roughImg, 0, 0);
+
+        const mkTex = (canvas, isSRGB) => {
+          const tex = new T.CanvasTexture(canvas);
+          tex.wrapS = T.ClampToEdgeWrapping;
+          tex.wrapT = T.RepeatWrapping;
+          tex.anisotropy = maxAnisotropy;
+          tex.colorSpace = isSRGB ? T.SRGBColorSpace : T.NoColorSpace;
+          tex.needsUpdate = true;
+          return trackTex(tex);
+        };
+
+        buildSplineOverlayMesh._roadTexSet = {
+          albedoMap: mkTex(albedoCanvas, true),
+          normalMap: mkTex(normalCanvas, false),
+          roughnessMap: mkTex(roughCanvas, false),
+        };
       }
-      roadTex = buildSplineOverlayMesh._roadTex;
+      roadTexSet = buildSplineOverlayMesh._roadTexSet;
     }
-    const baseRoadTint = new T.Color(item.color || (kind === "river" ? "#2e6f95" : "#ebe4d6"));
+
+    const baseRoadTint = new T.Color(item.color || (kind === "river" ? "#2e6f95" : "#c7baa3"));
     if (kind !== "river" && item.color) {
-      baseRoadTint.lerp(new T.Color("#f2ece0"), 0.72);
+      // Warm weathered stone alignment without washing out cobblestone relief to off-white
+      baseRoadTint.lerp(new T.Color("#d2c6b0"), 0.32);
     }
     const mat = trackMat(new T.MeshStandardMaterial({
       color: baseRoadTint,
-      map: roadTex,
+      map: roadTexSet ? roadTexSet.albedoMap : null,
+      normalMap: roadTexSet ? roadTexSet.normalMap : null,
+      normalScale: roadTexSet ? new T.Vector2(1.35, 1.35) : new T.Vector2(1, 1),
+      roughnessMap: roadTexSet ? roadTexSet.roughnessMap : null,
+      roughness: kind === "river" ? 0.18 : 1.0,
+      metalness: kind === "river" ? 0.15 : 0.03,
       transparent: kind !== "river",
       depthWrite: kind === "river",
-      roughness: kind === "river" ? 0.18 : 0.88,
-      metalness: kind === "river" ? 0.15 : 0.02,
+      alphaTest: kind !== "river" ? 0.02 : 0.0,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
       side: T.DoubleSide,
     }));
+
+    if (kind !== "river") {
+      mat.customProgramCacheKey = () => "planetary_cdlod_road_pbr_v2";
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRoadWidthScale = roadOverlayUniforms.uRoadWidthScale;
+        shader.uniforms.uRoadContrast = roadOverlayUniforms.uRoadContrast;
+        shader.uniforms.uRoadAltAlpha = roadOverlayUniforms.uRoadAltAlpha;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+attribute vec3 aRoadSide;
+uniform float uRoadWidthScale;`
+          )
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+transformed += aRoadSide * (uRoadWidthScale - 1.0);`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+uniform float uRoadContrast;
+uniform float uRoadAltAlpha;`
+          )
+          .replace(
+            "#include <map_fragment>",
+            `#include <map_fragment>
+{
+  float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(vec3(luma), diffuseColor.rgb, uRoadContrast);
+  diffuseColor.a *= uRoadAltAlpha;
+}`
+          );
+      };
+    }
 
     const mesh = new T.Mesh(geo, mat);
     mesh.name = `spline_${item.id || layerKey}`;
@@ -2579,6 +2975,7 @@ varying vec3 vPlanetObjPos;`
           yawRad: Number.isFinite(Number(item.yaw_deg)) ? (Number(item.yaw_deg) * Math.PI) / 180 : 0.0,
           minDist: Number.isFinite(Number(item.min_dist)) ? Number(item.min_dist) : 0.0,
           maxDist: Number.isFinite(Number(item.max_dist)) ? Number(item.max_dist) : 14.0,
+          realityBranch: String(item.reality_branch || item.branch || "mortal_prime").toLowerCase(),
         };
         orientRadialMegacity(entry);
 
@@ -3652,6 +4049,7 @@ varying vec3 vPlanetObjPos;`
             layerKey,
             currentFade: 1.0,
             lodInitialized: false,
+            realityBranch: String(item.reality_branch || item.branch || "mortal_prime").toLowerCase(),
             localAnchor: new T.Vector3(),
           };
 
@@ -3699,6 +4097,8 @@ varying vec3 vPlanetObjPos;`
         const nearBand = Math.max(0.12, m.minDist * 0.25);
         target = Math.min(target, smoothstep(m.minDist - nearBand, m.minDist + nearBand, dist));
       }
+      const anchorBranchW = evaluateAnchorBranchWeight(m, currentWPhase);
+      target *= anchorBranchW;
 
       if (!m.lodInitialized) {
         m.currentFade = target;
@@ -3736,9 +4136,10 @@ varying vec3 vPlanetObjPos;`
       let dirty = false;
       for (let i = 0; i < contactShadowEntries.length; i++) {
         const cs = contactShadowEntries[i];
+        const csBranchW = evaluateAnchorBranchWeight(cs.modelEntry || { realityBranch: "mortal_prime" }, currentWPhase);
         const fade = cs.modelEntry
           ? ((cs.modelEntry.layerKey && overlayVisibility[cs.modelEntry.layerKey] === false) ? 0.0 : cs.modelEntry.currentFade)
-          : (overlayVisibility.architecture === false ? 0.0 : 1.0);
+          : ((overlayVisibility.architecture === false ? 0.0 : 1.0) * csBranchW);
         if (Math.abs(fade - cs.lastFade) > 0.025) {
           dirty = true;
           break;
@@ -3779,6 +4180,10 @@ varying vec3 vPlanetObjPos;`
         disposableTexs.delete(e.roadMap);
         e.roadMap.dispose();
       }
+      if (e.biomeMap) {
+        disposableTexs.delete(e.biomeMap);
+        e.biomeMap.dispose();
+      }
       regionTextureCache.delete(e.key);
     }
   }
@@ -3795,34 +4200,40 @@ varying vec3 vPlanetObjPos;`
       albedoMap: null,
       normalMap: null,
       roadMap: null,
+      biomeMap: null,
       loading: true,
       failed: false,
       lastAccess: ++regionAccessCounter,
     };
     regionTextureCache.set(key, cached);
 
+    const regBiomeUrl = reg.biome_url || reg.biome_mask_url || null;
     Promise.all([
       reg.albedo_url ? loadTextureAsync(reg.albedo_url, true, true, false).catch(() => null) : Promise.resolve(null),
       reg.normal_url ? loadTextureAsync(reg.normal_url, false, true, false).catch(() => null) : Promise.resolve(null),
       reg.road_mask_url ? loadTextureAsync(reg.road_mask_url, false, true, false).catch(() => null) : Promise.resolve(null),
-    ]).then(([regAlbedo, regNormal, regRoad]) => {
+      regBiomeUrl ? loadTextureAsync(regBiomeUrl, false, true, false).catch(() => null) : Promise.resolve(null),
+    ]).then(([regAlbedo, regNormal, regRoad, regBiome]) => {
       if (isDisposed) {
         if (regAlbedo) regAlbedo.dispose();
         if (regNormal) regNormal.dispose();
         if (regRoad) regRoad.dispose();
+        if (regBiome) regBiome.dispose();
         return;
       }
       cached.loading = false;
-      if (!regAlbedo && !regNormal && !regRoad) {
+      if (!regAlbedo && !regNormal && !regRoad && !regBiome) {
         cached.failed = true;
         return;
       }
       cached.albedoMap = regAlbedo;
       cached.normalMap = regNormal;
       cached.roadMap = regRoad;
+      cached.biomeMap = regBiome;
       if (regAlbedo) trackTex(regAlbedo);
       if (regNormal) trackTex(regNormal);
       if (regRoad) trackTex(regRoad);
+      if (regBiome) trackTex(regBiome);
       evictRegionCacheIfNeeded(protectedKeys);
       activeShaderSlotSig = ""; // force shader uniform refresh
     });
@@ -3846,7 +4257,7 @@ varying vec3 vPlanetObjPos;`
     const meta = pendingRegionHeightmaps.get(regId);
     if (!meta || meta.requested || isDisposed) return;
     meta.requested = true;
-    loadImageRGBA(meta.url, 1024, { rg16: meta.rg16, encoding: meta.encoding })
+    loadImageRGBA(meta.url, 2048, { rg16: meta.rg16, encoding: meta.encoding })
       .then((img) => {
         if (!img || isDisposed) return;
         loadedDetailRegions.push({
@@ -3860,11 +4271,233 @@ varying vec3 vPlanetObjPos;`
       .catch(() => { /* ignore failed region heightmap */ });
   }
 
+  const allRoadMaskRegions = [];
+  const allBiomeSplatRegions = [];
+  const focusMaskTextureCache = new Map();
+  const MAX_FOCUS_MASK_CACHE = 10;
+  let focusMaskAccessCounter = 0;
+  let activeRoadMaskSig = "";
+  let activeBiomeSplatSig = "";
+  let activeRoadMaskKey = null;
+  let activeBiomeSplatKey = null;
+
+  function parseMaskRegionList(rawList, targetList, defaultPrefix, urlFields) {
+    if (!Array.isArray(rawList) || rawList.length === 0) return;
+    for (let i = 0; i < rawList.length; i++) {
+      const reg = rawList[i];
+      if (!reg || typeof reg !== "object") continue;
+      let maskUrl = null;
+      for (let f = 0; f < urlFields.length; f++) {
+        if (typeof reg[urlFields[f]] === "string" && reg[urlFields[f]].trim()) {
+          maskUrl = reg[urlFields[f]].trim();
+          break;
+        }
+      }
+      if (!maskUrl) continue;
+      const latMin = Number(reg.lat_min !== undefined ? reg.lat_min : reg.lat_south);
+      const latMax = Number(reg.lat_max !== undefined ? reg.lat_max : reg.lat_north);
+      const lonMin = Number(reg.lon_min !== undefined ? reg.lon_min : reg.lon_west);
+      const lonMax = Number(reg.lon_max !== undefined ? reg.lon_max : reg.lon_east);
+      if (!Number.isFinite(latMin) || !Number.isFinite(latMax) || !Number.isFinite(lonMin) || !Number.isFinite(lonMax)) {
+        continue;
+      }
+      const loLat = Math.min(latMin, latMax);
+      const hiLat = Math.max(latMin, latMax);
+      let uvBounds = [loLat, hiLat, lonMin, lonMax];
+      if (Array.isArray(reg.uv_bounds) && reg.uv_bounds.length >= 4) {
+        const u0 = Number(reg.uv_bounds[0]);
+        const u1 = Number(reg.uv_bounds[1]);
+        const u2 = Number(reg.uv_bounds[2]);
+        const u3 = Number(reg.uv_bounds[3]);
+        if (Number.isFinite(u0) && Number.isFinite(u1) && Number.isFinite(u2) && Number.isFinite(u3)) {
+          uvBounds = [Math.min(u0, u1), Math.max(u0, u1), u2, u3];
+        }
+      }
+      const spanLat = Math.max(hiLat - loLat, 1e-4);
+      const spanLon = Math.max(Math.abs(lonMax - lonMin), 1e-4);
+      targetList.push({
+        key: String(reg.id || `${defaultPrefix}_${i}`),
+        url: maskUrl,
+        lat_min: loLat,
+        lat_max: hiLat,
+        lon_min: lonMin,
+        lon_max: lonMax,
+        bounds: [loLat, hiLat, lonMin, lonMax],
+        uv_bounds: uvBounds,
+        feather: Number.isFinite(Number(reg.feather)) ? clamp(Number(reg.feather), 0.01, 0.45) : 0.12,
+        priority: Number.isFinite(Number(reg.priority)) ? Number(reg.priority) : 15,
+        area: spanLat * spanLon,
+        min_alt: Number.isFinite(Number(reg.min_alt)) ? Number(reg.min_alt) : undefined,
+        max_alt: Number.isFinite(Number(reg.max_alt)) ? Number(reg.max_alt) : undefined,
+      });
+    }
+  }
+
+  function evictFocusMaskCacheIfNeeded(protectedKey) {
+    if (focusMaskTextureCache.size <= MAX_FOCUS_MASK_CACHE) return;
+    const candidates = [];
+    for (const entry of focusMaskTextureCache.values()) {
+      if (entry.key !== protectedKey && !entry.loading) candidates.push(entry);
+    }
+    candidates.sort((a, b) => a.lastAccess - b.lastAccess);
+    while (focusMaskTextureCache.size > MAX_FOCUS_MASK_CACHE && candidates.length > 0) {
+      const e = candidates.shift();
+      if (e.tex) {
+        disposableTexs.delete(e.tex);
+        e.tex.dispose();
+      }
+      focusMaskTextureCache.delete(e.key);
+    }
+  }
+
+  function sanitizeGrayscaleRoadMaskTexture(tex) {
+    if (!tex || !tex.image || typeof document === "undefined") return tex;
+    const img = tex.image;
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (w < 2 || h < 2) return tex;
+    try {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0, w, h);
+      const idata = g.getImageData(0, 0, w, h);
+      const d = idata.data;
+      // Detect single-channel grayscale SDF masks (R == G == B) so G/B do not leak into river/border channels
+      let isGray = true;
+      const step = Math.max(4, Math.floor((d.length / 4) / 64) * 4);
+      for (let i = 0; i < d.length; i += step) {
+        if (Math.abs(d[i] - d[i + 1]) > 2 || Math.abs(d[i] - d[i + 2]) > 2) {
+          isGray = false;
+          break;
+        }
+      }
+      if (!isGray) return tex;
+      // Keep tight centerline road SDF in R channel (soft verge peak ~0.28 so terrain shader
+      // clears canopy and adds subtle earthen verge without painting wide pale bands);
+      // zero G (river) and B (border) channels.
+      for (let i = 0; i < d.length; i += 4) {
+        const raw = d[i];
+        let roadVal = 0;
+        if (raw > 126) {
+          const t = clamp((raw - 126) / 30.0, 0.0, 1.0);
+          roadVal = Math.round(t * t * (3.0 - 2.0 * t) * 76.0);
+        }
+        d[i] = roadVal;
+        d[i + 1] = 0;
+        d[i + 2] = 0;
+        d[i + 3] = 255;
+      }
+      g.putImageData(idata, 0, 0);
+      const cleanTex = new T.CanvasTexture(c);
+      cleanTex.colorSpace = T.NoColorSpace;
+      cleanTex.wrapS = T.ClampToEdgeWrapping;
+      cleanTex.wrapT = T.ClampToEdgeWrapping;
+      cleanTex.anisotropy = maxAnisotropy;
+      cleanTex.needsUpdate = true;
+      tex.dispose();
+      return cleanTex;
+    } catch {
+      return tex;
+    }
+  }
+
+  function requestFocusMaskTexture(reg, kind, onReadyReset) {
+    const cacheKey = `${kind}|${reg.key}|${reg.url}`;
+    let cached = focusMaskTextureCache.get(cacheKey);
+    if (cached) {
+      cached.lastAccess = ++focusMaskAccessCounter;
+      return cached;
+    }
+    cached = {
+      key: cacheKey,
+      tex: null,
+      loading: true,
+      failed: false,
+      lastAccess: ++focusMaskAccessCounter,
+    };
+    focusMaskTextureCache.set(cacheKey, cached);
+    loadTextureAsync(reg.url, false, true, false)
+      .then((rawTex) => {
+        if (isDisposed) {
+          if (rawTex) rawTex.dispose();
+          return;
+        }
+        const tex = (kind === "road" && rawTex) ? sanitizeGrayscaleRoadMaskTexture(rawTex) : rawTex;
+        cached.loading = false;
+        if (!tex) {
+          cached.failed = true;
+          return;
+        }
+        cached.tex = tex;
+        trackTex(tex);
+        evictFocusMaskCacheIfNeeded(cacheKey);
+        if (typeof onReadyReset === "function") onReadyReset();
+      })
+      .catch(() => {
+        cached.loading = false;
+        cached.failed = true;
+      });
+    return cached;
+  }
+
+  function syncFocusMaskChannel(camLat, camLon, regionList, kind, force = false) {
+    if (!terrainMaterial || !terrainMaterial.uniforms || regionList.length === 0) return;
+    const u = terrainMaterial.uniforms;
+    const isRoad = kind === "road";
+    const texU = isRoad ? u.uRoadMaskFocus : u.uBiomeMaskFocus;
+    const hasU = isRoad ? u.uHasRoadMaskFocus : u.uHasBiomeMaskFocus;
+    const boundsU = isRoad ? u.uRoadMaskBounds : u.uBiomeMaskBounds;
+    const featherU = isRoad ? u.uRoadMaskFeather : u.uBiomeMaskFeather;
+    if (!texU || !hasU || !boundsU || !featherU) return;
+
+    const selected = selectActiveDetailRegions(camLat, camLon, lastAltitude, regionList, 1);
+    const activeReg = selected.length > 0 ? selected[0] : null;
+    if (!activeReg) {
+      const prevSig = isRoad ? activeRoadMaskSig : activeBiomeSplatSig;
+      if (!force && prevSig === "none") return;
+      if (isRoad) { activeRoadMaskSig = "none"; activeRoadMaskKey = null; }
+      else { activeBiomeSplatSig = "none"; activeBiomeSplatKey = null; }
+      hasU.value = 0.0;
+      return;
+    }
+
+    const cached = requestFocusMaskTexture(activeReg, kind, () => {
+      if (isRoad) activeRoadMaskSig = "";
+      else activeBiomeSplatSig = "";
+    });
+    const ready = Boolean(cached.tex);
+    const sig = `${activeReg.key}:${ready ? 1 : 0}`;
+    const prevSig = isRoad ? activeRoadMaskSig : activeBiomeSplatSig;
+    if (!force && sig === prevSig) return;
+
+    if (isRoad) {
+      activeRoadMaskSig = sig;
+      activeRoadMaskKey = ready ? activeReg.key : null;
+    } else {
+      activeBiomeSplatSig = sig;
+      activeBiomeSplatKey = ready ? activeReg.key : null;
+    }
+
+    if (ready) {
+      const b = activeReg.uv_bounds || activeReg.bounds;
+      texU.value = cached.tex;
+      hasU.value = 1.0;
+      boundsU.value.set(b[0], b[1], b[2], b[3]);
+      featherU.value = activeReg.feather;
+    }
+  }
+
   function syncShaderDetailRegions(camLat = NaN, camLon = NaN, dt = 0.0, force = false) {
     if (lastAltitude > 12.0) {
       if (activeSlotEntries.length > 0 || activeShaderSlotSig !== "") {
         activeSlotEntries = [];
         activeShaderSlotSig = "";
+        activeRoadMaskSig = "";
+        activeBiomeSplatSig = "";
+        activeRoadMaskKey = null;
+        activeBiomeSplatKey = null;
         if (terrainMaterial && typeof terrainMaterial.userData?.setDetailRegionTextures === "function") {
           terrainMaterial.userData.setDetailRegionTextures([]);
         }
@@ -3902,6 +4535,7 @@ varying vec3 vPlanetObjPos;`
           albedoMap: cached.albedoMap,
           normalMap: cached.normalMap,
           roadMap: cached.roadMap,
+          biomeMap: cached.biomeMap,
           bounds: reg.bounds,
           feather: reg.feather,
           priority: reg.priority,
@@ -3914,9 +4548,13 @@ varying vec3 vPlanetObjPos;`
 
     activeSlotEntries = nextEntries;
     const sig = sigParts.join("|");
-    if (!force && sig === activeShaderSlotSig) return;
-    activeShaderSlotSig = sig;
-    terrainMaterial.userData.setDetailRegionTextures(shaderPayload);
+    const slotsChanged = force || sig !== activeShaderSlotSig;
+    if (slotsChanged) {
+      activeShaderSlotSig = sig;
+      terrainMaterial.userData.setDetailRegionTextures(shaderPayload);
+    }
+    syncFocusMaskChannel(camLat, camLon, allRoadMaskRegions, "road", force || slotsChanged);
+    syncFocusMaskChannel(camLat, camLon, allBiomeSplatRegions, "biome", force || slotsChanged);
   }
 
   // Kick off async loading of global heightmap, regional high-res heightmaps, and surface GLB models
@@ -3924,7 +4562,7 @@ varying vec3 vPlanetObjPos;`
 
   if (params.heightmap_url) {
     asyncTasks.push(
-      loadImageRGBA(params.heightmap_url, 1024, heightSource)
+      loadImageRGBA(params.heightmap_url, 2048, heightSource)
         .then((img) => {
           if (!img || isDisposed) return;
           heightSource.rgba = img.rgba;
@@ -3986,6 +4624,7 @@ varying vec3 vPlanetObjPos;`
           albedo_url: reg.albedo_url || null,
           normal_url: reg.normal_url || null,
           road_mask_url: reg.road_mask_url || null,
+          biome_url: reg.biome_url || reg.biome_mask_url || null,
           lat_min: Math.min(latMin, latMax),
           lat_max: Math.max(latMin, latMax),
           lon_min: lonMin,
@@ -4001,8 +4640,11 @@ varying vec3 vPlanetObjPos;`
     }
   }
 
-  // Initial shader slot warmup for first 4 prioritized regions
-  if (allShaderRegions.length > 0) {
+  parseMaskRegionList(params.road_mask_regions, allRoadMaskRegions, "road_mask", ["url", "road_mask_url", "mask_url"]);
+  parseMaskRegionList(params.biome_splat_regions, allBiomeSplatRegions, "biome_splat", ["url", "biome_url", "biome_mask_url", "mask_url"]);
+
+  // Initial shader slot warmup for prioritized regions & focus masks
+  if (allShaderRegions.length > 0 || allRoadMaskRegions.length > 0 || allBiomeSplatRegions.length > 0) {
     syncShaderDetailRegions(0.0, 0.0, 1.0, true);
   }
 
@@ -4348,17 +4990,27 @@ varying vec3 vPlanetObjPos;`
           }
         }
       }
+      const roadCloseT = 1.0 - smoothstep(0.16, 1.35, lastAltitude);
+      const roadOrbitFade = 1.0 - smoothstep(0.85, 3.85, lastAltitude);
+      roadOverlayUniforms.uRoadWidthScale.value = 0.24 + 0.62 * (1.0 - smoothstep(0.14, 3.4, lastAltitude));
+      roadOverlayUniforms.uRoadContrast.value = 0.78 + 0.30 * roadCloseT;
+      roadOverlayUniforms.uRoadAltAlpha.value = clamp(0.86 * roadOrbitFade * (0.86 + 0.14 * roadCloseT), 0.0, 0.92);
+      const roadNormStr = 0.55 + 0.85 * roadCloseT;
       for (let i = 0; i < placedSplineMeshes.length; i++) {
         const sp = placedSplineMeshes[i];
         const isRoadOverlay = sp.layerKey === "roads";
-        const effectiveMaxAlt = isRoadOverlay ? Math.min(sp.maxAlt, 0.95) : sp.maxAlt;
+        const effectiveMaxAlt = isRoadOverlay ? Math.min(sp.maxAlt, 3.9) : sp.maxAlt;
         const vis = overlayVisibility[sp.layerKey] !== false &&
           lastAltitude >= sp.minAlt &&
-          lastAltitude <= effectiveMaxAlt;
+          lastAltitude <= effectiveMaxAlt &&
+          (!isRoadOverlay || roadOverlayUniforms.uRoadAltAlpha.value > 0.01);
         sp.mesh.visible = vis;
         if (vis && isRoadOverlay && sp.mesh.material) {
           sp.mesh.material.transparent = true;
-          sp.mesh.material.opacity = 0.24 * (1.0 - smoothstep(0.35, 0.95, lastAltitude));
+          sp.mesh.material.opacity = 1.0;
+          if (sp.mesh.material.normalScale) {
+            sp.mesh.material.normalScale.set(roadNormStr, roadNormStr);
+          }
         }
       }
 
@@ -4399,15 +5051,20 @@ varying vec3 vPlanetObjPos;`
         const mc = placedRadialMegacities[i];
         const dist = _camLocalPos.distanceTo(mc.anchor.position);
         const mcMaxDist = Math.max(mc.maxDist, radius * 2.8);
+        const mcBranchW = evaluateAnchorBranchWeight(mc, currentWPhase);
         mc.anchor.visible =
           overlayVisibility[mc.layerKey] !== false &&
           dist >= mc.minDist &&
-          dist <= mcMaxDist;
+          dist <= mcMaxDist &&
+          mcBranchW > 0.01;
+        if (mc.anchor.visible) {
+          mc.anchor.scale.setScalar(mc.scale * (0.25 + 0.75 * mcBranchW));
+        }
       }
     }
 
     // Dynamic 4-slot regional shader scheduler around camera focus
-    if (activeCam && allShaderRegions.length > 0) {
+    if (activeCam && (allShaderRegions.length > 0 || allRoadMaskRegions.length > 0 || allBiomeSplatRegions.length > 0)) {
       let focusDir = _camLocalDir;
       if (controls && controls.target && controls.target.lengthSq() > radius * radius * 0.25) {
         _focusLocalDir.copy(controls.target).applyMatrix4(_invPlanetMat);
@@ -4519,6 +5176,14 @@ varying vec3 vPlanetObjPos;`
       heightmapEncoding: heightSource.rg16 ? "rg16" : "gray8",
       cloudRadius: lockedCloudRadius,
       atmosphereRadius: lockedAtmosphereRadius,
+      roadMaskRegionsTotal: allRoadMaskRegions.length,
+      biomeSplatRegionsTotal: allBiomeSplatRegions.length,
+      activeRoadMaskKey,
+      activeBiomeSplatKey,
+      roadWidthScale: Number(roadOverlayUniforms.uRoadWidthScale.value.toFixed(3)),
+      roadAltAlpha: Number(roadOverlayUniforms.uRoadAltAlpha.value.toFixed(3)),
+      uHasRoadMaskFocus: terrainMaterial?.uniforms?.uHasRoadMaskFocus?.value ?? 0,
+      uHasBiomeMaskFocus: terrainMaterial?.uniforms?.uHasBiomeMaskFocus?.value ?? 0,
     };
   }
 
@@ -4542,8 +5207,24 @@ varying vec3 vPlanetObjPos;`
         disposableTexs.delete(entry.normalMap);
         entry.normalMap.dispose();
       }
+      if (entry.roadMap) {
+        disposableTexs.delete(entry.roadMap);
+        entry.roadMap.dispose();
+      }
+      if (entry.biomeMap) {
+        disposableTexs.delete(entry.biomeMap);
+        entry.biomeMap.dispose();
+      }
     }
     regionTextureCache.clear();
+    for (const entry of focusMaskTextureCache.values()) {
+      if (entry.tex) {
+        disposableTexs.delete(entry.tex);
+        entry.tex.dispose();
+      }
+    }
+    focusMaskTextureCache.clear();
+    buildSplineOverlayMesh._roadTexSet = null;
     _typedArrayPool.vec3.length = 0;
     _typedArrayPool.vec2.length = 0;
     _typedArrayPool.scalar.length = 0;
@@ -4569,9 +5250,31 @@ varying vec3 vPlanetObjPos;`
     disposableTexs.clear();
   }
 
+  function setDebugMode(mode = "normal") {
+    const m = String(mode || "normal").toLowerCase();
+    currentDebugMode = (m === "lod" || m === "patch_bounds" || m === "height_raw") ? m : "normal";
+    const dbgMat = currentDebugMode === "normal" ? terrainMaterial : getDebugChunkMaterial();
+    if (dbgMat !== terrainMaterial) {
+      dbgMat.uniforms.uDebugMode.value = currentDebugMode === "height_raw" ? 2.0 : 1.0;
+    }
+    function applyMat(n) {
+      if (!n) return;
+      if (n.mesh) {
+        n.mesh.material = dbgMat;
+      }
+      if (n.children) {
+        for (let i = 0; i < 4; i++) applyMat(n.children[i]);
+      }
+    }
+    for (let f = 0; f < 6; f++) applyMat(faceRoots[f]);
+    return currentDebugMode;
+  }
+
   const debugHandle = {
     getDebugStats,
     getStats,
+    setDebugMode,
+    getDebugMode: () => currentDebugMode,
     setOverlayVisibility,
     setSunDirection,
     setSunAngle,

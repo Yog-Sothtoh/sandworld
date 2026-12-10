@@ -29,6 +29,10 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
 
 from world_sandbox.api.sdk import WorldSandboxSDK
+from world_sandbox.runtime.cartridge_manifest import (
+    discover_cartridges,
+    load_cartridge_manifest,
+)
 from world_sandbox.runtime.command_bus import CommandError
 from world_sandbox.runtime.plugin_loader import PluginError, PluginSecurityError, TraitConflictError
 
@@ -464,7 +468,7 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
             body.update(extra)
         self._send_json(body, status=status)
 
-    def _send_file(self, path: Path, *, extra_headers: dict[str, str] | None = None) -> None:
+    def _send_file(self, path: Path, *, extra_headers: dict[str, str] | None = None, cache_control: str = "no-cache") -> None:
         if not path.is_file():
             self._send_error_json(HTTPStatus.NOT_FOUND, f"File not found: {path.name}")
             return
@@ -477,7 +481,7 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.NOT_MODIFIED)
             self._send_cors_headers()
             self.send_header("ETag", etag)
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", cache_control)
             if compressible:
                 self.send_header("Vary", "Accept-Encoding")
             if extra_headers:
@@ -492,7 +496,7 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(st.st_size))
             self.send_header("ETag", etag)
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", cache_control)
             if compressible:
                 self.send_header("Vary", "Accept-Encoding")
             if extra_headers:
@@ -512,7 +516,7 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("ETag", etag)
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache_control)
         if compressible:
             self.send_header("Vary", "Accept-Encoding")
         if use_gzip:
@@ -639,6 +643,30 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                 self._route_sandbox_get(path, qs)
                 return
 
+            if path == "/api/cartridges":
+                cartridges = discover_cartridges(
+                    assets_dir=self.server.assets_dir,  # type: ignore[attr-defined]
+                    projects_dir=self.server.projects_dir,  # type: ignore[attr-defined]
+                )
+                self._send_json({"cartridges": cartridges})
+                return
+
+            if path.startswith("/api/cartridges/"):
+                parts = [p for p in path[len("/api/cartridges/"):].split("/") if p]
+                if len(parts) == 2 and parts[1] == "manifest":
+                    manifest = load_cartridge_manifest(
+                        parts[0],
+                        assets_dir=self.server.assets_dir,  # type: ignore[attr-defined]
+                        projects_dir=self.server.projects_dir,  # type: ignore[attr-defined]
+                    )
+                    if manifest is None:
+                        self._send_error_json(HTTPStatus.NOT_FOUND, f"Cartridge '{parts[0]}' not found")
+                        return
+                    self._send_json(manifest)
+                    return
+                self._send_error_json(HTTPStatus.NOT_FOUND, f"Unknown cartridge route: {path}")
+                return
+
             if path.startswith("/optional_backdrops/"):
                 rel = [p for p in path[len("/optional_backdrops/"):].split("/") if p]
                 target = _safe_resolve_under(self.server.backdrops_dir, rel)  # type: ignore[attr-defined]
@@ -670,7 +698,17 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                         return
                     if proj_target.is_file():
                         target = proj_target
-                self._send_file(target, extra_headers={"X-Content-Type-Options": "nosniff"})
+                extra_hdrs = {"X-Content-Type-Options": "nosniff"}
+                if target.suffix.lower() == ".png":
+                    low_name = target.name.lower()
+                    is_16bit_height = ("rg16" in low_name or "16bit" in low_name or ("height" in low_name and "rough_height" not in low_name))
+                    if not is_16bit_height:
+                        webp_candidate = target.with_suffix(".webp")
+                        accepts_webp = "image/webp" in str(self.headers.get("Accept") or "").lower()
+                        if webp_candidate.is_file() and (accepts_webp or not target.is_file()):
+                            target = webp_candidate
+                            extra_hdrs["Vary"] = "Accept"
+                self._send_file(target, extra_headers=extra_hdrs, cache_control="public, max-age=86400")
                 return
 
             # Static frontend files

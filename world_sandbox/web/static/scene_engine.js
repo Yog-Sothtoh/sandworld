@@ -8,6 +8,18 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/CSS2DRenderer.js";
 import { GLTFLoader } from "three/addons/GLTFLoader.js";
+import { OpticalMemoryPass } from "./render_plugins/optical_memory_pass.js";
+import {
+  createLygEversionShell as createRegularEversionShell,
+  updateLygEversionShell as updateRegularEversionShell,
+  computeLygStageParams as computeEversionStageParams,
+} from "./render_plugins/lyg_eversion_shell.js";
+import { TemporalOceanPass } from "./render_plugins/ocean_strata_pass.js";
+import {
+  createNestedBrassCosmosTestbed,
+  updateNestedBrassCosmosTestbed,
+  disposeNestedBrassCosmosTestbed,
+} from "./render_plugins/clockwork_non_euclidean_shell.js";
 
 const THEME_PALETTES = {
   light: {
@@ -164,6 +176,79 @@ export class SceneEngine {
     this._bloomBlurMat = null;
     this._bloomCompositeMat = null;
 
+    // Step 3D: Optical Memory & Cognitive Transition state
+    this._opticalMemoryPass = null;
+    this._poincareShellGroup = null;
+    this._poincareShellMats = [];
+    this._cachedOuterPlanets = null;
+    this._cachedOuterPlanetsBackdrop = null;
+    this._cognitiveScratch = {
+      fwd: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      worldPos: new THREE.Vector3(),
+      ndcVec: new THREE.Vector3(),
+      screenPos: new THREE.Vector2(0.5, 0.5),
+      dragPlane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0),
+      dragRay: new THREE.Raycaster(),
+      dragHit: new THREE.Vector3(),
+      ndc2: new THREE.Vector2(),
+    };
+    this._cognitiveState = {
+      obsFailure: 0.0,
+      gazeTimer: 0.0,
+      obsTransitionTriggered: false,
+      obsAutoTransitionEnabled: true,
+      focusLayer: 0, // 0: central_planet, 1: stone_giant, 2: interstellar_void, 3: light_string_nexus
+      focusTargetName: "central_planet",
+      focusDepth: 32.0,
+      focusStrength: 0.0,
+      poincareWeight: 0.0,
+      holonomyPathA: null,
+      holonomyPathB: null,
+      poleDragMode: false,
+      poleDragging: false,
+      poleDragActive: 0.0,
+      poleSwapProgress: 0.0,
+      poleOrigin: [0, 0, 0, 1],
+    };
+
+    // Wave 2 Core Integration: Regular Sphere Eversion Shell (lazy, zero overhead at W=0)
+    this._eversionShell = null;
+    this._eversionOverride = null; // null = auto from negative wPhase, or stage string / number / params
+    this._eversionActive = false;
+    this._eversionSuppressedMeshes = [];
+
+    // Wave 2 Core Integration: Temporal Ocean Strata Pass (linked to sunDir, cameraDist, wPhase)
+    this._temporalOceanPass = new TemporalOceanPass({
+      enabled: true,
+      oceanMemoryGain: 1.15,
+      mirageGain: 1.2,
+      prismGain: 1.15,
+    });
+    this._temporalOceanBaseGains = {
+      oceanMemoryGain: 1.15,
+      mirageGain: 1.2,
+      prismGain: 1.15,
+    };
+    this._temporalOceanMaterials = null;
+    this._temporalOceanBackdropRef = null;
+    this._temporalOceanState = {
+      enabled: true,
+      oceanMemoryGain: 1.15,
+      mirageGain: 1.2,
+      prismGain: 1.15,
+      materialCount: 0,
+      sunCoupling: 1.0,
+      altitudeCoupling: 1.0,
+      wCoupling: 1.0,
+    };
+
+    // Wave 2 Core Integration: Nested Brass Cosmos Portal (lazy, off by default)
+    this._nestedPortal = null;
+    this._nestedPortalRoot = null;
+    this._nestedPortalMode = "off"; // 'off' | 'exterior' | 'lookin' | 'immersed' | 'auto'
+    this._nestedPortalSavedState = null;
+
     this._pickables = [];
     this._overlayPickables = []; // { object3D, onClick, branchId, entityId }
     this._themeListeners = new Set(); // (theme) => void
@@ -307,10 +392,21 @@ export class SceneEngine {
 
     this._onPointerDown = (e) => {
       if (e.button !== 0) return;
+      if (this._cognitiveState.poleDragMode || (e.altKey && (this._backdropInstance?.getUnfilteredWeight?.() || 0) > 0.25)) {
+        this._cognitiveState.poleDragging = true;
+        this.controls.enabled = false;
+        this._dragInversionPoleFromClient(e.clientX, e.clientY);
+        return;
+      }
       this._pointerDown = { x: e.clientX, y: e.clientY, time: performance.now() };
     };
 
     this._onPointerUp = (e) => {
+      if (this._cognitiveState.poleDragging) {
+        this._cognitiveState.poleDragging = false;
+        this.controls.enabled = true;
+        return;
+      }
       if (e.button !== 0 || !this._pointerDown) return;
       const dx = e.clientX - this._pointerDown.x;
       const dy = e.clientY - this._pointerDown.y;
@@ -416,6 +512,10 @@ export class SceneEngine {
     };
 
     this._onPointerMove = (e) => {
+      if (this._cognitiveState.poleDragging) {
+        this._dragInversionPoleFromClient(e.clientX, e.clientY);
+        return;
+      }
       if (this._augurLensEnabled || e.shiftKey) {
         this._updateAugurLensFromPointer(e.clientX, e.clientY);
       } else if (this._backdropInstance?.setAugurLens) {
@@ -746,6 +846,11 @@ export class SceneEngine {
     this.renderer.setSize(width, height);
     this.labelRenderer.setSize(width, height);
     this._resizeBloomTargets(width, height);
+    this._opticalMemoryPass?.resize(width, height);
+    if (this._nestedPortal) {
+      const dpr = Math.min(this.renderer?.getPixelRatio() || 1, 2);
+      this._nestedPortal.setSize(width, height, dpr);
+    }
     this._labelsDirty = true;
   }
 
@@ -1262,6 +1367,8 @@ export class SceneEngine {
   setWPhase(w) {
     const numeric = Number(w);
     const clamped = Number.isFinite(numeric) ? THREE.MathUtils.clamp(numeric, -1.0, 1.0) : 0;
+    const prevW = Number(this.wPhase) || 0;
+    const deltaW = clamped - prevW;
     this.wPhase = clamped;
     this.wSlice = clamped;
     try {
@@ -1269,6 +1376,12 @@ export class SceneEngine {
     } catch {
       /* non-fatal plugin guard */
     }
+    const crossedZero = (prevW < -0.01 && clamped >= 0) || (prevW > 0.01 && clamped <= 0) || (Math.abs(prevW) <= 0.01 && Math.abs(clamped) >= 0.08);
+    if (this._opticalMemoryPass && (Math.abs(deltaW) >= 0.08 || (crossedZero && Math.abs(deltaW) >= 0.04))) {
+      this._opticalMemoryPass._latchHistoryNextFrame = true;
+      this._opticalMemoryPass.triggerOpticalMemory(deltaW >= 0 ? 1.0 : -1.0, 0.18, 1.05);
+    }
+    this._lastActiveRenderTs = performance.now();
   }
 
   setTimeFlow(velocity, currentTime) {
@@ -1917,10 +2030,23 @@ export class SceneEngine {
       this._bloomQuadMesh.frustumCulled = false;
       this._bloomQuadScene.add(this._bloomQuadMesh);
       this._bloomReady = true;
+      if (!this._opticalMemoryPass) {
+        this._opticalMemoryPass = new OpticalMemoryPass(THREE, this.renderer, fullW, fullH);
+      }
     } catch (err) {
       console.warn("[SceneEngine] Bloom pipeline unavailable, falling back to direct render:", err);
       this._bloomFailed = true;
       this._disposeBloomPipeline();
+    if (this._opticalMemoryPass) {
+      this._opticalMemoryPass.dispose();
+      this._opticalMemoryPass = null;
+    }
+    if (this._poincareShellGroup) {
+      this.scene?.remove(this._poincareShellGroup);
+      disposeObject3D(this._poincareShellGroup);
+      this._poincareShellGroup = null;
+      this._poincareShellMats = [];
+    }
     }
   }
 
@@ -1943,7 +2069,21 @@ export class SceneEngine {
       !this._transparentCanvas &&
       this._bloomStrength > 0.001;
 
+    const nestedPortalActive = Boolean(this._nestedPortal && this._nestedPortalMode !== "off");
     if (!useBloom) {
+      if (nestedPortalActive) {
+        if (!this._nestedPortal.state.immersed) {
+          this.renderer.setRenderTarget(this._nestedPortal.portalFBO);
+          this.renderer.clear(true, true, false);
+          this.renderer.render(this._nestedPortal.interiorScene, this._nestedPortal.interiorCamera);
+          this.renderer.setRenderTarget(null);
+          this.renderer.render(this.scene, this.camera);
+        } else {
+          this.renderer.setRenderTarget(null);
+          this.renderer.render(this._nestedPortal.interiorScene, this._nestedPortal.interiorCamera);
+        }
+        return;
+      }
       this.renderer.render(this.scene, this.camera);
       return;
     }
@@ -1952,22 +2092,30 @@ export class SceneEngine {
       const halfW = Math.max(1, this._bloomPingRT.width);
       const halfH = Math.max(1, this._bloomPingRT.height);
 
-      // 0. Optional plugin mirror/reflection pre-pass (e.g., half-res real-time marble floor planar reflection)
-      if (this._backdropInstance && typeof this._backdropInstance.renderPrePass === "function") {
+      // 0. Optional plugin mirror/reflection pre-pass & Nested Brass Cosmos portal FBO pass
+      if (nestedPortalActive && !this._nestedPortal.state.immersed) {
+        this.renderer.setRenderTarget(this._nestedPortal.portalFBO);
+        this.renderer.clear(true, true, false);
+        this.renderer.render(this._nestedPortal.interiorScene, this._nestedPortal.interiorCamera);
+      } else if (!nestedPortalActive && this._backdropInstance && typeof this._backdropInstance.renderPrePass === "function") {
         this._backdropInstance.renderPrePass(this.renderer, this.scene, this.camera);
       }
 
-      // 1. Render main 3D scene into linear HDR RT
+      // 1. Render main 3D scene (or immersed nested macro interior) into linear HDR RT
       this.renderer.setRenderTarget(this._bloomSceneRT);
       this.renderer.clear();
-      const _tcSqueeze = this._backdropInstance?.getTowerCollapse?.() || 0.0;
-      const _origProj0 = this.camera.projectionMatrix.elements[0];
-      if (_tcSqueeze > 0.005) {
-        this.camera.projectionMatrix.elements[0] = _origProj0 * (1.0 + 0.16 * _tcSqueeze);
-      }
-      this.renderer.render(this.scene, this.camera);
-      if (_tcSqueeze > 0.005) {
-        this.camera.projectionMatrix.elements[0] = _origProj0;
+      if (nestedPortalActive && this._nestedPortal.state.immersed) {
+        this.renderer.render(this._nestedPortal.interiorScene, this._nestedPortal.interiorCamera);
+      } else {
+        const _tcSqueeze = this._backdropInstance?.getTowerCollapse?.() || 0.0;
+        const _origProj0 = this.camera.projectionMatrix.elements[0];
+        if (_tcSqueeze > 0.005) {
+          this.camera.projectionMatrix.elements[0] = _origProj0 * (1.0 + 0.16 * _tcSqueeze);
+        }
+        this.renderer.render(this.scene, this.camera);
+        if (_tcSqueeze > 0.005) {
+          this.camera.projectionMatrix.elements[0] = _origProj0;
+        }
       }
 
       // 2. Bright-pass extraction -> Ping RT (half-res)
@@ -1999,11 +2147,21 @@ export class SceneEngine {
       this._bloomCompositeMat.uniforms.uHasDepth.value = this._bloomSceneRT.depthTexture ? 1.0 : 0.0;
       this._bloomCompositeMat.uniforms.uCameraNear.value = this.camera ? this.camera.near : 0.5;
       this._bloomCompositeMat.uniforms.uCameraFar.value = this.camera ? this.camera.far : 4000.0;
-      const isHall = Boolean(this._inOrreryHall);
-      const effectiveLabelsVisible = Boolean(this._labelsVisible) && !isHall;
+      const unfW = this._backdropInstance?.getUnfilteredWeight?.() || 0.0;
+      const isHall = Boolean(this._inOrreryHall) && unfW < 0.35;
+      const effectiveLabelsVisible = Boolean(this._labelsVisible) && !isHall && unfW < 0.35;
       if (this.labelRenderer?.domElement && this._lastEffectiveLabelsVisible !== effectiveLabelsVisible) {
         this._lastEffectiveLabelsVisible = effectiveLabelsVisible;
         this.labelRenderer.domElement.style.display = effectiveLabelsVisible ? "" : "none";
+      }
+      const inUnfMode = unfW > 0.35;
+      if (this._lastUnfLayerSuppress !== inUnfMode) {
+        this._lastUnfLayerSuppress = inUnfMode;
+        if (this.contentGroup) this.contentGroup.visible = !inUnfMode;
+        if (this.overlayGroup) this.overlayGroup.visible = !inUnfMode;
+        if (this.conceptualGroup) this.conceptualGroup.visible = inUnfMode ? false : Boolean(this._conceptualVisible);
+        if (this.unanchoredGroup) this.unanchoredGroup.visible = inUnfMode ? false : Boolean(this._unanchoredVisible);
+        if (this.selectionRing && inUnfMode) this.selectionRing.visible = false;
       }
       this._bloomCompositeMat.uniforms.uInHall.value = isHall ? 1.0 : 0.0;
       this._bloomCompositeMat.uniforms.uAoStrength.value = isHall ? 0.92 : 0.78;
@@ -2012,9 +2170,9 @@ export class SceneEngine {
       this._bloomCompositeMat.uniforms.uTexelSize.value.set(1.0 / Math.max(1, this._bloomSceneRT.width), 1.0 / Math.max(1, this._bloomSceneRT.height));
       this._bloomCompositeMat.uniforms.uLocalContrast.value = isHall ? 0.12 : 0.20;
       const tcSing = this._backdropInstance?.getTowerCollapse?.() || 0.0;
-      this._bloomCompositeMat.uniforms.uGodRayWeight.value = (isHall ? 1.15 : 0.12) + tcSing * 0.95;
-      this._bloomCompositeMat.uniforms.uStrength.value = (isHall ? 0.50 : Math.max(0.18, this._bloomStrength * 0.82)) + tcSing * 0.28;
-      this._bloomCompositeMat.uniforms.uVignette.value = (isHall ? 0.42 : 0.18) + tcSing * 0.16;
+      this._bloomCompositeMat.uniforms.uGodRayWeight.value = unfW > 0.35 ? 0.04 : ((isHall ? 1.15 : 0.12) + tcSing * 0.95);
+      this._bloomCompositeMat.uniforms.uStrength.value = unfW > 0.35 ? 0.22 : ((isHall ? 0.50 : Math.max(0.18, this._bloomStrength * 0.82)) + tcSing * 0.28);
+      this._bloomCompositeMat.uniforms.uVignette.value = unfW > 0.35 ? 0.12 : ((isHall ? 0.42 : 0.18) + tcSing * 0.16);
       this._bloomCompositeMat.uniforms.uGrain.value = isHall ? 0.015 : 0.011;
       this._bloomCompositeMat.uniforms.uTime.value = this._elapsed || 0.0;
       if (tcSing > 0.05) {
@@ -2029,8 +2187,30 @@ export class SceneEngine {
         this._bloomCompositeMat.uniforms.uSunScreenPos.value.set(sx, sy);
       }
       this._bloomQuadMesh.material = this._bloomCompositeMat;
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this._bloomQuadScene, this._bloomQuadCam);
+      const useOpticalPass = Boolean(this._opticalMemoryPass && this._opticalMemoryPass.isActive());
+      if (useOpticalPass) {
+        this.renderer.setRenderTarget(this._opticalMemoryPass.getInputRenderTarget());
+        this.renderer.render(this._bloomQuadScene, this._bloomQuadCam);
+        this._opticalMemoryPass.renderComposite(
+          this.renderer,
+          this._bloomSceneRT.texture,
+          this._bloomSceneRT.depthTexture || null,
+          this.camera,
+          this._elapsed || 0.0
+        );
+      } else {
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this._bloomQuadScene, this._bloomQuadCam);
+        if (this._opticalMemoryPass && (Math.floor((this._elapsed || 0) * 60) % 3 === 0)) {
+          this._opticalMemoryPass.renderComposite(
+            this.renderer,
+            this._bloomSceneRT.texture,
+            this._bloomSceneRT.depthTexture || null,
+            this.camera,
+            this._elapsed || 0.0
+          );
+        }
+      }
     } catch (err) {
       console.warn("[SceneEngine] Bloom pass error, reverting to direct render:", err);
       this._bloomFailed = true;
@@ -2934,6 +3114,9 @@ export class SceneEngine {
   }
 
   flyCameraTo(position, target, duration = 0.95, easing = "quintInOut", options = null) {
+    if (Number(duration) <= 0.01) {
+      this._opticalMemoryPass?.resetCameraTracking?.();
+    }
     const toVec = (v, fallback) => {
       if (v && v.isVector3) return v.clone();
       if (Array.isArray(v) && v.length >= 3) {
@@ -3503,11 +3686,16 @@ export class SceneEngine {
         }
       }
       if (!Number.isFinite(cathedralFade)) cathedralFade = 1.0;
-      spaceBlend = 1.0 - THREE.MathUtils.smoothstep(cathedralFade, 0.0, 0.7);
+      spaceBlend = this._eversionActive ? 1.0 : (1.0 - THREE.MathUtils.smoothstep(cathedralFade, 0.0, 0.7));
     }
 
-    if (Math.abs(spaceBlend - this._lastSpaceBgBlend) < 0.002) return;
+    const unfBgWeight = this._backdropInstance?.getUnfilteredWeight?.() || 0.0;
+    if (
+      Math.abs(spaceBlend - this._lastSpaceBgBlend) < 0.002 &&
+      Math.abs(unfBgWeight - (this._lastUnfilteredBgWeight || 0.0)) < 0.002
+    ) return;
     this._lastSpaceBgBlend = spaceBlend;
+    this._lastUnfilteredBgWeight = unfBgWeight;
     if (this.keyLight) {
       const isPlanetary = this._isPlanetaryCdlodActive();
       const camAlt = isPlanetary ? Math.max(0, this.camera.position.length() - this._getPlanetaryRadius()) : 999;
@@ -3523,6 +3711,10 @@ export class SceneEngine {
     const pal = this.getThemePalette();
     this._bgBaseColor.setHex(pal.canvasHex);
     this._bgBlendColor.copy(this._bgBaseColor).lerp(this._bgSpaceColor, spaceBlend);
+    if (unfBgWeight > 0.002) {
+      if (!this._bgObsidianColor) this._bgObsidianColor = new THREE.Color(0x020306);
+      this._bgBlendColor.lerp(this._bgObsidianColor, unfBgWeight);
+    }
 
     if (this.scene.background && this.scene.background.isColor) {
       this.scene.background.copy(this._bgBlendColor);
@@ -3537,7 +3729,7 @@ export class SceneEngine {
       const baseDensity = pal.fogDensity ?? 0.0042;
       const adaptiveCap = 0.45 / Math.max(this._contentRadius * 3.5, 45);
       const normalDensity = Math.min(baseDensity, adaptiveCap);
-      this.scene.fog.density = normalDensity * (1.0 - spaceBlend * 0.94);
+      this.scene.fog.density = normalDensity * (1.0 - spaceBlend * 0.94) * (1.0 - unfBgWeight);
     }
   }
 
@@ -3641,8 +3833,34 @@ export class SceneEngine {
   /* ==================== ANIMATION LOOP ==================== */
 
   _startLoop() {
+    this._perfFrameEmaMs = 16.7;
+    this._perfLastTs = 0;
+    this._perfLastDprAdjustTs = 0;
+    this._perfMaxDpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    this._perfMinDpr = 0.75;
+    this._perfCurrentDpr = Math.min(window.devicePixelRatio || 1, 1.2);
+    if (this.renderer) {
+      this.renderer.setPixelRatio(this._perfCurrentDpr);
+    }
+
     const tick = (now) => {
       this._rafId = requestAnimationFrame(tick);
+      if (this._perfLastTs > 0) {
+        const dt = Math.min(Math.max(now - this._perfLastTs, 4), 120);
+        this._perfFrameEmaMs = this._perfFrameEmaMs * 0.9 + dt * 0.1;
+        if (this.renderer && now - this._perfLastDprAdjustTs > 900) {
+          if (this._perfFrameEmaMs > 30 && this._perfCurrentDpr > this._perfMinDpr) {
+            this._perfCurrentDpr = Math.max(this._perfMinDpr, +(this._perfCurrentDpr - 0.15).toFixed(2));
+            this.renderer.setPixelRatio(this._perfCurrentDpr);
+            this._perfLastDprAdjustTs = now;
+          } else if (this._perfFrameEmaMs < 18 && this._perfCurrentDpr < this._perfMaxDpr) {
+            this._perfCurrentDpr = Math.min(this._perfMaxDpr, +(this._perfCurrentDpr + 0.1).toFixed(2));
+            this.renderer.setPixelRatio(this._perfCurrentDpr);
+            this._perfLastDprAdjustTs = now;
+          }
+        }
+      }
+      this._perfLastTs = now;
       this._animate(now);
     };
 
@@ -3657,57 +3875,130 @@ export class SceneEngine {
     const camAlt = Math.max(0.05, this.camera.position.length() - planetR);
     const closeFactor = 1.0 - THREE.MathUtils.smoothstep(camAlt, 0.75, 5.6);
 
-    const sunDir = (this._currentSunDirection || this._defaultSunDirection || new THREE.Vector3(0.66, 0.48, 0.58)).clone().normalize();
+    if (!this._surfLightScratch) {
+      this._surfLightScratch = {
+        sunDir: new THREE.Vector3(),
+        lightRight: new THREE.Vector3(),
+        lightUp: new THREE.Vector3(),
+        upRef: new THREE.Vector3(0, 1, 0),
+        snappedTgt: new THREE.Vector3(),
+        warmSun: new THREE.Color(0xffe4bc),
+        baseSun: new THREE.Color(),
+        skyTint: new THREE.Color(0x5c8ec4),
+        groundTint: new THREE.Color(0x162228),
+        aerialCol: new THREE.Color(0x34596f),
+        lastShadowTgt: new THREE.Vector3(1e9, 1e9, 1e9),
+        lastShadowSun: new THREE.Vector3(1e9, 1e9, 1e9),
+        lastShadowHalfExt: -1,
+      };
+    }
+    const scScratch = this._surfLightScratch;
+    const rawSun = this._currentSunDirection || this._defaultSunDirection;
+    if (rawSun) {
+      scScratch.sunDir.copy(rawSun).normalize();
+    } else {
+      scScratch.sunDir.set(0.66, 0.48, 0.58).normalize();
+    }
+    const sunDir = scScratch.sunDir;
     const pal = this.getThemePalette();
 
     if (closeFactor > 0.005) {
-      // Tighten shadow camera dynamically around controls.target so 30k-building megacities cast crisp directional shadows
-      const tgt = this.controls.target;
-      const shadowDist = Math.max(3.2, camAlt * 2.8);
-      const halfExt = THREE.MathUtils.clamp(camAlt * 1.12, 0.42, 3.2);
-      this.keyLight.target.position.copy(tgt);
-      this.keyLight.position.copy(tgt).addScaledVector(sunDir, shadowDist);
-      this.keyLight.target.updateMatrixWorld();
+      // 1. Quantized discrete shadow frustum tiers (prevents frustum rescaling shimmer while zooming)
+      const halfExt =
+        camAlt < 0.45 ? 0.24 :
+        camAlt < 1.05 ? 0.52 :
+        camAlt < 2.20 ? 1.10 : 2.10;
+      const shadowDist = Math.max(2.4, halfExt * 3.8);
+      const mapSize = this.keyLight.shadow.mapSize?.width || 2048;
+      const texelWorldSize = (halfExt * 2.0) / mapSize;
 
-      const sc = this.keyLight.shadow.camera;
-      if (Math.abs(sc.right - halfExt) > 0.02 || Math.abs(sc.far - shadowDist * 2.2) > 0.1) {
-        sc.left = -halfExt;
-        sc.right = halfExt;
-        sc.top = halfExt;
-        sc.bottom = -halfExt;
-        sc.near = 0.15;
-        sc.far = shadowDist * 2.2;
-        sc.updateProjectionMatrix();
+      // 2. Texel-grid snapping in light space (eliminates shadow swimming/sliding when dragging camera!)
+      if (Math.abs(sunDir.y) > 0.98) {
+        scScratch.upRef.set(1, 0, 0);
+      } else {
+        scScratch.upRef.set(0, 1, 0);
       }
-      this.keyLight.shadow.bias = -0.00016;
-      this.keyLight.shadow.normalBias = THREE.MathUtils.clamp(halfExt * 0.0022, 0.0006, 0.006);
-      this.keyLight.castShadow = true;
-      if (this.renderer?.shadowMap) this.renderer.shadowMap.autoUpdate = true;
+      scScratch.lightRight.crossVectors(scScratch.upRef, sunDir).normalize();
+      scScratch.lightUp.crossVectors(sunDir, scScratch.lightRight).normalize();
 
-      // Cinematic raking sunlight vs deep cool-indigo sky bounce (eliminates flat studio white-box look)
-      const warmSun = new THREE.Color(0xffe4bc);
-      const baseSun = new THREE.Color(pal.keyColor ?? 0xfff6e5);
-      this.keyLight.color.copy(baseSun).lerp(warmSun, closeFactor * 0.85);
-      this.keyLight.intensity = THREE.MathUtils.lerp(pal.keyIntensity ?? 1.25, 2.75, closeFactor);
+      const tgt = this.controls.target;
+      const projX = tgt.dot(scScratch.lightRight);
+      const projY = tgt.dot(scScratch.lightUp);
+      const projZ = tgt.dot(sunDir);
+      const snapX = Math.round(projX / texelWorldSize) * texelWorldSize;
+      const snapY = Math.round(projY / texelWorldSize) * texelWorldSize;
+      const snapZ = Math.round(projZ / texelWorldSize) * texelWorldSize;
+
+      scScratch.snappedTgt
+        .set(0, 0, 0)
+        .addScaledVector(scScratch.lightRight, snapX)
+        .addScaledVector(scScratch.lightUp, snapY)
+        .addScaledVector(sunDir, snapZ);
+
+      const tgtMoved = scScratch.lastShadowTgt.distanceToSquared(scScratch.snappedTgt) > 1e-10;
+      const sunMoved = scScratch.lastShadowSun.distanceToSquared(sunDir) > 1e-6;
+      const extMoved = Math.abs(scScratch.lastShadowHalfExt - halfExt) > 1e-4;
+
+      if (tgtMoved || sunMoved || extMoved) {
+        this.keyLight.target.position.copy(scScratch.snappedTgt);
+        this.keyLight.position.copy(scScratch.snappedTgt).addScaledVector(sunDir, shadowDist);
+        this.keyLight.target.updateMatrixWorld();
+
+        const sc = this.keyLight.shadow.camera;
+        if (extMoved || Math.abs(sc.far - shadowDist * 2.2) > 0.05) {
+          sc.left = -halfExt;
+          sc.right = halfExt;
+          sc.top = halfExt;
+          sc.bottom = -halfExt;
+          sc.near = 0.1;
+          sc.far = shadowDist * 2.2;
+          sc.updateProjectionMatrix();
+        }
+        this.keyLight.shadow.bias = -0.00012;
+        this.keyLight.shadow.normalBias = THREE.MathUtils.clamp(texelWorldSize * 1.4, 0.00025, 0.0035);
+        this.keyLight.shadow.radius = 2.2;
+        if (this.renderer?.shadowMap) {
+          this.renderer.shadowMap.autoUpdate = false;
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+        scScratch.lastShadowTgt.copy(scScratch.snappedTgt);
+        scScratch.lastShadowSun.copy(sunDir);
+        scScratch.lastShadowHalfExt = halfExt;
+      }
+      this.keyLight.castShadow = true;
+
+      // Cinematic raking sunlight vs deep cool-indigo sky bounce (zero per-frame GC)
+      scScratch.baseSun.set(pal.keyColor ?? 0xfff6e5);
+      this.keyLight.color.copy(scScratch.baseSun).lerp(scScratch.warmSun, closeFactor * 0.85);
+      this.keyLight.intensity = THREE.MathUtils.lerp(pal.keyIntensity ?? 1.25, 2.95, closeFactor);
 
       if (this.hemiLight) {
-        this.hemiLight.color.setHex(pal.hemiSky ?? 0xc8daf0).lerp(new THREE.Color(0x5c8ec4), closeFactor * 0.82);
-        this.hemiLight.groundColor.setHex(pal.hemiGround ?? 0x3a3a3a).lerp(new THREE.Color(0x162228), closeFactor * 0.88);
-        this.hemiLight.intensity = THREE.MathUtils.lerp(pal.hemiIntensity ?? 0.65, 0.46, closeFactor);
+        this.hemiLight.color.setHex(pal.hemiSky ?? 0xc8daf0).lerp(scScratch.skyTint, closeFactor * 0.82);
+        this.hemiLight.groundColor.setHex(pal.hemiGround ?? 0x3a3a3a).lerp(scScratch.groundTint, closeFactor * 0.88);
+        this.hemiLight.intensity = THREE.MathUtils.lerp(pal.hemiIntensity ?? 0.65, 0.58, closeFactor);
       }
       if (this.fillLight) {
-        this.fillLight.intensity = THREE.MathUtils.lerp(pal.fillIntensity ?? 0.35, 0.10, closeFactor);
+        this.fillLight.intensity = THREE.MathUtils.lerp(pal.fillIntensity ?? 0.35, 0.14, closeFactor);
       }
       if (this.ambientLight) {
-        this.ambientLight.intensity = THREE.MathUtils.lerp(0.22, 0.04, closeFactor);
+        this.ambientLight.intensity = THREE.MathUtils.lerp(0.22, 0.06, closeFactor);
       }
 
-      // Subtle cool-teal aerial perspective fog that unifies 3D megacities with the planetary horizon
+      // Balanced outdoor IBL at surface altitude: deep cool shadows while marble landmarks & stone facades gleam
+      if ("environmentIntensity" in this.scene) {
+        this.scene.environmentIntensity = THREE.MathUtils.lerp(1.05, 0.44, closeFactor);
+      }
+      // Lift sky background from deep space toward luminous misty alpine horizon when inside atmosphere
+      const skyHorizonFactor = THREE.MathUtils.clamp(closeFactor * 1.15, 0.0, 1.0);
+      if (skyHorizonFactor > 0.01 && this.scene.background && this.scene.background.isColor) {
+        this.scene.background.copy(this._bgBlendColor).lerp(scScratch.aerialCol, skyHorizonFactor * 0.78);
+        this.renderer.setClearColor(this.scene.background, 1);
+      }
+      // Clean single-layer cool-teal Rayleigh aerial perspective fog (sharp foreground, misty distant mountains)
       if (this.scene.fog && this.scene.fog.isFogExp2) {
-        const aerialCol = new THREE.Color(0x34596f);
-        this.scene.fog.color.lerp(aerialCol, closeFactor * 0.90);
-        const targetFog = THREE.MathUtils.clamp(0.095 / Math.max(camAlt, 0.45), 0.014, 0.18);
-        this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, targetFog, closeFactor * 0.80);
+        this.scene.fog.color.lerp(scScratch.aerialCol, closeFactor * 0.92);
+        const targetFog = THREE.MathUtils.clamp(0.062 / Math.max(camAlt, 0.55), 0.010, 0.095);
+        this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, targetFog, closeFactor * 0.82);
       }
       // Cine-telephoto focal compression (30 deg FOV) at surface/city altitude so distant mountains tower behind the city
       const teleFactor = 1.0 - THREE.MathUtils.smoothstep(camAlt, 1.4, 3.8);
@@ -3907,6 +4198,11 @@ export class SceneEngine {
       }
     }
 
+    // Wave 2 Core Integration: Temporal Ocean Strata, Regular Sphere Eversion, Nested Brass Cosmos Portal
+    this._updateTemporalOceanPass(dt, elapsed);
+    this._updateEversionShell(dt, elapsed);
+    this._updateNestedPortal(dt);
+
     // Subtle scene background & fog darkening during planetary orbital/surface dive so deep-space
     // starfield and atmospheric limb glow retain full cinema contrast even in light UI theme.
     this._updatePlanetarySpaceBackground();
@@ -3993,7 +4289,9 @@ export class SceneEngine {
       this._updateLabelLOD(this._labelsDirty);
     }
 
-    const isIdle = (now - (this._lastActiveRenderTs || 0)) > 450;
+    this._updateCognitiveState(dt, elapsed);
+    const cognitiveActive = Boolean(this._opticalMemoryPass?.isActive()) || this._cognitiveState.obsFailure > 0.005 || this._eversionActive || this._nestedPortalMode !== "off";
+    const isIdle = !cognitiveActive && (now - (this._lastActiveRenderTs || 0)) > 450;
     if (!isIdle || (now - (this._lastIdleDrawTs || 0)) >= 110) {
       this._lastIdleDrawTs = now;
       this._renderFrame();
@@ -4005,6 +4303,787 @@ export class SceneEngine {
         this.labelRenderer.render(this.scene, this.camera);
       }
     }
+  }
+
+
+  /* ==================== STEP 3D: COGNITIVE TRANSITIONS & OPTICAL MEMORY ==================== */
+
+  _ensurePoincareShell() {
+    if (this._poincareShellGroup || !this.scene) return;
+    const grp = new THREE.Group();
+    grp.name = "poincare_ball_auxiliary_shell";
+    grp.visible = false;
+    grp.renderOrder = 22;
+
+    const R = 19.5;
+    const mats = [];
+
+    // Outer conformal hyperbolic boundary equator & meridian rings
+    const ringGeo = new THREE.RingGeometry(R * 0.992, R * 1.006, 96);
+    ringGeo.rotateX(-Math.PI * 0.5);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x7cb0e8,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    mats.push(ringMat);
+    const eqRing = new THREE.Mesh(ringGeo, ringMat);
+    grp.add(eqRing);
+
+    // 8 hyperbolic geodesic meridian arcs spanning the outer 8-spirit plane region
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const pts = [];
+      for (let s = 0; s <= 40; s++) {
+        const u = (s / 40) * Math.PI - Math.PI * 0.5;
+        // Hyperbolic geodesic pinch: compressed near R
+        const rLocal = R * Math.cos(u) * (1.0 - 0.14 * Math.cos(2.0 * u));
+        const yLocal = R * 0.42 * Math.sin(u);
+        pts.push(new THREE.Vector3(Math.cos(ang) * rLocal, yLocal, Math.sin(ang) * rLocal));
+      }
+      const arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const arcMat = new THREE.LineBasicMaterial({
+        color: 0x90bff5,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      mats.push(arcMat);
+      grp.add(new THREE.Line(arcGeo, arcMat));
+    }
+
+    // Inner hyperbolic foliation circle (conformal compression ring at r = R * tanh(0.8))
+    const innerR = R * 0.66;
+    const innerPts = [];
+    for (let s = 0; s <= 72; s++) {
+      const a = (s / 72) * Math.PI * 2;
+      innerPts.push(new THREE.Vector3(Math.cos(a) * innerR, 0, Math.sin(a) * innerR));
+    }
+    const innerGeo = new THREE.BufferGeometry().setFromPoints(innerPts);
+    const innerMat = new THREE.LineBasicMaterial({
+      color: 0xb6d4f8,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    mats.push(innerMat);
+    grp.add(new THREE.Line(innerGeo, innerMat));
+
+    this._poincareShellGroup = grp;
+    this._poincareShellMats = mats;
+    this.scene.add(grp);
+  }
+
+  _collectOuterPlanetMeshes() {
+    if (this._cachedOuterPlanetsBackdrop === this._backdropInstance && this._cachedOuterPlanets) {
+      return this._cachedOuterPlanets;
+    }
+    const list = [];
+    if (this.backdropGroup) {
+      const outerGrp = this.backdropGroup.getObjectByName("outer_planetary_bodies");
+      if (outerGrp) {
+        for (const child of outerGrp.children) {
+          list.push(child);
+        }
+      }
+    }
+    this._cachedOuterPlanets = list;
+    this._cachedOuterPlanetsBackdrop = this._backdropInstance;
+    return list;
+  }
+
+  _updateCognitiveState(dt, elapsed) {
+    const cs = this._cognitiveState;
+    const scr = this._cognitiveScratch;
+    const isPlanetary = this._isPlanetaryCdlodActive();
+    const unfWPre = this._backdropInstance?.getUnfilteredWeight?.() || 0.0;
+    const isSurfaceDive = isPlanetary && (this.camera.position.length() - this._getPlanetaryRadius()) < 5.6 && unfWPre < 0.1;
+
+    if (isSurfaceDive) {
+      cs.obsFailure = Math.max(0, cs.obsFailure - dt * 1.5);
+      cs.poincareWeight = Math.max(0, cs.poincareWeight - dt * 1.5);
+      cs.focusStrength = Math.max(0, cs.focusStrength - dt * 1.5);
+      if (this._poincareShellGroup) this._poincareShellGroup.visible = false;
+      this._opticalMemoryPass?.step(dt, this.camera, {
+        obsFailure: cs.obsFailure,
+        focusLayer: cs.focusLayer,
+        focusDepth: cs.focusDepth,
+        focusStrength: cs.focusStrength,
+        poincareWeight: cs.poincareWeight,
+        poleDragActive: 0.0,
+      });
+      return;
+    }
+
+    const model = (typeof window !== "undefined" ? window.__cosmologyModel : null) ||
+      this._backdropInstance?.getCosmologyModel?.() || null;
+    const unfW = this._backdropInstance?.getUnfilteredWeight?.() || 0.0;
+
+    this.camera.getWorldDirection(scr.fwd);
+    const camPos = this.camera.position;
+
+    // 1. Focus Target Detection (0: central_planet, 1: stone_giant, 2: interstellar_void, 3: light_string_nexus)
+    let bestLayer = 0;
+    let bestName = "central_planet";
+    let bestDepth = Math.max(4.0, camPos.length());
+    let giantDot = -1.0;
+    let giantDist = bestDepth;
+
+    // Central planet alignment
+    scr.dir.copy(camPos).multiplyScalar(-1).normalize();
+    const centralDot = scr.fwd.dot(scr.dir);
+
+    // Outer stone giants alignment
+    const outerPlanets = this._collectOuterPlanetMeshes();
+    for (let i = 0; i < outerPlanets.length; i++) {
+      outerPlanets[i].getWorldPosition(scr.worldPos);
+      scr.dir.copy(scr.worldPos).sub(camPos);
+      const d = scr.dir.length();
+      if (d > 0.1) {
+        scr.dir.multiplyScalar(1.0 / d);
+        const dot = scr.fwd.dot(scr.dir);
+        if (dot > giantDot) {
+          giantDot = dot;
+          giantDist = d;
+        }
+      }
+    }
+
+    // Light-string nexus alignment (branch points in high-dim state)
+    let nexusDot = -1.0;
+    let nexusDist = bestDepth;
+    const branchPts = model?.topology?.branchPoints || [];
+    if (unfW > 0.2 && branchPts.length > 0) {
+      for (let i = 0; i < branchPts.length; i++) {
+        const bp = branchPts[i];
+        scr.worldPos.set(bp.x || 0, 0, bp.z || 0);
+        scr.dir.copy(scr.worldPos).sub(camPos);
+        const d = scr.dir.length();
+        if (d > 0.1) {
+          scr.dir.multiplyScalar(1.0 / d);
+          const dot = scr.fwd.dot(scr.dir);
+          if (dot > nexusDot) {
+            nexusDot = dot;
+            nexusDist = d;
+          }
+        }
+      }
+    }
+
+    if (unfW > 0.35 && nexusDot > 0.93 && nexusDot >= giantDot) {
+      bestLayer = 3;
+      bestName = "light_string_nexus";
+      bestDepth = nexusDist;
+    } else if (giantDot > 0.92 && giantDot > centralDot + 0.02) {
+      bestLayer = 1;
+      bestName = "stone_giant";
+      bestDepth = giantDist;
+    } else if (centralDot < 0.78 && giantDot < 0.86) {
+      bestLayer = 2;
+      bestName = "interstellar_void";
+      bestDepth = Math.max(46.0, camPos.length() * 1.45);
+    } else {
+      bestLayer = 0;
+      bestName = "central_planet";
+      bestDepth = Math.max(4.0, camPos.length());
+    }
+
+    if (cs._manualFocusLayer !== undefined && cs._manualFocusLayer !== null) {
+      bestLayer = cs._manualFocusLayer;
+      bestName = ["central_planet", "stone_giant", "interstellar_void", "light_string_nexus"][bestLayer] || "central_planet";
+    }
+
+    cs.focusLayer = bestLayer;
+    cs.focusTargetName = bestName;
+    cs.focusDepth += (bestDepth - cs.focusDepth) * Math.min(1.0, dt * 4.5);
+    const targetFocusStrength = (bestLayer === 0 && unfW < 0.25 && cs.obsFailure < 0.1) ? 0.0 : (0.26 + unfW * 0.18);
+    cs.focusStrength += (targetFocusStrength - cs.focusStrength) * Math.min(1.0, dt * 3.5);
+
+    // 2. Failure of Observation progressive transition
+    const gazingAtOuterGiant = giantDot > 0.925 && Math.abs(this._zoomVelocity || 0) < 0.12;
+    const gazingAtHighDimFocus = (bestLayer === 1 || bestLayer === 3) && unfW > 0.25;
+    if (!cs._manualObsFailureLock) {
+      if (gazingAtOuterGiant || gazingAtHighDimFocus) {
+        cs.gazeTimer = Math.min(1.0, cs.gazeTimer + dt * 0.42);
+      } else {
+        cs.gazeTimer = Math.max(0.0, cs.gazeTimer - dt * 0.55);
+      }
+      const rawObs = THREE.MathUtils.smoothstep(cs.gazeTimer, 0.12, 1.0);
+      cs.obsFailure += (rawObs - cs.obsFailure) * Math.min(1.0, dt * 4.0);
+    }
+
+    if (cs.obsAutoTransitionEnabled && cs.obsFailure > 0.88 && unfW < 0.45 && !cs.obsTransitionTriggered) {
+      cs.obsTransitionTriggered = true;
+      this.callbacks.onObservationFailureTransition?.(cs.obsFailure);
+    } else if (cs.obsFailure < 0.25) {
+      cs.obsTransitionTriggered = false;
+    }
+
+    // 3. Poincare Ball local negative-curvature auxiliary layer
+    const targetPoincare = Math.max(unfW * 0.82, cs.obsFailure * 0.62, bestLayer === 1 ? 0.36 : 0.0);
+    cs.poincareWeight += (targetPoincare - cs.poincareWeight) * Math.min(1.0, dt * 3.5);
+    if (cs.poincareWeight > 0.015) {
+      this._ensurePoincareShell();
+      if (this._poincareShellGroup) {
+        this._poincareShellGroup.visible = true;
+        this._poincareShellGroup.rotation.y = elapsed * 0.025;
+        const baseOp = Math.min(0.42, cs.poincareWeight * 0.38);
+        for (let i = 0; i < this._poincareShellMats.length; i++) {
+          this._poincareShellMats[i].opacity = i === 0 ? baseOp * 0.85 : baseOp * 0.65;
+        }
+      }
+    } else if (this._poincareShellGroup) {
+      this._poincareShellGroup.visible = false;
+    }
+
+    // 4. Inversion pole P screen projection
+    let poleActive = cs.poleDragging ? 1.0 : (cs.poleDragMode ? 0.75 : 0.0);
+    if (model && model.metric && Array.isArray(model.metric.projectionPole)) {
+      const pole = model.metric.projectionPole;
+      const poleDist = Math.hypot(pole[0] || 0, pole[1] || 0, pole[2] || 0);
+      if (poleDist > 0.2 && unfW > 0.25) {
+        poleActive = Math.max(poleActive, 0.45);
+      }
+      scr.ndcVec.set(pole[0] || 0, pole[1] || 0, pole[2] || 0).project(this.camera);
+      scr.screenPos.set(
+        THREE.MathUtils.clamp(scr.ndcVec.x * 0.5 + 0.5, 0.05, 0.95),
+        THREE.MathUtils.clamp(scr.ndcVec.y * 0.5 + 0.5, 0.05, 0.95)
+      );
+    }
+    cs.poleDragActive = poleActive;
+
+    // Mirror cognitive state onto cosmologyModel for unified inspection
+    if (model) {
+      model.cognitive = {
+        focusLayer: cs.focusLayer,
+        focusTargetName: cs.focusTargetName,
+        obsFailure: Number(cs.obsFailure.toFixed(4)),
+        poincareWeight: Number(cs.poincareWeight.toFixed(4)),
+        poleSwapProgress: Number(cs.poleSwapProgress.toFixed(4)),
+      };
+    }
+
+    // 5. Step OpticalMemoryPass
+    this._opticalMemoryPass?.step(dt, this.camera, {
+      obsFailure: cs.obsFailure,
+      focusLayer: cs.focusLayer,
+      focusDepth: cs.focusDepth,
+      focusStrength: cs.focusStrength,
+      poincareWeight: cs.poincareWeight,
+      poleDragActive: cs.poleDragActive,
+      poleScreenPos: scr.screenPos,
+    });
+  }
+
+  _dragInversionPoleFromClient(clientX, clientY) {
+    const rect = this.renderer?.domElement?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    return this.dragInversionPoleToNdc(ndcX, ndcY);
+  }
+
+  dragInversionPoleToNdc(ndcX, ndcY) {
+    const model = (typeof window !== "undefined" ? window.__cosmologyModel : null) ||
+      this._backdropInstance?.getCosmologyModel?.() || null;
+    if (!model || !model.metric) return null;
+    const scr = this._cognitiveScratch;
+    scr.ndc2.set(ndcX, ndcY);
+    scr.dragRay.setFromCamera(scr.ndc2, this.camera);
+    const hit = scr.dragRay.ray.intersectPlane(scr.dragPlane, scr.dragHit);
+    if (!hit) return null;
+
+    const R = Math.max(4.0, Number(model.metric.inversionRadius) || 14.0);
+    const len = Math.hypot(hit.x, hit.z);
+    if (len > R * 1.4) {
+      hit.multiplyScalar((R * 1.4) / len);
+    }
+    const normDist = Math.min(1.0, Math.hypot(hit.x, hit.z) / R);
+    model.metric.projectionPole = [
+      Number(hit.x.toFixed(3)),
+      Number(hit.y.toFixed(3)),
+      Number(hit.z.toFixed(3)),
+      Number((1.0 - 2.0 * normDist).toFixed(3)),
+    ];
+    model.setInversionFactor?.(Math.max(model.metric.inversionFactor || 0, 0.35 + 0.65 * normDist));
+    this._cognitiveState.poleSwapProgress = normDist;
+    this._lastActiveRenderTs = performance.now();
+    return { pole: [...model.metric.projectionPole], inversionFactor: model.metric.inversionFactor };
+  }
+
+  swapInversionPole(targetX = -11.0, targetZ = 8.5, factor = 0.92) {
+    const model = (typeof window !== "undefined" ? window.__cosmologyModel : null) ||
+      this._backdropInstance?.getCosmologyModel?.() || null;
+    if (!model || !model.metric) return null;
+    model.metric.projectionPole = [Number(targetX) || 0, 0, Number(targetZ) || 0, -1.0];
+    model.setInversionFactor?.(Math.max(0, Math.min(1, Number(factor) || 0.92)));
+    this._cognitiveState.poleSwapProgress = 1.0;
+    this._cognitiveState.poleDragActive = 1.0;
+    if (this._opticalMemoryPass) {
+      this._opticalMemoryPass._latchHistoryNextFrame = true;
+      this._opticalMemoryPass.triggerOpticalMemory(targetX >= 0 ? 1.0 : -1.0, 0.22, 1.15);
+    }
+    this._lastActiveRenderTs = performance.now();
+    return { pole: [...model.metric.projectionPole], inversionFactor: model.metric.inversionFactor };
+  }
+
+  setPoleDragMode(enabled) {
+    this._cognitiveState.poleDragMode = Boolean(enabled);
+    if (this.renderer?.domElement) {
+      this.renderer.domElement.style.cursor = enabled ? "crosshair" : "";
+    }
+    return this._cognitiveState.poleDragMode;
+  }
+
+  triggerOpticalMemoryImpulse(turnDx = 1.0, turnDy = 0.25, duration = 1.15) {
+    if (this._opticalMemoryPass) {
+      this._opticalMemoryPass._latchHistoryNextFrame = true;
+      this._opticalMemoryPass.triggerOpticalMemory(turnDx, turnDy, duration);
+    }
+    this._lastActiveRenderTs = performance.now();
+    return this._opticalMemoryPass?.getState() || null;
+  }
+
+  setObservationFailureState(val, lock = true) {
+    const clamped = Math.max(0, Math.min(1, Number(val) || 0));
+    this._cognitiveState.obsFailure = clamped;
+    this._cognitiveState.gazeTimer = clamped;
+    this._cognitiveState._manualObsFailureLock = Boolean(lock);
+    this._lastActiveRenderTs = performance.now();
+    return clamped;
+  }
+
+  setFocusLayerOverride(layerIndex = null) {
+    this._cognitiveState._manualFocusLayer = layerIndex === null ? null : Math.max(0, Math.min(3, Number(layerIndex) || 0));
+    if (layerIndex !== null) {
+      this._cognitiveState.focusLayer = this._cognitiveState._manualFocusLayer;
+      this._cognitiveState.focusTargetName = ["central_planet", "stone_giant", "interstellar_void", "light_string_nexus"][this._cognitiveState.focusLayer];
+      this._cognitiveState.focusStrength = 0.36;
+    }
+    this._lastActiveRenderTs = performance.now();
+  }
+
+  recordHolonomyPath(slot = "A") {
+    const model = (typeof window !== "undefined" ? window.__cosmologyModel : null) ||
+      this._backdropInstance?.getCosmologyModel?.() || null;
+    const phaseRad = Number(model?.holonomy?.accumulatedPhase || 0);
+    const entry = {
+      slot: slot === "B" ? "B" : "A",
+      phaseRad,
+      phaseDeg: (phaseRad * 180) / Math.PI,
+      pathLength: Number(model?.holonomy?.pathLength || 0),
+      windings: Number(model?.holonomy?.loopWindings || 0),
+      sheetIndex: Number(model?.topology?.sheetIndex || 0),
+      timestamp: Date.now(),
+    };
+    if (entry.slot === "A") {
+      this._cognitiveState.holonomyPathA = entry;
+    } else {
+      this._cognitiveState.holonomyPathB = entry;
+    }
+    return this.getHolonomyComparison();
+  }
+
+  resetHolonomyComparison() {
+    this._cognitiveState.holonomyPathA = null;
+    this._cognitiveState.holonomyPathB = null;
+    return this.getHolonomyComparison();
+  }
+
+  getHolonomyComparison() {
+    const a = this._cognitiveState.holonomyPathA;
+    const b = this._cognitiveState.holonomyPathB;
+    const deltaRad = (a && b) ? (b.phaseRad - a.phaseRad) : 0;
+    const deltaDeg = (deltaRad * 180) / Math.PI;
+    return {
+      pathA: a,
+      pathB: b,
+      deltaRad: Number(deltaRad.toFixed(4)),
+      deltaDeg: Number(deltaDeg.toFixed(2)),
+    };
+  }
+
+  getCognitiveState() {
+    const cs = this._cognitiveState;
+    const model = (typeof window !== "undefined" ? window.__cosmologyModel : null) ||
+      this._backdropInstance?.getCosmologyModel?.() || null;
+    return {
+      obsFailure: Number(cs.obsFailure.toFixed(4)),
+      focusLayer: cs.focusLayer,
+      focusTargetName: cs.focusTargetName,
+      focusDepth: Number(cs.focusDepth.toFixed(2)),
+      focusStrength: Number(cs.focusStrength.toFixed(4)),
+      poincareWeight: Number(cs.poincareWeight.toFixed(4)),
+      poleDragMode: cs.poleDragMode,
+      poleSwapProgress: Number(cs.poleSwapProgress.toFixed(4)),
+      projectionPole: model?.metric?.projectionPole ? [...model.metric.projectionPole] : [0, 0, 0, 1],
+      inversionFactor: Number((model?.metric?.inversionFactor || 0).toFixed(4)),
+      holonomy: this.getHolonomyComparison(),
+      opticalMemory: this._opticalMemoryPass?.getState() || null,
+    };
+  }
+
+  /* ==================== WAVE 2 CORE INTEGRATION: EVERSION, TEMPORAL OCEAN, NESTED PORTAL ==================== */
+
+  _collectTemporalOceanMaterials() {
+    if (this._temporalOceanBackdropRef === this._backdropInstance && Array.isArray(this._temporalOceanMaterials)) {
+      return this._temporalOceanMaterials;
+    }
+    this._temporalOceanBackdropRef = this._backdropInstance;
+    const found = [];
+    const seen = new Set();
+    const rootObj = this._backdropInstance?.object3D;
+    if (rootObj && typeof rootObj.traverse === "function") {
+      rootObj.traverse((obj) => {
+        const mat = obj?.material;
+        if (!mat || seen.has(mat)) return;
+        if (mat.uniforms && mat.uniforms.uTemporalGlobal && mat.uniforms.uTemporalTuning) {
+          seen.add(mat);
+          found.push(mat);
+        }
+      });
+    }
+    this._temporalOceanMaterials = found;
+    this._temporalOceanState.materialCount = found.length;
+    return found;
+  }
+
+  _updateTemporalOceanPass(dt, elapsed) {
+    if (!this._temporalOceanPass || !this._backdropInstance) return;
+    const mats = this._collectTemporalOceanMaterials();
+    if (!mats.length) return;
+
+    const planetR = this._isPlanetaryCdlodActive() ? (this._getPlanetaryRadius() || 10.0) : 10.0;
+    const camDist = this.camera ? this.camera.position.length() : planetR * 2.4;
+    const altRatio = THREE.MathUtils.clamp((camDist - planetR) / Math.max(1.0, planetR * 2.4), 0.0, 1.0);
+    const altitudeCoupling = 1.08 - altRatio * 0.32;
+
+    let sunVec = this._currentSunDirection;
+    if (!sunVec && typeof this._backdropInstance.getSunDirection === "function") {
+      sunVec = this._backdropInstance.getSunDirection();
+    }
+    if (!sunVec && this.keyLight) {
+      sunVec = this.keyLight.position;
+    }
+    let sunCoupling = 1.0;
+    if (sunVec && this.camera && this.camera.position.lengthSq() > 1e-6) {
+      const sDir = this._sunTmpVec.copy(sunVec).normalize();
+      const cDir = this._camForwardScratch.copy(this.camera.position).normalize();
+      const sunDot = THREE.MathUtils.clamp(cDir.dot(sDir), -1.0, 1.0);
+      // Peak subtle prism/memory enhancement near grazing solar angles (terminator & littoral glint)
+      sunCoupling = 0.90 + 0.24 * (1.0 - Math.min(1.0, Math.abs(sunDot - 0.35)));
+    }
+
+    const wAbs = Math.abs(Number(this.wPhase) || 0);
+    const wCoupling = 1.0 + wAbs * 0.55;
+    const base = this._temporalOceanBaseGains;
+
+    this._temporalOceanPass.oceanMemoryGain = Number((base.oceanMemoryGain * altitudeCoupling * wCoupling).toFixed(4));
+    this._temporalOceanPass.mirageGain = Number((base.mirageGain * sunCoupling * wCoupling).toFixed(4));
+    this._temporalOceanPass.prismGain = Number((base.prismGain * sunCoupling * altitudeCoupling * wCoupling).toFixed(4));
+
+    const flowVel = Math.abs(this.timeFlowVelocity || 0) > 1e-4 ? this.timeFlowVelocity : 0.35;
+    const liveWorldTime = (Number(this.currentTime) || 0) + (Number(elapsed) || 0) * flowVel;
+
+    for (let i = 0; i < mats.length; i++) {
+      this._temporalOceanPass.applyToMaterial(mats[i], {
+        worldTime: liveWorldTime,
+        observerFilter: null,
+      });
+    }
+
+    this._temporalOceanState.enabled = Boolean(this._temporalOceanPass.enabled);
+    this._temporalOceanState.oceanMemoryGain = this._temporalOceanPass.oceanMemoryGain;
+    this._temporalOceanState.mirageGain = this._temporalOceanPass.mirageGain;
+    this._temporalOceanState.prismGain = this._temporalOceanPass.prismGain;
+    this._temporalOceanState.sunCoupling = Number(sunCoupling.toFixed(4));
+    this._temporalOceanState.altitudeCoupling = Number(altitudeCoupling.toFixed(4));
+    this._temporalOceanState.wCoupling = Number(wCoupling.toFixed(4));
+  }
+
+  setTemporalOceanConfig(opts = {}) {
+    if (!this._temporalOceanPass) return this.getTemporalOceanState();
+    if (opts.enabled !== undefined) this._temporalOceanPass.enabled = Boolean(opts.enabled);
+    if (Number.isFinite(Number(opts.oceanMemoryGain))) {
+      this._temporalOceanBaseGains.oceanMemoryGain = Math.max(0, Number(opts.oceanMemoryGain));
+    }
+    if (Number.isFinite(Number(opts.mirageGain))) {
+      this._temporalOceanBaseGains.mirageGain = Math.max(0, Number(opts.mirageGain));
+    }
+    if (Number.isFinite(Number(opts.prismGain))) {
+      this._temporalOceanBaseGains.prismGain = Math.max(0, Number(opts.prismGain));
+    }
+    this._lastActiveRenderTs = performance.now();
+    return this.getTemporalOceanState();
+  }
+
+  getTemporalOceanState() {
+    return { ...this._temporalOceanState };
+  }
+
+  _setPlanetSurfaceSuppressedForEversion(suppress) {
+    const mats = this._collectTemporalOceanMaterials();
+    if (!suppress) {
+      for (let i = 0; i < mats.length; i++) {
+        if (mats[i] && mats[i].visible === false) mats[i].visible = true;
+      }
+      if (this._eversionSuppressedMeshes.length) {
+        for (const item of this._eversionSuppressedMeshes) {
+          if (item.obj) item.obj.visible = item.prevVisible;
+        }
+        this._eversionSuppressedMeshes = [];
+      }
+      return;
+    }
+    for (let i = 0; i < mats.length; i++) {
+      if (mats[i] && mats[i].visible !== false) mats[i].visible = false;
+    }
+    if (this._eversionSuppressedMeshes.length) return;
+    const rootObj = this._backdropInstance?.object3D;
+    if (!rootObj || typeof rootObj.traverse !== "function") return;
+    rootObj.traverse((obj) => {
+      if (!obj || !obj.isMesh || !obj.visible) return;
+      const mat = obj.material;
+      const u = mat?.uniforms;
+      const nm = String(obj.name || "").toLowerCase();
+      const isPlanetShell = Boolean(
+        u?.uTemporalGlobal ||
+        u?.uCloudMap ||
+        u?.uRayleighColor ||
+        u?.uAtmoColor ||
+        u?.uAtmoStrength ||
+        u?.uPlanetRadius ||
+        nm.includes("atmosphere") ||
+        nm.includes("cloud") ||
+        nm.includes("cdlod") ||
+        nm.includes("terrain")
+      );
+      if (isPlanetShell && !nm.includes("space") && !nm.includes("star")) {
+        this._eversionSuppressedMeshes.push({ obj, prevVisible: obj.visible });
+        obj.visible = false;
+      }
+    });
+  }
+
+  _ensureEversionShell() {
+    if (this._eversionShell) return this._eversionShell;
+    const radius = this._isPlanetaryCdlodActive() ? (this._getPlanetaryRadius() || 10.0) : 10.0;
+    const sunVec = this._currentSunDirection || this.keyLight?.position || new THREE.Vector3(0.75, 0.55, 0.85);
+    const sunArr = [sunVec.x, sunVec.y, sunVec.z];
+
+    let albedoTex = null;
+    const mats = this._collectTemporalOceanMaterials();
+    if (mats.length && mats[0]?.uniforms?.uAlbedoMap?.value) {
+      albedoTex = mats[0].uniforms.uAlbedoMap.value;
+    }
+
+    const shell = createRegularEversionShell(
+      { THREE },
+      {
+        radius,
+        sunDir: sunArr,
+        albedoTexture: albedoTex,
+        initialStage: "adjacent",
+      }
+    );
+    shell.group.visible = false;
+    shell.group.renderOrder = 18;
+    this.scene.add(shell.group);
+    this._eversionShell = shell;
+    return shell;
+  }
+
+  _updateEversionShell(dt, elapsed) {
+    const hasOverride = this._eversionOverride !== null && this._eversionOverride !== undefined;
+    const negativeW = Number(this.wPhase) || 0;
+    const shouldShow = (hasOverride || negativeW < -0.02) && this._nestedPortalMode === "off";
+
+    if (!shouldShow) {
+      this._eversionActive = false;
+      if (this._eversionShell && this._eversionShell.group.visible) {
+        this._eversionShell.group.visible = false;
+      }
+      this._setPlanetSurfaceSuppressedForEversion(false);
+      return;
+    }
+
+    const shell = this._ensureEversionShell();
+    shell.group.visible = true;
+    this._eversionActive = true;
+
+    // Sync planet albedo texture if it loaded asynchronously after shell creation
+    const mats = this._collectTemporalOceanMaterials();
+    if (mats.length && mats[0]?.uniforms?.uAlbedoMap?.value) {
+      shell.setTextures(mats[0].uniforms.uAlbedoMap.value, null);
+    }
+
+    // Sync live sun direction
+    const sunVec = this._currentSunDirection || this.keyLight?.position;
+    if (sunVec && shell.group.children[0]?.material?.uniforms?.uSunDir?.value) {
+      shell.group.children[0].material.uniforms.uSunDir.value.copy(sunVec).normalize();
+    }
+
+    let targetParams;
+    if (hasOverride) {
+      targetParams = this._eversionOverride;
+    } else {
+      // Smoothly map negative W phase (-0.02 .. -1.0) across the 4-stage Morin eversion sequence
+      const progress = THREE.MathUtils.clamp((-negativeW - 0.02) / 0.98, 0.0, 1.0);
+      targetParams = progress;
+    }
+
+    const st = updateRegularEversionShell(shell, dt, targetParams);
+    const evT = st ? Number(st.eversionT || 0) : 0;
+    const fracW = st ? Number(st.fractureWeight || 0) : 0;
+    // Suppress overlapping solid planet sphere once eversion immersion is underway to prevent z-fighting
+    this._setPlanetSurfaceSuppressedForEversion(evT > 0.06 || fracW > 0.02 || hasOverride);
+  }
+
+  setEversionMode(stageOrProgress = null) {
+    if (stageOrProgress === null || stageOrProgress === "off" || stageOrProgress === "auto") {
+      this._eversionOverride = null;
+    } else {
+      this._eversionOverride = stageOrProgress;
+    }
+    this._updateEversionShell(0, this._elapsed || 0);
+    this._lastActiveRenderTs = performance.now();
+    return this.getEversionState();
+  }
+
+  getEversionState() {
+    return {
+      active: Boolean(this._eversionActive),
+      override: this._eversionOverride,
+      wPhase: Number((this.wPhase || 0).toFixed(3)),
+      shellState: this._eversionShell ? this._eversionShell.getState() : null,
+    };
+  }
+
+  _ensureNestedPortal() {
+    if (this._nestedPortal) return this._nestedPortal;
+    const width = Math.max(256, this.mountEl?.clientWidth || 1280);
+    const height = Math.max(256, this.mountEl?.clientHeight || 720);
+    const dpr = Math.min(this.renderer?.getPixelRatio() || 1, 2);
+
+    const inst = createNestedBrassCosmosTestbed(THREE, {
+      width,
+      height,
+      fboScale: 1.0,
+    });
+    inst.setSize(width, height, dpr);
+
+    const holder = new THREE.Group();
+    holder.name = "nested_brass_cosmos_holder";
+    holder.visible = false;
+    holder.add(inst.group);
+
+    // Sculptural warm-cool studio rig scoped strictly to the micro-portal holder
+    const key = new THREE.DirectionalLight(0xffdfb0, 2.2);
+    key.position.set(4.5, 6.0, 5.5);
+    const rim = new THREE.DirectionalLight(0x8bb6e8, 1.15);
+    rim.position.set(-5.0, 3.2, -4.0);
+    const fill = new THREE.PointLight(0xffb868, 2.4, 14.0);
+    fill.position.set(0.0, 2.1, 2.2);
+    holder.add(key, rim, fill);
+
+    this.scene.add(holder);
+    this._nestedPortal = inst;
+    this._nestedPortalRoot = holder;
+    return inst;
+  }
+
+  _updateNestedPortal(dt) {
+    if (!this._nestedPortal || this._nestedPortalMode === "off") return;
+    updateNestedBrassCosmosTestbed(this._nestedPortal, dt, { camera: this.camera });
+  }
+
+  setNestedPortalMode(mode = "off") {
+    const normalized = String(mode || "off").toLowerCase();
+    const valid = ["off", "exterior", "lookin", "immersed", "auto"].includes(normalized) ? normalized : "off";
+    const prevMode = this._nestedPortalMode;
+    this._nestedPortalMode = valid;
+
+    if (valid === "off") {
+      if (this._nestedPortalRoot) this._nestedPortalRoot.visible = false;
+      if (this._nestedPortalSavedState) {
+        const s = this._nestedPortalSavedState;
+        if (this.backdropGroup) this.backdropGroup.visible = s.backdropVisible;
+        if (this.contentGroup) this.contentGroup.visible = s.contentVisible;
+        if (this.overlayGroup) this.overlayGroup.visible = s.overlayVisible;
+        if (this.camera && s.camPos) {
+          this.camera.position.copy(s.camPos);
+          this.controls.target.copy(s.targetPos);
+          this.controls.update();
+        }
+        this._nestedPortalSavedState = null;
+      }
+      this._lastActiveRenderTs = performance.now();
+      return this.getNestedPortalState();
+    }
+
+    const inst = this._ensureNestedPortal();
+    if (prevMode === "off" && !this._nestedPortalSavedState) {
+      this._nestedPortalSavedState = {
+        backdropVisible: this.backdropGroup ? this.backdropGroup.visible : true,
+        contentVisible: this.contentGroup ? this.contentGroup.visible : true,
+        overlayVisible: this.overlayGroup ? this.overlayGroup.visible : true,
+        camPos: this.camera ? this.camera.position.clone() : null,
+        targetPos: this.controls?.target ? this.controls.target.clone() : null,
+      };
+    }
+
+    if (this.backdropGroup) this.backdropGroup.visible = false;
+    if (this.contentGroup) this.contentGroup.visible = false;
+    if (this.overlayGroup) this.overlayGroup.visible = false;
+    this._setPlanetSurfaceSuppressedForEversion(false);
+    if (this._eversionShell) this._eversionShell.group.visible = false;
+    this._eversionActive = false;
+
+    this._nestedPortalRoot.visible = true;
+    inst.setMode(valid);
+
+    if (this.camera && this.controls) {
+      if (valid === "exterior" || valid === "auto") {
+        this.camera.position.set(0.0, 1.55, 4.5);
+        this.controls.target.set(0.0, 1.45, 0.0);
+      } else if (valid === "lookin") {
+        this.camera.position.set(0.0, 1.52, 1.72);
+        this.controls.target.set(0.0, 1.48, 0.0);
+      } else if (valid === "immersed") {
+        this.camera.position.set(0.0, 1.55, -0.25);
+        this.controls.target.set(0.0, 1.55, -10.0);
+      }
+      this.controls.update();
+    }
+    updateNestedBrassCosmosTestbed(inst, 0.016, { camera: this.camera });
+    this._lastActiveRenderTs = performance.now();
+    return this.getNestedPortalState();
+  }
+
+  getNestedPortalState() {
+    return {
+      mode: this._nestedPortalMode,
+      active: this._nestedPortalMode !== "off",
+      immersed: Boolean(this._nestedPortal?.state?.immersed),
+      metricTransition: Number((this._nestedPortal?.state?.metricTransition || 0).toFixed(4)),
+      macroScaleFactor: this._nestedPortal?.state?.macroScaleFactor || 100.0,
+      portalCrossings: this._nestedPortal?.state?.portalCrossings || 0,
+    };
+  }
+
+  getWave2IntegrationState() {
+    return {
+      wPhase: Number((this.wPhase || 0).toFixed(3)),
+      eversion: this.getEversionState(),
+      temporalOcean: this.getTemporalOceanState(),
+      nestedPortal: this.getNestedPortalState(),
+      opticalMemory: this._opticalMemoryPass?.getState() || null,
+    };
   }
 
   dispose() {
@@ -4023,6 +5102,21 @@ export class SceneEngine {
     this.clearOverlay();
     this._disposeBackdrop();
     this._disposeBloomPipeline();
+    if (this._eversionShell) {
+      this.scene?.remove(this._eversionShell.group);
+      this._eversionShell.dispose?.();
+      this._eversionShell = null;
+    }
+    if (this._nestedPortal) {
+      if (this._nestedPortalRoot) this.scene?.remove(this._nestedPortalRoot);
+      disposeNestedBrassCosmosTestbed(this._nestedPortal);
+      this._nestedPortal = null;
+      this._nestedPortalRoot = null;
+    }
+    if (this._opticalMemoryPass) {
+      this._opticalMemoryPass.dispose();
+      this._opticalMemoryPass = null;
+    }
     if (this._envRenderTarget) {
       this._envRenderTarget.dispose();
       this._envRenderTarget = null;

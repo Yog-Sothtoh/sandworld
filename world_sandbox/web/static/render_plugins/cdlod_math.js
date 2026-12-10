@@ -425,7 +425,7 @@ export function sampleDetailRegions(lat, lon, regions, camAlt = Infinity) {
 
     // Image v=0 is North (latMax), v=1 is South (latMin)
     const v = (latMax - lat) / (latMax - latMin);
-    const feather = Number.isFinite(Number(reg.feather)) ? Number(reg.feather) : 0.14;
+    const feather = Math.max(Number.isFinite(Number(reg.feather)) ? Number(reg.feather) : 0.14, 0.28);
     const regWeight = Number.isFinite(Number(reg.weight)) ? clamp(Number(reg.weight), 0.0, 1.0) : 1.0;
     const w = computeCosineFeather(u, v, feather) * regWeight;
     if (w <= 1e-5) continue;
@@ -687,13 +687,14 @@ export function evalProceduralDetail(
   const foothillMask = smoothstep(0.06, 0.32, relLand);
   const alpineMask = smoothstep(0.18, 0.64, relLand);
 
+  // Depth-invariant octave & blend evaluation prevents step seams across 2:1 LOD boundaries
   const macroDepthFactor = 1.0;
-  const microDepthBlend = smoothstep(3.2, 6.8, lodDepth);
+  const microDepthBlend = 0.85;
   const ridgeOctaves = 4;
-  const fineOctaves = lodDepth >= 4 ? 3 : 2;
+  const fineOctaves = 3;
 
   // 1. Primary tectonic mountain spines
-  const rawTectonic = domainWarpedRidged3D(nx * 14.5, ny * 14.5, nz * 14.5, ridgeOctaves, 0.42);
+  const rawTectonic = domainWarpedRidged3D(nx * 16.5, ny * 16.5, nz * 16.5, ridgeOctaves, 0.46);
   const sharpTectonic = Math.pow(rawTectonic, 1.32);
 
   // 2. Eroded foothills & flanking spurs

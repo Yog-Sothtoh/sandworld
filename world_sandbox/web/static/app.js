@@ -137,6 +137,8 @@ class WorldSandboxApp {
       observerId: "omniscient",
       rootId: null,
       wPhase: 0,
+      eversionMode: "auto",
+      nestedPortalMode: "off",
       wSlice: 0,
       sunAngleDeg: 42,
       augurLensEnabled: false,
@@ -309,6 +311,7 @@ class WorldSandboxApp {
 
   _initModules() {
     this._ensureScalePortalOverlay();
+    this._ensureCognitiveHudOverlay();
 
     this.engine = new SceneEngine(this.dom.canvasMount, {
       onSelectEntity: (eid, nodeData, meta) => this.handleViewportSelect(eid, nodeData, meta),
@@ -319,7 +322,10 @@ class WorldSandboxApp {
       onAutoDrill: (eid) => this.handleAutoDrill(eid),
       onAutoAscend: () => this.handleAutoAscend(),
       onAutoFractalStep: (eid, genId) => this.handleAutoFractalStep(eid, genId),
+      onObservationFailureTransition: (obsFailure) => this._handleObservationFailureTransition(obsFailure),
     });
+
+    this._cognitiveHudTimer = setInterval(() => this._syncCognitiveHud(), 120);
 
     this.lensManager = new LensManager(this.engine, {
       onSelectEntity: (eid) => this.selectEntity(eid),
@@ -453,6 +459,26 @@ class WorldSandboxApp {
       if (e.key === "h" || e.key === "H") {
         e.preventDefault();
         this.setCinemaMode(!this.state.cinemaMode);
+      } else if (e.key === "j" || e.key === "J") {
+        e.preventDefault();
+        const cmp = this.engine?.recordHolonomyPath?.("A");
+        this._syncCognitiveHud(true);
+        if (cmp?.pathA) {
+          this.showToast(`Holonomy 路径 A 已记录 (${cmp.pathA.phaseDeg.toFixed(1)}°)`, "info");
+        }
+      } else if (e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        const cmp = this.engine?.recordHolonomyPath?.("B");
+        this._syncCognitiveHud(true);
+        if (cmp?.pathB) {
+          this.showToast(`Holonomy 路径 B 已记录 (${cmp.pathB.phaseDeg.toFixed(1)}° · 差值 ${cmp.deltaDeg.toFixed(1)}°)`, "info");
+        }
+      } else if (e.key === "p" || e.key === "P") {
+        e.preventDefault();
+        const nextMode = !this.engine?._cognitiveState?.poleDragMode;
+        this.engine?.setPoleDragMode?.(nextMode);
+        this._syncCognitiveHud(true);
+        this.showToast(nextMode ? "反演极点 P 拖拽模式已开启（拖动光纤交汇区）" : "反演极点 P 拖拽模式已关闭", "info");
       } else if (e.key === "r" || e.key === "R") {
         e.preventDefault();
         this.engine.fitCameraToContent(false);
@@ -633,6 +659,26 @@ class WorldSandboxApp {
 
     this.dom.wPhaseReadout?.addEventListener("click", () => {
       this.setWPhase(0, { refresh: true });
+    });
+
+    window.addEventListener("keydown", (ev) => {
+      if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const tag = (ev.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const key = String(ev.key || "").toLowerCase();
+      if (key === "p") {
+        ev.preventDefault();
+        const order = ["off", "exterior", "lookin", "immersed"];
+        const idx = order.indexOf(this.state.nestedPortalMode || "off");
+        const next = order[(idx + 1) % order.length];
+        this.setNestedPortalMode(next);
+      } else if (key === "e") {
+        ev.preventDefault();
+        const order = ["auto", "eversion_halfway", "inverted_stable", "fractured_plates"];
+        const idx = order.indexOf(this.state.eversionMode || "auto");
+        const next = order[(idx + 1) % order.length];
+        this.setEversionMode(next);
+      }
     });
 
     this.dom.sunAngleSlider?.addEventListener("input", () => {
@@ -1820,8 +1866,8 @@ class WorldSandboxApp {
     if (this.dom.wPhaseReadout) {
       const a = Math.abs(rounded);
       if (a < 0.04) this.dom.wPhaseReadout.textContent = "现实";
-      else if (a < 0.50) this.dom.wPhaseReadout.textContent = `暗影 ${a.toFixed(2)}`;
-      else this.dom.wPhaseReadout.textContent = `镜像 ${a.toFixed(2)}`;
+      else if (rounded < 0) this.dom.wPhaseReadout.textContent = `镜像 ${rounded.toFixed(2)}`;
+      else this.dom.wPhaseReadout.textContent = `暗影 +${rounded.toFixed(2)}`;
     }
     this.dom.wPhaseGroup?.classList.toggle("is-active", Math.abs(rounded) > 0.005);
 
@@ -1831,6 +1877,40 @@ class WorldSandboxApp {
     if (refresh && this.state.sceneData?.has_w_dimensions) {
       this._scheduleScrubRefresh();
     }
+  }
+
+  setEversionMode(stageOrProgress = "auto") {
+    this.state.eversionMode = stageOrProgress ?? "auto";
+    const st = this.engine?.setEversionMode?.(stageOrProgress);
+    if (stageOrProgress && stageOrProgress !== "auto" && stageOrProgress !== "off") {
+      this.showToast(`球面反转分支：${stageOrProgress}`, "info");
+    }
+    return st || null;
+  }
+
+  setNestedPortalMode(mode = "off") {
+    const normalized = String(mode || "off").toLowerCase();
+    this.state.nestedPortalMode = normalized;
+    const st = this.engine?.setNestedPortalMode?.(normalized);
+    const labels = {
+      off: "已返回主星球宏观视角",
+      exterior: "嵌套黄铜宇宙入口：外部器皿视角",
+      lookin: "嵌套黄铜宇宙入口：狭缝窥视视角",
+      immersed: "嵌套黄铜宇宙入口：宏大穹顶沉浸视角",
+      auto: "嵌套黄铜宇宙入口：自动穿越模式",
+    };
+    if (labels[normalized]) {
+      this.showToast(labels[normalized], "info");
+    }
+    return st || null;
+  }
+
+  setTemporalOceanConfig(opts = {}) {
+    return this.engine?.setTemporalOceanConfig?.(opts) || null;
+  }
+
+  getWave2IntegrationState() {
+    return this.engine?.getWave2IntegrationState?.() || null;
   }
 
   setSunAngleDeg(deg) {
@@ -3794,6 +3874,282 @@ class WorldSandboxApp {
       ];
       this.engine.flyCameraTo(emergePos, landingTarget, 0);
       this.engine.flyCameraTo(landingPos, landingTarget, 1.05, "quintOut");
+    }
+  }
+
+
+  /* ==================== STEP 3D: COGNITIVE HUD & HOLONOMY DUAL-PATH ==================== */
+
+  _ensureCognitiveHudOverlay() {
+    const stage = this.dom.viewportStage;
+    if (!stage || this.dom.cognitiveHud) return;
+
+    if (!document.getElementById("cognitive-step3d-styles")) {
+      const style = document.createElement("style");
+      style.id = "cognitive-step3d-styles";
+      style.textContent = `
+        .cognitive-step3d-hud {
+          position: absolute;
+          right: 16px;
+          bottom: 120px;
+          z-index: 18;
+          width: 222px;
+          padding: 8px 10px;
+          border-radius: 12px;
+          background: rgba(12, 17, 27, 0.72);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          border: 1px solid rgba(154, 198, 245, 0.24);
+          color: #e2ecf7;
+          font-size: 11px;
+          line-height: 1.4;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+          pointer-events: auto;
+          transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        .cognitive-step3d-hud.hidden {
+          opacity: 0;
+          pointer-events: none;
+          transform: translateY(6px);
+        }
+        .cog-hud-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 6px;
+          font-weight: 600;
+          letter-spacing: 0.03em;
+          color: #b9d7f5;
+        }
+        .cog-hud-badge {
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(125, 211, 252, 0.14);
+          border: 1px solid rgba(125, 211, 252, 0.28);
+          color: #93d5ff;
+          font-size: 10px;
+        }
+        .cog-hud-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin: 4px 0;
+          color: #cbd5e1;
+        }
+        .cog-hud-bar {
+          height: 4px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.12);
+          overflow: hidden;
+          margin: 3px 0 6px;
+        }
+        .cog-hud-bar-fill {
+          height: 100%;
+          width: 0%;
+          background: linear-gradient(90deg, #60a5fa, #f59e0b);
+          transition: width 0.12s linear;
+        }
+        .cog-holonomy-wrap {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin-top: 6px;
+          padding-top: 6px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .cog-holonomy-svg {
+          width: 48px;
+          height: 48px;
+          flex-shrink: 0;
+        }
+        .cog-holonomy-meta {
+          flex: 1;
+          min-width: 0;
+          font-size: 10.5px;
+        }
+        .cog-hud-actions {
+          display: flex;
+          gap: 4px;
+          margin-top: 7px;
+        }
+        .cog-mini-btn {
+          flex: 1;
+          padding: 3px 5px;
+          border-radius: 6px;
+          border: 1px solid rgba(148, 163, 184, 0.28);
+          background: rgba(30, 41, 59, 0.65);
+          color: #e2e8f0;
+          font-size: 10px;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .cog-mini-btn:hover {
+          background: rgba(51, 65, 85, 0.85);
+          border-color: rgba(147, 197, 253, 0.5);
+        }
+        .cog-mini-btn.active {
+          background: rgba(245, 158, 11, 0.22);
+          border-color: rgba(251, 191, 36, 0.65);
+          color: #fde68a;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const hud = document.createElement("aside");
+    hud.id = "cognitive-step3d-hud";
+    hud.className = "cognitive-step3d-hud hidden";
+    hud.setAttribute("aria-label", "Cognitive Transition & Holonomy HUD");
+    hud.innerHTML = `
+      <div class="cog-hud-header">
+        <span>高维认知与几何相位</span>
+        <span class="cog-hud-badge" id="cog-focus-badge">中央行星</span>
+      </div>
+      <div class="cog-hud-row">
+        <span id="cog-obs-label">观测失谐</span>
+        <strong id="cog-obs-val">0%</strong>
+      </div>
+      <div class="cog-hud-bar"><div class="cog-hud-bar-fill" id="cog-obs-fill"></div></div>
+      <div class="cog-hud-row">
+        <span>反演极点 P</span>
+        <span id="cog-pole-val">(0.0, 0.0)</span>
+      </div>
+      <div class="cog-holonomy-wrap">
+        <svg class="cog-holonomy-svg" viewBox="-26 -26 52 52" id="cog-holonomy-svg">
+          <circle cx="0" cy="0" r="21" fill="rgba(15,23,42,0.5)" stroke="rgba(148,163,184,0.32)" stroke-width="1"/>
+          <circle cx="0" cy="0" r="11" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="0.7" stroke-dasharray="2 2"/>
+          <path id="cog-hol-arc" d="" fill="rgba(167, 139, 250, 0.26)" stroke="rgba(196, 181, 253, 0.72)" stroke-width="1"/>
+          <line id="cog-hol-vec-a" x1="0" y1="0" x2="18" y2="0" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/>
+          <line id="cog-hol-vec-b" x1="0" y1="0" x2="18" y2="0" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="2.2" fill="#f8fafc"/>
+        </svg>
+        <div class="cog-holonomy-meta">
+          <div style="color:#7dd3fc">路径 A: <strong id="cog-hol-a">—</strong></div>
+          <div style="color:#fbbf24">路径 B: <strong id="cog-hol-b">—</strong></div>
+          <div style="color:#ddd6fe">相位差 Δθ: <strong id="cog-hol-delta">—</strong></div>
+        </div>
+      </div>
+      <div class="cog-hud-actions">
+        <button type="button" class="cog-mini-btn" id="cog-btn-rec-a" title="记录路径 A (J)">记 A</button>
+        <button type="button" class="cog-mini-btn" id="cog-btn-rec-b" title="记录路径 B (K)">记 B</button>
+        <button type="button" class="cog-mini-btn" id="cog-btn-pole" title="拖拽互换极点 P (P / Alt+拖)">极点 P</button>
+        <button type="button" class="cog-mini-btn" id="cog-btn-reset-hol" title="重置双路径对比">重置</button>
+      </div>
+    `;
+    stage.appendChild(hud);
+
+    this.dom.cognitiveHud = hud;
+    this.dom.cogFocusBadge = hud.querySelector("#cog-focus-badge");
+    this.dom.cogObsLabel = hud.querySelector("#cog-obs-label");
+    this.dom.cogObsVal = hud.querySelector("#cog-obs-val");
+    this.dom.cogObsFill = hud.querySelector("#cog-obs-fill");
+    this.dom.cogPoleVal = hud.querySelector("#cog-pole-val");
+    this.dom.cogHolVecA = hud.querySelector("#cog-hol-vec-a");
+    this.dom.cogHolVecB = hud.querySelector("#cog-hol-vec-b");
+    this.dom.cogHolArc = hud.querySelector("#cog-hol-arc");
+    this.dom.cogHolA = hud.querySelector("#cog-hol-a");
+    this.dom.cogHolB = hud.querySelector("#cog-hol-b");
+    this.dom.cogHolDelta = hud.querySelector("#cog-hol-delta");
+    this.dom.cogBtnPole = hud.querySelector("#cog-btn-pole");
+
+    hud.querySelector("#cog-btn-rec-a")?.addEventListener("click", () => {
+      this.engine?.recordHolonomyPath?.("A");
+      this._syncCognitiveHud(true);
+    });
+    hud.querySelector("#cog-btn-rec-b")?.addEventListener("click", () => {
+      this.engine?.recordHolonomyPath?.("B");
+      this._syncCognitiveHud(true);
+    });
+    this.dom.cogBtnPole?.addEventListener("click", () => {
+      const nextMode = !this.engine?._cognitiveState?.poleDragMode;
+      this.engine?.setPoleDragMode?.(nextMode);
+      this._syncCognitiveHud(true);
+    });
+    hud.querySelector("#cog-btn-reset-hol")?.addEventListener("click", () => {
+      this.engine?.resetHolonomyComparison?.();
+      this._syncCognitiveHud(true);
+    });
+  }
+
+  _handleObservationFailureTransition(obsFailure) {
+    if (!this.state.augurViewEnabled) {
+      this.setAugurView(true);
+      this.showToast("观测失谐达到阈值，已平滑切入高维无滤镜观测", "info");
+    }
+  }
+
+  _syncCognitiveHud(forceShow = false) {
+    if (!this.dom.cognitiveHud || !this.engine?.getCognitiveState) return;
+    const st = this.engine.getCognitiveState();
+    const unfW = this.engine._backdropInstance?.getUnfilteredWeight?.() || 0;
+    const memEnergy = st.opticalMemory?.memoryEnergy || 0;
+    const hasHol = Boolean(st.holonomy?.pathA || st.holonomy?.pathB);
+    const shouldShow =
+      forceShow ||
+      this.state.augurViewEnabled ||
+      unfW > 0.18 ||
+      st.obsFailure >= 0.08 ||
+      memEnergy > 0.08 ||
+      st.poleDragMode ||
+      hasHol;
+
+    this.dom.cognitiveHud.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow) return;
+
+    const layerNames = ["中央行星", "石质巨星", "星间空隙", "光弦交汇"];
+    if (this.dom.cogFocusBadge) {
+      this.dom.cogFocusBadge.textContent = layerNames[st.focusLayer] || "中央行星";
+    }
+
+    const showInversion = st.poleDragMode && memEnergy < 0.05 && st.obsFailure < 0.05;
+    const activeMetric = showInversion ? (st.inversionFactor || 0) : (memEnergy > st.obsFailure ? memEnergy : st.obsFailure);
+    if (this.dom.cogObsLabel) {
+      this.dom.cogObsLabel.textContent = showInversion ? "空间反演度" : (memEnergy > st.obsFailure ? "光学记忆收束" : "观测失谐");
+    }
+    if (this.dom.cogObsVal) {
+      this.dom.cogObsVal.textContent = `${Math.round(activeMetric * 100)}%`;
+    }
+    if (this.dom.cogObsFill) {
+      this.dom.cogObsFill.style.width = `${Math.round(activeMetric * 100)}%`;
+    }
+
+    if (this.dom.cogPoleVal && Array.isArray(st.projectionPole)) {
+      this.dom.cogPoleVal.textContent = `(${Number(st.projectionPole[0]).toFixed(1)}, ${Number(st.projectionPole[2]).toFixed(1)})`;
+    }
+    if (this.dom.cogBtnPole) {
+      this.dom.cogBtnPole.classList.toggle("active", Boolean(st.poleDragMode));
+    }
+
+    const a = st.holonomy?.pathA;
+    const b = st.holonomy?.pathB;
+    const radA = a ? a.phaseRad : 0;
+    const radB = b ? b.phaseRad : 0;
+    const r = 18;
+    if (this.dom.cogHolVecA) {
+      this.dom.cogHolVecA.setAttribute("x2", (Math.cos(radA) * r).toFixed(2));
+      this.dom.cogHolVecA.setAttribute("y2", (Math.sin(radA) * r).toFixed(2));
+    }
+    if (this.dom.cogHolVecB) {
+      this.dom.cogHolVecB.setAttribute("x2", (Math.cos(radB) * r).toFixed(2));
+      this.dom.cogHolVecB.setAttribute("y2", (Math.sin(radB) * r).toFixed(2));
+    }
+    if (this.dom.cogHolArc) {
+      if (a && b && Math.abs(radB - radA) > 0.02) {
+        const x1 = Math.cos(radA) * 14;
+        const y1 = Math.sin(radA) * 14;
+        const x2 = Math.cos(radB) * 14;
+        const y2 = Math.sin(radB) * 14;
+        const diff = ((radB - radA) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        const largeArc = diff > Math.PI ? 1 : 0;
+        this.dom.cogHolArc.setAttribute("d", `M 0 0 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 14 14 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`);
+      } else {
+        this.dom.cogHolArc.setAttribute("d", "");
+      }
+    }
+    if (this.dom.cogHolA) this.dom.cogHolA.textContent = a ? `${a.phaseDeg.toFixed(1)}°` : "—";
+    if (this.dom.cogHolB) this.dom.cogHolB.textContent = b ? `${b.phaseDeg.toFixed(1)}°` : "—";
+    if (this.dom.cogHolDelta) {
+      this.dom.cogHolDelta.textContent = (a && b) ? `${st.holonomy.deltaDeg.toFixed(1)}°` : "—";
     }
   }
 

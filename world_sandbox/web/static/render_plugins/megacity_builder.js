@@ -1726,12 +1726,14 @@ export function createRadialMegacity(config = {}) {
           "#include <common>",
           `#include <common>
 varying float vMegaLocalY;
+varying float vMegaMeshY;
 varying float vMegaViewDist;
 varying vec2 vMegaLocalXZ;`
         )
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
+vMegaMeshY = transformed.y;
 #ifdef USE_INSTANCING
   vec4 megaLocalPos = instanceMatrix * vec4(transformed, 1.0);
   vMegaLocalY = megaLocalPos.y;
@@ -1751,20 +1753,22 @@ vMegaViewDist = -mvPosition.z;`
           "#include <common>",
           `#include <common>
 varying float vMegaLocalY;
+varying float vMegaMeshY;
 varying float vMegaViewDist;
 varying vec2 vMegaLocalXZ;`
         )
         .replace(
           "#include <dithering_fragment>",
-          `// Street-canyon multi-bounce contact AO + golden-hour roof sunlight lift + sweeping cloud-shadow dapple
-float canyonAo = mix(${aoFloor.toFixed(2)}, 1.0, smoothstep(-3.0, ${aoTop.toFixed(1)}, vMegaLocalY));
-float roofSunLift = smoothstep(${(aoTop * 0.50).toFixed(1)}, ${(aoTop * 1.40).toFixed(1)}, vMegaLocalY);
+          `// Per-building ground contact AO + street-canyon multi-bounce AO + golden-hour roof sunlight lift
+float groundContactAo = mix(0.44, 1.0, smoothstep(-0.02, 0.36, vMegaMeshY));
+float canyonAo = mix(${aoFloor.toFixed(2)}, 1.0, smoothstep(-3.0, ${aoTop.toFixed(1)}, vMegaLocalY)) * groundContactAo;
+float roofSunLift = smoothstep(${(aoTop * 0.48).toFixed(1)}, ${(aoTop * 1.35).toFixed(1)}, vMegaLocalY);
 float cityCloudBand = sin(vMegaLocalXZ.x * 0.0042 + vMegaLocalXZ.y * 0.0031) * 0.5 + cos(vMegaLocalXZ.x * 0.0021 - vMegaLocalXZ.y * 0.0053) * 0.5;
-float cityCloudDapple = mix(0.78, 1.12, smoothstep(-0.65, 0.65, cityCloudBand));
-vec3 aoTint = mix(vec3(0.68, 0.82, 0.98), vec3(1.08, 1.03, 0.95), canyonAo);
-gl_FragColor.rgb *= canyonAo * aoTint * (1.0 + roofSunLift * 0.20) * cityCloudDapple;
-// Cinematic Rayleigh cool-teal aerial perspective haze unifying the 3D metropolis with lake & mountains
-float megaHaze = clamp(1.0 - exp(-max(vMegaViewDist - 0.45, 0.0) * 0.26), 0.0, 0.72) * ${hazeStrength.toFixed(2)};
+float cityCloudDapple = mix(0.76, 1.14, smoothstep(-0.65, 0.65, cityCloudBand));
+vec3 aoTint = mix(vec3(0.58, 0.76, 0.96), vec3(1.12, 1.05, 0.94), canyonAo);
+gl_FragColor.rgb *= canyonAo * aoTint * mix(vec3(1.0), vec3(1.05, 1.02, 0.95), roofSunLift) * (1.0 + roofSunLift * 0.42) * cityCloudDapple;
+// Lightweight horizon unify haze (kept subtle so scene.fog handles primary Rayleigh depth without double-fogging)
+float megaHaze = clamp(1.0 - exp(-max(vMegaViewDist - 0.90, 0.0) * 0.14), 0.0, 0.36) * ${(hazeStrength * 0.38).toFixed(2)};
 vec3 megaHazeCol = vec3(0.15, 0.30, 0.39);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
 #include <dithering_fragment>`
@@ -2294,8 +2298,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
       0.28 * Math.cos(ang * 3.0 - 0.6) +
       0.18 * Math.sin(ang * 5.0 + 1.1) +
       0.12 * Math.cos(ang * 7.0 - 2.0);
-    const maxApron = outerRadius + 36 + 76 * Math.max(0.28, lobeFactor);
-    const minApron = outerRadius + 24;
+    const maxApron = outerRadius + 24 + 10 * Math.max(0.20, lobeFactor);
+    const minApron = outerRadius + 8;
     // Bias denser along the dry embankment & shoreline forest apron (stays 100% on land)
     const u = Math.pow(rng(), 0.68);
     const r = minApron + u * (maxApron - minApron);
@@ -2325,15 +2329,15 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
 
     // Gently slope tree base height from embankment base down toward water edge
     const apronT = Math.min(1.0, Math.max(0.0, (r - minApron) / Math.max(1.0, maxApron - minApron)));
-    const ty = -1.2 - apronT * 2.2;
-    treePositions.push({ x: tx, y: ty, z: tz, s: 1.65 + rng() * 1.45, isOuterForest: true });
+    const ty = 0.55 - apronT * 0.45;
+    treePositions.push({ x: tx, y: ty, z: tz, s: 1.55 + rng() * 1.15, isOuterForest: true });
   }
 
   // Instantiate all urban + outer-island deep-pine trees in 1 InstancedMesh draw call
   const treeGeo = buildTreeGeometry();
   const treeInst = new THREE.InstancedMesh(treeGeo, foliageMat, Math.max(1, treePositions.length));
   treeInst.name = "megacity_trees";
-  treeInst.castShadow = true;
+  treeInst.castShadow = false;
   treeInst.receiveShadow = true;
   const tmpCol = new THREE.Color();
   for (let i = 0; i < treePositions.length; i++) {
@@ -2363,7 +2367,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
   const boatGeo = buildSailboatGeometry();
   const boatInst = new THREE.InstancedMesh(boatGeo, boatMat, boatCount);
   boatInst.name = "megacity_sailboats";
-  boatInst.castShadow = true;
+  boatInst.castShadow = false;
   boatInst.receiveShadow = true;
 
   for (let i = 0; i < boatCount; i++) {
@@ -2456,9 +2460,13 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
           if (m && m.color) {
-            m.color.multiplyScalar(0.84);
-            if (typeof m.roughness === "number") m.roughness = Math.max(m.roughness, 0.64);
-            applyCinemaCityShader(m, { aoFloor: 0.66, aoTop: 90.0, hazeStrength: 0.44 });
+            m.color.lerp(new THREE.Color(0xfff8ea), 0.68);
+            if ("emissive" in m && m.emissive) {
+              m.emissive.setHex(0x2a251d);
+              m.emissiveIntensity = 0.24;
+            }
+            if (typeof m.roughness === "number") m.roughness = Math.min(Math.max(m.roughness, 0.50), 0.64);
+            applyCinemaCityShader(m, { aoFloor: 0.78, aoTop: 90.0, hazeStrength: 0.44 });
             htMats.push(m);
           }
         }
@@ -2492,7 +2500,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
       if (htUrls.roughnessMap) {
         htLoader.load(htUrls.roughnessMap, (t) => {
           cfgHt(t, false);
-          htMats.forEach((m) => { m.roughnessMap = t; m.metalness = 0.14; m.needsUpdate = true; });
+          htMats.forEach((m) => { m.roughnessMap = t; m.metalness = 0.05; m.needsUpdate = true; });
         }, undefined, () => {});
       }
     }

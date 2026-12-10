@@ -1,6 +1,6 @@
 /**
  * Domain-neutral analytic temporal phase-field evaluator & GPU uniform packer.
- * Mathematical twin of GLSL `evalTemporalField` in `planetary_shaders.js`.
+ * Mathematical twin of GLSL `evalTemporalField` in `planetary_shaders`.
  * Zero IP hardcoding; 100% driven by backend/scenario `temporal_field` specs.
  */
 
@@ -26,7 +26,7 @@ const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
 export function latLonToUnitDir(latDeg, lonDeg) {
-  // Exact match to cdlod_math.js & planetary_shaders.js: lon=0 -> +Z, lon=+90 -> +X
+  // Exact match to cdlod_math.js & planetary_shaders: lon=0 -> +Z, lon=+90 -> +X
   const lat = (Number(latDeg) || 0) * DEG2RAD;
   const lon = (Number(lonDeg) || 0) * DEG2RAD;
   const cLat = Math.cos(lat);
@@ -54,6 +54,87 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+function wrapAngleDeg(deg) {
+  let d = Number(deg) || 0;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+
+/**
+ * Resolve the primary `linear_present` longitude/direction anchor from either
+ * a normalized temporal field config or a raw backend `temporal_field` spec.
+ * Falls back to (lat=0, lon=0) -> dir=[0, 0, 1], lonRad=0 when absent.
+ */
+export function resolveTemporalAnchor(temporalField) {
+  if (temporalField && temporalField.anchor && Array.isArray(temporalField.anchor.dir) && temporalField.anchor.dir.length >= 3) {
+    const a = temporalField.anchor;
+    const len = Math.hypot(Number(a.dir[0]) || 0, Number(a.dir[1]) || 0, Number(a.dir[2]) || 0) || 1;
+    const latDeg = Number.isFinite(Number(a.latDeg)) ? Number(a.latDeg) : 0;
+    const lonDeg = Number.isFinite(Number(a.lonDeg)) ? Number(a.lonDeg) : 0;
+    return {
+      dir: [(Number(a.dir[0]) || 0) / len, (Number(a.dir[1]) || 0) / len, (Number(a.dir[2]) || 0) / len],
+      latDeg,
+      lonDeg,
+      latRad: Number.isFinite(Number(a.latRad)) ? Number(a.latRad) : latDeg * DEG2RAD,
+      lonRad: Number.isFinite(Number(a.lonRad)) ? Number(a.lonRad) : lonDeg * DEG2RAD,
+    };
+  }
+
+  const zones = Array.isArray(temporalField?.zones) ? temporalField.zones : [];
+  let primary = null;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (!z || typeof z !== "object") continue;
+    const op = String(z.phase_operator || z.regime || "").trim().toLowerCase();
+    if (op === "linear_present" || (op === "" && Number(z.regimeCode) === 0)) {
+      primary = z;
+      break;
+    }
+  }
+
+  if (!primary) {
+    return {
+      dir: [0, 0, 1],
+      latDeg: 0,
+      lonDeg: 0,
+      latRad: 0,
+      lonRad: 0,
+    };
+  }
+
+  const latDeg = Number.isFinite(Number(primary.center_lat)) ? Number(primary.center_lat) : 0;
+  const lonDeg = Number.isFinite(Number(primary.center_lon)) ? Number(primary.center_lon) : 0;
+  let dir;
+  if (Array.isArray(primary.dir) && primary.dir.length >= 3) {
+    const x = Number(primary.dir[0]) || 0;
+    const y = Number(primary.dir[1]) || 0;
+    const z = Number(primary.dir[2]) || 0;
+    const len = Math.hypot(x, y, z) || 1;
+    dir = [x / len, y / len, z / len];
+  } else {
+    dir = latLonToUnitDir(latDeg, lonDeg);
+  }
+  return {
+    dir,
+    latDeg,
+    lonDeg,
+    latRad: latDeg * DEG2RAD,
+    lonRad: lonDeg * DEG2RAD,
+  };
+}
+
+/**
+ * Compute smooth automatic mirror-world blend [0, 1] from signed W-phase when
+ * `mirror_negative_w` is enabled (wPhase < 0 -> smooth ramp 0..1; wPhase >= 0 -> 0).
+ */
+export function computeAutoMirrorBlend(wPhase, mirrorNegativeW = true) {
+  if (!mirrorNegativeW) return 0.0;
+  const wp = Number(wPhase);
+  if (!Number.isFinite(wp) || wp >= 0.0) return 0.0;
+  return smoothstep(0.0, 1.0, Math.min(1.0, -wp));
+}
+
 export function normalizeTemporalFieldConfig(baseSpec, projectionOverride = null) {
   const base = (baseSpec && typeof baseSpec === "object") ? baseSpec : {};
   const proj = (projectionOverride && typeof projectionOverride === "object") ? projectionOverride : {};
@@ -65,6 +146,8 @@ export function normalizeTemporalFieldConfig(baseSpec, projectionOverride = null
   const anomalies = Array.isArray(proj.anomalies)
     ? proj.anomalies
     : (Array.isArray(base.anomalies) ? base.anomalies : []);
+
+  let stasisFrozenTime = null;
 
   const zones = rawZones.slice(0, MAX_TEMPORAL_ZONES).map((z, idx) => {
     const op = String(z.phase_operator || z.regime || "linear_present").trim().toLowerCase();
@@ -89,6 +172,18 @@ export function normalizeTemporalFieldConfig(baseSpec, projectionOverride = null
         }
       }
     }
+    const rawFrozen = z.frozen_time !== undefined && z.frozen_time !== null
+      ? Number(z.frozen_time)
+      : (params.frozen_time !== undefined && params.frozen_time !== null ? Number(params.frozen_time) : null);
+    const frozenTime = Number.isFinite(rawFrozen) ? rawFrozen : null;
+    if (code === 3 && frozenTime !== null && stasisFrozenTime === null) {
+      stasisFrozenTime = frozenTime;
+    }
+
+    const rawEcho = params.echo_depth ?? z.echo_depth;
+    const rawPrism = params.prism_amp ?? z.prism_amp;
+    const rawMirage = params.mirage_w ?? z.mirage_w;
+
     return {
       zone_id: String(z.zone_id || `zone_${idx}`),
       label: String(z.label || z.zone_id || `Zone ${idx + 1}`),
@@ -103,11 +198,11 @@ export function normalizeTemporalFieldConfig(baseSpec, projectionOverride = null
       featherCosSpan: Math.max(0.005, cosInner - cosOuter),
       phaseOffset: Number(z.phase_offset ?? 0),
       rateScale: Number(z.rate_scale ?? (code === 3 || code === 4 ? 0 : 1)),
-      echoDepth: Number(params.echo_depth ?? (code === 1 ? 0.75 : 0)),
-      prismAmp: Number(params.prism_amp ?? (code === 2 ? 0.65 : 0)),
-      mirageWCenter: Number(params.mirage_w ?? 0.65),
+      echoDepth: Number(rawEcho ?? (code === 1 ? 0.75 : 0)),
+      prismAmp: Number(rawPrism ?? (code === 2 ? 0.65 : 0)),
+      mirageWCenter: Number(rawMirage ?? (code === 4 ? 0.65 : 0)),
       instabilityAmp: Math.max(0, Math.min(1, instability)),
-      frozenTime: z.frozen_time != null ? Number(z.frozen_time) : null,
+      frozenTime,
     };
   });
 
@@ -119,10 +214,41 @@ export function normalizeTemporalFieldConfig(baseSpec, projectionOverride = null
     proj.enabled !== undefined ? proj.enabled : (base.enabled !== undefined ? base.enabled : zones.length > 0)
   );
 
+  const mirrorNegativeW = Boolean(
+    proj.mirror_negative_w !== undefined
+      ? proj.mirror_negative_w
+      : (base.mirror_negative_w !== undefined ? base.mirror_negative_w : true)
+  );
+
+  const anchor = resolveTemporalAnchor({ zones });
+
+  const freezeEpoch = stasisFrozenTime !== null
+    ? stasisFrozenTime
+    : Number(proj.freeze_epoch ?? base.freeze_epoch ?? 12.0);
+
+  const tuning = {
+    oceanMemoryGain: Number(proj.ocean_memory_gain ?? base.ocean_memory_gain ?? 1.0),
+    mirageGain: Number(proj.mirage_gain ?? base.mirage_gain ?? 1.0),
+    freezeEpoch: Number.isFinite(freezeEpoch) ? freezeEpoch : 12.0,
+    prismGain: Number(proj.prism_gain ?? base.prism_gain ?? 1.0),
+  };
+
+  const fx2 = {
+    foldSeed: Number(proj.fold_seed ?? base.fold_seed ?? 1.0),
+    abyssGain: Number(proj.abyss_gain ?? base.abyss_gain ?? 1.0),
+    oceanParallaxGain: Number(proj.ocean_parallax_gain ?? base.ocean_parallax_gain ?? 1.0),
+    shadowClarity: Number(proj.shadow_clarity ?? base.shadow_clarity ?? 1.0),
+  };
+
   return {
     enabled,
     lonPhaseSlope: Number(proj.lon_phase_slope ?? base.lon_phase_slope ?? 0.45),
     oceanMemoryCarrierFreq: Number(proj.ocean_memory_carrier_freq ?? base.ocean_memory_carrier_freq ?? 36.0),
+    mirrorNegativeW,
+    anchor,
+    stasisFrozenTime,
+    tuning,
+    fx2,
     zones,
     anomalies,
     fractureIntensity: Math.max(0, Math.min(1, Number(proj.fracture_intensity ?? base.fracture_intensity ?? 0))),
@@ -161,6 +287,9 @@ export function evaluateTemporalPointJS(cfg, dir, worldTime = 0, wPhase = 0, obs
   if (!cfg || !cfg.enabled || !dir || dir.length < 3) return fallback;
 
   const { lonDeg } = unitDirToLatLon(dir);
+  const anchorLonDeg = Number(cfg.anchor?.lonDeg ?? resolveTemporalAnchor(cfg).lonDeg ?? 0);
+  const relLonDeg = wrapAngleDeg(lonDeg - anchorLonDeg);
+
   let domZone = null;
   let domWeight = 0;
 
@@ -174,7 +303,7 @@ export function evaluateTemporalPointJS(cfg, dir, worldTime = 0, wPhase = 0, obs
   }
 
   let localRate = 1.0;
-  let phaseOffset = (lonDeg / 180.0) * cfg.lonPhaseSlope;
+  let phaseOffset = (relLonDeg / 180.0) * cfg.lonPhaseSlope;
   let regimeCode = 0;
   let phaseOperator = "linear_present";
   let mirageVis = 0.0;
@@ -196,7 +325,8 @@ export function evaluateTemporalPointJS(cfg, dir, worldTime = 0, wPhase = 0, obs
       const dw = (Number(wPhase) - domZone.mirageWCenter) / 0.28;
       const wAlign = Math.exp(-(dw * dw));
       const obsReveal = Math.min(1, 0.85 * (observerFilter[2] || 0) + 0.35 * (observerFilter[1] || 0));
-      mirageVis = Math.max(wAlign, obsReveal) * domWeight;
+      const mirageGain = Math.max(0, Number(cfg.tuning?.mirageGain ?? 1.0));
+      mirageVis = Math.max(wAlign, obsReveal) * domWeight * mirageGain;
     }
   }
 
@@ -280,7 +410,7 @@ export function evaluateGeodesicVoyage(cfg, startLatLon, endLatLon, worldTime = 
     ? (endSample.localTau - startSample.localTau)
     : null;
   const avgRate = rateSum / Math.max(1, points.length);
-  const netLonDelta = endLatLon.lonDeg - startLatLon.lonDeg;
+  const netLonDelta = wrapAngleDeg(endLatLon.lonDeg - startLatLon.lonDeg);
 
   return {
     points,

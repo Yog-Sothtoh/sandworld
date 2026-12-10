@@ -20,6 +20,17 @@
  *        }
  */
 
+import {
+  createCosmologyModel,
+  stepCosmologyModel,
+  rotateSO4,
+  setObserverMode,
+} from "./cosmology_model.js";
+import {
+  createNonEuclideanCosmologyShell,
+  updateNonEuclideanCosmologyShell,
+} from "./non_euclidean_cosmology_shell.js";
+
 export function createCathedralOrreryShell(options = {}) {
   const THREE = options?.THREE;
   if (!THREE) {
@@ -60,6 +71,49 @@ export function createCathedralOrreryShell(options = {}) {
   function trackTex(t) { if (t) disposableTexs.add(t); return t; }
 
   // ---------------------------------------------------------------------------
+  // External High-Res Pseudo-3D Asset Pack Loader (Graceful Procedural Fallback)
+  // ---------------------------------------------------------------------------
+  const CATHEDRAL_ASSET_BASE = "/%61ssets/orrery_cathedral/";
+  const assetTexLoader = new THREE.TextureLoader();
+  const assetCache = new Map();
+  const assetStatus = { total: 0, loaded: 0, failed: 0, urls: [] };
+  root.userData.cathedralAssets = assetStatus;
+
+  function loadCathedralAssetTex(filename, opts = {}) {
+    const url = CATHEDRAL_ASSET_BASE + filename;
+    if (assetCache.has(url)) return assetCache.get(url);
+    assetStatus.total += 1;
+    assetStatus.urls.push(url);
+    const tex = assetTexLoader.load(
+      url,
+      (loadedTex) => {
+        if (isDisposed) {
+          loadedTex.dispose();
+          return;
+        }
+        assetStatus.loaded += 1;
+        if (typeof opts.onLoad === "function") opts.onLoad(loadedTex);
+      },
+      undefined,
+      () => {
+        assetStatus.failed += 1;
+        if (typeof opts.onError === "function") opts.onError();
+      }
+    );
+    tex.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = opts.wrapS ?? THREE.ClampToEdgeWrapping;
+    tex.wrapT = opts.wrapT ?? THREE.ClampToEdgeWrapping;
+    tex.anisotropy = maxAnisotropy;
+    tex.generateMipmaps = opts.mipmaps !== false;
+    trackTex(tex);
+    assetCache.set(url, tex);
+    return tex;
+  }
+
+  const scholarStandees = [];
+
+
+  // ---------------------------------------------------------------------------
   // Shared Reactive State & Uniforms (4 Independent Cosmology Model Weights + Descent Fade)
   // ---------------------------------------------------------------------------
   let currentMode = "armillary";
@@ -77,6 +131,14 @@ export function createCathedralOrreryShell(options = {}) {
     ? options.sunDir.clone().normalize()
     : new THREE.Vector3(0.42, 0.82, 0.38).normalize();
 
+  const cosmologyModel = options.cosmologyModel || createCosmologyModel({
+    mode: currentMode,
+    abstraction: 0.0,
+  });
+  if (typeof window !== "undefined") {
+    window.__cosmologyModel = cosmologyModel;
+  }
+
   const sharedUniforms = {
     uGlobeRadius: { value: radius },
     uThemeDark: { value: currentTheme === "dark" ? 1.0 : 0.0 },
@@ -87,6 +149,8 @@ export function createCathedralOrreryShell(options = {}) {
     uUnfiltered: { value: 0.0 },
     uSideView: { value: 0.0 },
     uDescentFade: { value: 1.0 },
+    uHysteresis: { value: 0.0 },
+    uHolonomyPhase: { value: 0.0 },
     uKeyLightDir: { value: initialSunDir },
   };
 
@@ -529,6 +593,108 @@ export function createCathedralOrreryShell(options = {}) {
     return trackGeo(geo);
   }
 
+  // True 3D Sculpted Diamond / Beveled-Ridge Cantilever Beam with Crisp Faceted Knife-Spine Normals
+  function buildSculptedRidgeBeam(curve, widthFn, heightFn, tubularSegs = 56, planeSideVec = null) {
+    // 8-facet beveled diamond-hex profile (sharp dorsal & ventral knife-ridges + wide chamfered shoulders)
+    const profile = [
+      [0.0, 1.0],
+      [0.54, 0.56],
+      [1.0, 0.04],
+      [0.54, -0.52],
+      [0.0, -1.0],
+      [-0.54, -0.52],
+      [-1.0, 0.04],
+      [-0.54, 0.56],
+    ];
+    const pCount = profile.length;
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+
+    const pt = new THREE.Vector3();
+    const tan = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const up = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+    const fallbackUp = new THREE.Vector3(1, 0, 0);
+
+    // Precompute ring points along curve
+    const rings = [];
+    for (let i = 0; i <= tubularSegs; i++) {
+      const u = i / tubularSegs;
+      curve.getPointAt(u, pt);
+      curve.getTangentAt(u, tan).normalize();
+      if (planeSideVec) {
+        side.copy(planeSideVec).addScaledVector(tan, -planeSideVec.dot(tan));
+        if (side.lengthSq() < 1e-6) side.crossVectors(tan, worldUp);
+        side.normalize();
+        up.crossVectors(side, tan).normalize();
+      } else {
+        const refUp = Math.abs(tan.y) > 0.94 ? fallbackUp : worldUp;
+        side.crossVectors(tan, refUp).normalize();
+        up.crossVectors(side, tan).normalize();
+      }
+      const hw = widthFn(u);
+      const hh = heightFn(u);
+      const ring = [];
+      for (let j = 0; j < pCount; j++) {
+        const px = profile[j][0] * hw;
+        const py = profile[j][1] * hh;
+        ring.push(new THREE.Vector3(
+          pt.x + side.x * px + up.x * py,
+          pt.y + side.y * px + up.y * py,
+          pt.z + side.z * px + up.z * py
+        ));
+      }
+      rings.push(ring);
+    }
+
+    // Build creased per-facet quads so the central knife-ridge catches razor-sharp warm-gold rim glints
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const fn = new THREE.Vector3();
+    let vIdx = 0;
+    for (let i = 0; i < tubularSegs; i++) {
+      const u0 = i / tubularSegs;
+      const u1 = (i + 1) / tubularSegs;
+      const r0 = rings[i];
+      const r1 = rings[i + 1];
+      for (let j = 0; j < pCount; j++) {
+        const jn = (j + 1) % pCount;
+        const p00 = r0[j];
+        const p10 = r1[j];
+        const p11 = r1[jn];
+        const p01 = r0[jn];
+        e1.subVectors(p10, p00);
+        e2.subVectors(p01, p00);
+        fn.crossVectors(e1, e2);
+        if (fn.lengthSq() < 1e-10) fn.set(0, 1, 0);
+        else fn.normalize();
+
+        const v0 = j / pCount;
+        const v1 = (j + 1) / pCount;
+        positions.push(
+          p00.x, p00.y, p00.z,
+          p10.x, p10.y, p10.z,
+          p11.x, p11.y, p11.z,
+          p01.x, p01.y, p01.z
+        );
+        for (let k = 0; k < 4; k++) normals.push(fn.x, fn.y, fn.z);
+        uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        indices.push(vIdx, vIdx + 1, vIdx + 2, vIdx, vIdx + 2, vIdx + 3);
+        vIdx += 4;
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return trackGeo(geo);
+  }
+
   // ---------------------------------------------------------------------------
   // Calibrated Brushed Antique Bronze & Brass Materials (Cinema Specular Luster)
   // ---------------------------------------------------------------------------
@@ -549,13 +715,13 @@ export function createCathedralOrreryShell(options = {}) {
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
   vec3 N0 = normalize(vBrWNorm);
-  // Procedural hammered cast-bronze micro-mottling & subtle verdigris patina in upward/recessed crevices
+  // Deep sculptural oxidized cast-bronze body (rich dark silhouette with hammered micro-texture)
   float pat1 = sin(vBrWPos.x * 1.85 + sin(vBrWPos.y * 2.1)) * cos(vBrWPos.z * 1.75 + vBrWPos.y * 1.4);
   float pat2 = sin(vBrWPos.x * 5.2 - vBrWPos.y * 4.8 + vBrWPos.z * 4.4);
-  float hammered = 0.90 + 0.10 * pat1 + 0.05 * pat2;
-  float verdigrisMask = smoothstep(0.32, 0.85, pat1 * 0.65 + pat2 * 0.35) * smoothstep(-0.2, 0.75, N0.y);
-  float cavityContrast = mix(0.70, 1.12, clamp(N0.y * 0.5 + 0.5, 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb * cavityContrast * hammered, vec3(0.17, 0.29, 0.25), verdigrisMask * 0.26);
+  float hammered = 0.88 + 0.09 * pat1 + 0.05 * pat2;
+  float verdigrisMask = smoothstep(0.45, 0.90, pat1 * 0.65 + pat2 * 0.35) * smoothstep(0.15, 0.85, N0.y);
+  float cavityContrast = mix(0.16, 0.54, clamp(N0.y * 0.5 + 0.5, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb * cavityContrast * hammered * 0.72, vec3(0.04, 0.08, 0.08), verdigrisMask * 0.12);
 }`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
@@ -563,71 +729,81 @@ export function createCathedralOrreryShell(options = {}) {
   vec3 V = normalize(cameraPosition - vBrWPos);
   vec3 L = normalize(uKeyLightDir);
   vec3 H = normalize(L + V);
-  vec3 Ltop = normalize(vec3(0.18, 0.96, 0.22));
+  vec3 Ltop = normalize(vec3(-0.18, 0.96, 0.20));
   vec3 Htop = normalize(Ltop + V);
-  float topWarm = clamp(N.y * 0.58 + 0.42, 0.0, 1.0);
+  float topWarm = smoothstep(-0.10, 0.82, N.y);
   float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-  float rim = pow(1.0 - ndotv, 2.5);
-  // Burnished antique-brass edge wear along sculpted bevels
-  float edgeWear = pow(1.0 - ndotv, 3.6) * (0.45 + 0.55 * topWarm);
-  float satinSpec = pow(clamp(dot(N, H), 0.0, 1.0), 24.0);
-  float crispGlint = pow(clamp(dot(N, Htop), 0.0, 1.0), 80.0) * (0.45 + 0.55 * rim);
-  float edgeSpark = pow(1.0 - ndotv, 4.4) * clamp(dot(N, Ltop) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 glintCol = mix(uRimColor, vec3(1.0, 0.94, 0.76), 0.55);
-  totalEmissiveRadiance += uRimColor * (rim * topWarm * 0.26 + satinSpec * 0.26 + edgeWear * 0.48) * uRimStrength
-                         + glintCol * (crispGlint * 0.95 + edgeSpark * 0.72) * uRimStrength;
+  // Razor-crisp warm-gold rim specular strictly on knife-ridges, bevels & elbow joints (keeps faces deep dark silhouette)
+  float sharpRim = pow(1.0 - ndotv, 4.8) * (0.25 + 0.75 * topWarm);
+  float bladeEdge = pow(1.0 - ndotv, 7.5) * clamp(dot(N, Ltop) * 0.5 + 0.5, 0.0, 1.0);
+  float crispSpec = pow(clamp(dot(N, H), 0.0, 1.0), 64.0) * (0.35 + 0.65 * topWarm);
+  float topGlint = pow(clamp(dot(N, Htop), 0.0, 1.0), 110.0) * (0.40 + 0.60 * sharpRim);
+  vec3 glintCol = mix(uRimColor, vec3(1.0, 0.94, 0.74), 0.58);
+  totalEmissiveRadiance += uRimColor * (sharpRim * 0.72 + crispSpec * 0.46) * uRimStrength
+                         + glintCol * (topGlint * 1.28 + bladeEdge * 1.08) * uRimStrength;
 }`);
     };
   }
 
   const darkOxidizedBronzeMat = trackMat(new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#261f17"),
-    emissive: new THREE.Color("#0e0b07"),
-    emissiveIntensity: 0.14,
+    color: new THREE.Color("#0d0a07"),
+    emissive: new THREE.Color("#040302"),
+    emissiveIntensity: 0.03,
     bumpMap: brushedBronzeBump,
-    bumpScale: 0.072,
-    roughness: 0.40,
-    metalness: 0.78,
+    bumpScale: 0.10,
+    roughness: 0.30,
+    metalness: 0.90,
+    envMapIntensity: 0.05,
+    fog: false,
     transparent: true,
     opacity: 1.0,
   }));
-  attachBronzeSheenShader(darkOxidizedBronzeMat, "dark", 0.36, "#eed08c");
+  attachBronzeSheenShader(darkOxidizedBronzeMat, "dark", 0.72, "#f8d882");
 
   const patinatedBronzeMat = trackMat(new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#2b231a"),
-    emissive: new THREE.Color("#090705"),
-    emissiveIntensity: 0.10,
+    color: new THREE.Color("#19130d"),
+    emissive: new THREE.Color("#050402"),
+    emissiveIntensity: 0.035,
     bumpMap: brushedBronzeBump,
-    bumpScale: 0.058,
-    roughness: 0.35,
-    metalness: 0.78,
+    bumpScale: 0.08,
+    roughness: 0.28,
+    metalness: 0.88,
+    envMapIntensity: 0.09,
+    fog: false,
     transparent: true,
     opacity: 1.0,
   }));
-  attachBronzeSheenShader(patinatedBronzeMat, "patina", 0.38, "#f2d696");
+  attachBronzeSheenShader(patinatedBronzeMat, "patina", 0.76, "#ffe094");
 
   const gildedBrassMat = trackMat(new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#9e824c"),
-    emissive: new THREE.Color("#1d1508"),
-    emissiveIntensity: 0.22,
+    color: new THREE.Color("#a8843c"),
+    emissive: new THREE.Color("#181004"),
+    emissiveIntensity: 0.14,
     bumpMap: brushedBronzeBump,
-    bumpScale: 0.018,
-    roughness: 0.30,
-    metalness: 0.78,
+    bumpScale: 0.024,
+    roughness: 0.26,
+    metalness: 0.86,
+    envMapIntensity: 0.34,
+    fog: false,
     transparent: true,
     opacity: 1.0,
   }));
-  attachBronzeSheenShader(gildedBrassMat, "brass", 0.24, "#f0d088");
+  attachBronzeSheenShader(gildedBrassMat, "brass", 0.36, "#ffe49c");
 
   const galleryDeckMat = trackMat(new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#221d16"),
-    emissive: new THREE.Color("#080705"),
-    emissiveIntensity: 0.10,
-    roughness: 0.56,
-    metalness: 0.48,
+    color: new THREE.Color("#0c0907"),
+    emissive: new THREE.Color("#030201"),
+    emissiveIntensity: 0.02,
+    bumpMap: brushedBronzeBump,
+    bumpScale: 0.06,
+    roughness: 0.72,
+    metalness: 0.28,
+    envMapIntensity: 0.025,
+    fog: false,
     transparent: true,
     opacity: 1.0,
   }));
+  attachBronzeSheenShader(galleryDeckMat, "deck", 0.32, "#e8c87e");
 
   // ---------------------------------------------------------------------------
   // Shared Sculpted Satellites (2 Matte Cratered Moons — Well-Lit Hero Angles)
@@ -668,7 +844,8 @@ export function createCathedralOrreryShell(options = {}) {
       roughness: 0.86,
       metalness: 0.08,
       emissive: new THREE.Color(idx === 0 ? "#24150b" : "#22211e"),
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.22,
+      fog: false,
       transparent: true,
       opacity: 1.0,
     }));
@@ -742,14 +919,14 @@ if (uLunar > 0.01) {
     const cx = size * 0.5;
     const cy = size * 0.5;
 
-    // Sunlit warm ivory-gold central reflection pool transitioning to deep polished bluestone perimeter
-    const radGrad = g.createRadialGradient(cx, cy, size * 0.03, cx, cy, size * 0.50);
-    radGrad.addColorStop(0.0, "#f7e6b8");
-    radGrad.addColorStop(0.22, "#ead5a1");
-    radGrad.addColorStop(0.42, "#cbbda0");
-    radGrad.addColorStop(0.62, "#748896");
-    radGrad.addColorStop(0.82, "#465b69");
-    radGrad.addColorStop(1.0, "#2b3b47");
+    // 8964.jpg floor: warm sunlit ivory-gold central pool (r < 0.36) transitioning sharply into deep cool slate-blue polished marble
+    const radGrad = g.createRadialGradient(cx, cy, size * 0.02, cx, cy, size * 0.50);
+    radGrad.addColorStop(0.0, "#f2dca2");
+    radGrad.addColorStop(0.22, "#dfc484");
+    radGrad.addColorStop(0.35, "#9ea8a4");
+    radGrad.addColorStop(0.46, "#567082");
+    radGrad.addColorStop(0.68, "#3b5263");
+    radGrad.addColorStop(1.0, "#243542");
     g.fillStyle = radGrad;
     g.fillRect(0, 0, size, size);
 
@@ -795,12 +972,12 @@ if (uLunar > 0.01) {
       gr.stroke();
     }
 
-    // Crisp inlaid astronomical brass rings, astrolabe degree ticks & compass meridians
-    g.strokeStyle = "rgba(212, 174, 98, 0.68)";
-    g.lineWidth = 2.8;
-    gr.strokeStyle = "#1c1c1c";
-    gr.lineWidth = 3.4;
-    for (const frac of [0.34, 0.54, 0.74, 0.91]) {
+    // Crisp inlaid dark-bronze astronomical floor rings & subtle astrolabe degree ticks (8964.jpg)
+    g.strokeStyle = "rgba(24, 30, 36, 0.82)";
+    g.lineWidth = 3.6;
+    gr.strokeStyle = "#141414";
+    gr.lineWidth = 4.0;
+    for (const frac of [0.34, 0.48, 0.64, 0.84]) {
       const rr = size * 0.5 * frac;
       g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke();
       gr.beginPath(); gr.arc(cx, cy, rr, 0, Math.PI * 2); gr.stroke();
@@ -844,13 +1021,13 @@ if (uLunar > 0.01) {
     c.height = h;
     const g = c.getContext("2d");
 
-    // 8964.jpg airy cathedral colonnade: soft warm-ivory cornice transitioning cleanly into cool pale silver-grey stone
+    // 8964.jpg chiaroscuro cathedral colonnade: shadowed warm-taupe cornice falling into deep cool slate-blue stone
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0.0, "#b8a890");
-    bg.addColorStop(0.22, "#aba49a");
-    bg.addColorStop(0.55, "#9ea4aa");
-    bg.addColorStop(0.86, "#8c959e");
-    bg.addColorStop(1.0, "#7c8792");
+    bg.addColorStop(0.0, "#94846e");
+    bg.addColorStop(0.22, "#7c8084");
+    bg.addColorStop(0.55, "#64727e");
+    bg.addColorStop(0.86, "#4e5e6c");
+    bg.addColorStop(1.0, "#3b4a58");
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
@@ -896,12 +1073,12 @@ if (uLunar > 0.01) {
       g.closePath();
       g.fill();
 
-      // 8964.jpg airy misty-slate pointed lancet alcove (never pitch-black cave)
+      // 8964.jpg deep cool slate-teal pointed lancet alcove with moody architectural depth
       const alcGrad = g.createLinearGradient(0, archApex, 0, archBot);
-      alcGrad.addColorStop(0.0, "#97999c");
-      alcGrad.addColorStop(0.42, "#848c94");
-      alcGrad.addColorStop(0.76, "#697480");
-      alcGrad.addColorStop(1.0, "#4c5866");
+      alcGrad.addColorStop(0.0, "#68717a");
+      alcGrad.addColorStop(0.42, "#515f6c");
+      alcGrad.addColorStop(0.76, "#394856");
+      alcGrad.addColorStop(1.0, "#24313d");
       g.fillStyle = alcGrad;
       g.beginPath();
       g.moveTo(bx - archW * 0.5, archBot);
@@ -914,8 +1091,8 @@ if (uLunar > 0.01) {
 
       // Soft atmospheric doorway recess at the lower third of each lancet (misty blue-grey matching 8964.jpg)
       const doorGrad = g.createLinearGradient(0, h * 0.58, 0, archBot);
-      doorGrad.addColorStop(0.0, "rgba(58, 68, 78, 0.34)");
-      doorGrad.addColorStop(1.0, "rgba(40, 50, 62, 0.58)");
+      doorGrad.addColorStop(0.0, "rgba(24, 34, 44, 0.56)");
+      doorGrad.addColorStop(1.0, "rgba(12, 18, 26, 0.84)");
       g.fillStyle = doorGrad;
       g.beginPath();
       g.moveTo(bx - archW * 0.30, archBot);
@@ -1061,50 +1238,18 @@ if (uLunar > 0.01) {
       g.fillStyle = "rgba(248, 226, 180, 0.34)";
       g.fillRect(bx - 2, 0, 3, h);
 
-      // Painted fresco medallion in the broad middle coffer band (y ~ 0.58)
+      // Subtle recessed stone niche shadow in the middle coffer band (hosts the real 3D POM relief medallion mesh)
       const mx = bx + bayW * 0.5;
       const my = h * 0.58;
-      const mr = bayW * 0.29;
-
-      // Outer carved recess shadow
-      g.fillStyle = "rgba(44, 36, 24, 0.42)";
+      const mr = bayW * 0.30;
+      const nicheGrad = g.createRadialGradient(mx, my, mr * 0.65, mx, my, mr * 1.18);
+      nicheGrad.addColorStop(0.0, "rgba(38, 30, 20, 0.36)");
+      nicheGrad.addColorStop(0.75, "rgba(32, 26, 18, 0.26)");
+      nicheGrad.addColorStop(1.0, "rgba(32, 26, 18, 0.0)");
+      g.fillStyle = nicheGrad;
       g.beginPath();
-      g.arc(mx, my, mr * 1.10, 0, Math.PI * 2);
+      g.arc(mx, my, mr * 1.18, 0, Math.PI * 2);
       g.fill();
-
-      // Cool sage-patina plaster medallion disc (matching classical cathedral frescoes)
-      const medGrad = g.createRadialGradient(mx - mr * 0.2, my - mr * 0.2, mr * 0.1, mx, my, mr);
-      medGrad.addColorStop(0.0, "#b8c0ae");
-      medGrad.addColorStop(0.72, "#8f9b8c");
-      medGrad.addColorStop(1.0, "#687368");
-      g.fillStyle = medGrad;
-      g.beginPath();
-      g.arc(mx, my, mr, 0, Math.PI * 2);
-      g.fill();
-
-      // Carved stone molding rim
-      g.strokeStyle = "rgba(238, 218, 178, 0.58)";
-      g.lineWidth = 2.6;
-      g.stroke();
-
-      // Inner emblem ring & geometric astronomical motif (varies subtly per bay)
-      g.strokeStyle = "rgba(54, 62, 56, 0.62)";
-      g.lineWidth = 1.7;
-      g.beginPath();
-      g.arc(mx, my, mr * 0.68, 0, Math.PI * 2);
-      g.stroke();
-
-      g.beginPath();
-      const rot = (i % 4) * (Math.PI * 0.25);
-      for (let s = 0; s < 4; s++) {
-        const a = rot + s * (Math.PI * 0.5);
-        g.moveTo(mx + Math.cos(a) * mr * 0.18, my + Math.sin(a) * mr * 0.18);
-        g.lineTo(mx + Math.cos(a) * mr * 0.54, my + Math.sin(a) * mr * 0.54);
-      }
-      g.stroke();
-      g.beginPath();
-      g.arc(mx, my, mr * 0.22, 0, Math.PI * 2);
-      g.stroke();
     }
 
     const tex = trackTex(new THREE.CanvasTexture(c));
@@ -1149,13 +1294,15 @@ if (uLunar > 0.01) {
         uniform float uUnfiltered;
         varying vec3 vNormalW;
         varying vec3 vViewDir;
+        varying vec3 vLocalDir;
         void main() {
           vec3 n = normalize(normal);
+          vLocalDir = n;
           vec4 worldPos0 = modelMatrix * vec4(position, 1.0);
           vec3 worldNorm = normalize(mat3(modelMatrix) * n);
           vec3 vDir = normalize(cameraPosition - worldPos0.xyz);
           float grazing = 1.0 - abs(dot(worldNorm, vDir));
-          float hypWarp = tanh(grazing * 2.2) * 0.28 * uUnfiltered;
+          float hypWarp = tanh(grazing * 2.6) * 0.36 * uUnfiltered;
           vec3 displaced = position * (1.0 + hypWarp);
           vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
           vNormalW = worldNorm;
@@ -1171,22 +1318,33 @@ if (uLunar > 0.01) {
         uniform vec3 uBaseColor;
         varying vec3 vNormalW;
         varying vec3 vViewDir;
+        varying vec3 vLocalDir;
         void main() {
-          float vis = smoothstep(0.12, 0.88, uUnfiltered) * uDescentFade;
+          float vis = smoothstep(0.10, 0.88, uUnfiltered) * uDescentFade;
           if (vis < 0.005) discard;
-          float ndotv = clamp(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.0, 1.0);
-          float outerFade = smoothstep(0.015, 0.22, ndotv);
-          float fresnel = pow(1.0 - ndotv, 2.2) * outerFade;
-          float hypCoord = atanh(clamp(1.0 - ndotv, 0.0, 0.95));
-          // Dual-harmonic hyperbolic foliation contours (primary gold + fine secondary geodesic)
-          float contourMain = exp(-pow(abs(fract(hypCoord * 2.8 - uOceanTime * 0.07) - 0.5) / 0.042, 2.0));
-          float contourSub = exp(-pow(abs(fract(hypCoord * 5.6 - uOceanTime * 0.14) - 0.5) / 0.032, 2.0)) * 0.42;
-          float contour = clamp(contourMain + contourSub, 0.0, 1.0);
-          vec3 goldEtch = mix(vec3(0.50, 0.36, 0.14), vec3(0.96, 0.84, 0.56), uThemeDark);
-          vec3 slateVeil = mix(uBaseColor * 0.82, uBaseColor * 1.15, uThemeDark);
-          vec3 tint = mix(slateVeil, goldEtch, 0.58 + 0.40 * contour);
-          float alpha = vis * fresnel * (0.28 + 0.78 * contour) * mix(0.82, 0.95, uThemeDark);
-          gl_FragColor = vec4(tint, clamp(alpha, 0.0, 0.78));
+          vec3 N = normalize(vNormalW);
+          vec3 V = normalize(vViewDir);
+          float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+          float outerFade = smoothstep(0.012, 0.16, ndotv);
+          float fresnel = pow(1.0 - ndotv, 1.55) * outerFade;
+          float hypCoord = atanh(clamp(1.0 - ndotv, 0.0, 0.96));
+          float az = atan(vLocalDir.z, vLocalDir.x);
+          float lat = asin(clamp(vLocalDir.y, -1.0, 1.0));
+          // Poincare hyperbolic geodesic grid (conformal foliation rings + curved hyperbolic meridians + Einstein lensing ring)
+          float ringMain = exp(-pow(abs(fract(hypCoord * 2.4 - uOceanTime * 0.06) - 0.5) / 0.068, 2.0));
+          float ringSub  = exp(-pow(abs(fract(hypCoord * 4.8 - uOceanTime * 0.12) - 0.5) / 0.052, 2.0)) * 0.52;
+          float geoMerid = exp(-pow(abs(fract((az / 6.2831853) * 12.0 + hypCoord * 0.42 + uOceanTime * 0.02) - 0.5) / 0.072, 2.0));
+          float geoArc   = exp(-pow(abs(fract((lat / 3.1415926) * 8.0 - hypCoord * 0.34) - 0.5) / 0.068, 2.0)) * 0.72;
+          float einsteinRing = exp(-pow((ndotv - 0.34) / 0.045, 2.0));
+          float grid = clamp(ringMain + ringSub + (geoMerid * 0.85 + geoArc * 0.68) * smoothstep(0.10, 0.58, 1.0 - ndotv), 0.0, 1.0);
+          // High-contrast theme-aware palette (deep cobalt-indigo & burnished antique gold on parchment; luminous cyan-gold in dark)
+          vec3 indigoGrid = mix(vec3(0.14, 0.24, 0.44), vec3(0.46, 0.78, 0.98), uThemeDark);
+          vec3 goldCaustic = mix(vec3(0.62, 0.42, 0.10), vec3(1.00, 0.86, 0.52), uThemeDark);
+          vec3 baseField = mix(mix(vec3(0.22, 0.30, 0.46), uBaseColor * 0.55, 0.35), uBaseColor * 1.10, uThemeDark);
+          vec3 tint = mix(baseField, indigoGrid, grid * 0.72);
+          tint = mix(tint, goldCaustic, clamp(einsteinRing * 0.88 + ringMain * 0.52, 0.0, 1.0));
+          float alpha = vis * (fresnel * (0.28 + 0.72 * grid) + einsteinRing * 0.62) * mix(0.86, 0.94, uThemeDark);
+          gl_FragColor = vec4(tint, clamp(alpha, 0.0, 0.86));
         }
       `,
       transparent: true,
@@ -1201,9 +1359,21 @@ if (uLunar > 0.01) {
   const outerPlanetEntries = [];
   const armillaryPlanetHardware = [];
 
+  const planetAssetPairs = [
+    ["planet_blue_marble.webp", "planet_blue_marble_normal.webp", "#d6e4ea"],      // 0: Hero Upper-Right Giant (cool cerulean-slate marble)
+    ["planet_sage_stone.webp", "planet_sage_stone_normal.webp", "#e4eadc"],        // 1: Hero Upper-Left Giant (mottled sage ancient stone)
+    ["planet_ivory_limestone.webp", "planet_ivory_limestone_normal.webp", "#f2ece2"], // 2: Mid-Right Alabaster/Limestone
+    ["planet_ivory_limestone.webp", "planet_ivory_limestone_normal.webp", "#e4dfd2"], // 3: Mid-Left Weathered Ivory Stone
+    ["planet_sage_stone.webp", "planet_sage_stone_normal.webp", "#dce4dc"],        // 4: High-Rear-Center Pale Sage
+    ["planet_ochre_sandstone.webp", "planet_ochre_sandstone_normal.webp", "#e8d6bc"], // 5: Rear-Right Oxidized Sandstone
+    ["planet_blue_marble.webp", "planet_blue_marble_normal.webp", "#c4d2dc"],      // 6: Rear-Left Slate Marble
+    ["planet_ochre_sandstone.webp", "planet_ochre_sandstone_normal.webp", "#eadcc6"], // 7: Inner-Left Small Warm Limestone
+  ];
+
   for (let i = 0; i < planetArchSpecs.length; i++) {
     const sp = planetArchSpecs[i];
     const stoneBundle = buildWeatheredStoneBundle(sp.hexL, sp.hexM, sp.hexD, i * 4.1 + 1.3);
+    const assetPair = planetAssetPairs[i % planetAssetPairs.length];
     const px = Math.cos(sp.az) * sp.dist;
     const py = sp.y;
     const pz = Math.sin(sp.az) * sp.dist;
@@ -1213,50 +1383,106 @@ if (uLunar > 0.01) {
     outerPlanetGroup.add(holder);
 
     const pMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color(assetPair[2]),
       map: stoneBundle.albedoTex,
       bumpMap: stoneBundle.bumpTex,
-      bumpScale: 0.64,
-      roughness: 0.86,
-      metalness: 0.06,
-      emissive: new THREE.Color(sp.hexM),
-      emissiveIntensity: 0.10,
+      bumpScale: 0.72,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.10,
+      emissive: new THREE.Color(sp.hexD),
+      emissiveIntensity: 0.02,
+      fog: false,
       transparent: true,
       opacity: 1.0,
     }));
-    pMat.customProgramCacheKey = () => "cathedral_outer_planet_core_v2";
+    // Async upgrade to Nano Banana 3 seamless 2:1 painted stone sphere + derived tangent-space normal map
+    loadCathedralAssetTex(assetPair[0], {
+      srgb: true,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      onLoad: (tex) => {
+        pMat.map = tex;
+        pMat.needsUpdate = true;
+      },
+    });
+    loadCathedralAssetTex(assetPair[1], {
+      srgb: false,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      onLoad: (ntex) => {
+        pMat.normalMap = ntex;
+        pMat.normalScale = new THREE.Vector2(1.45, 1.45);
+        pMat.bumpMap = null;
+        pMat.needsUpdate = true;
+      },
+    });
+    pMat.customProgramCacheKey = () => "cathedral_outer_planet_core_v3";
     pMat.onBeforeCompile = (shader) => {
       shader.uniforms.uArmillary = sharedUniforms.uArmillary;
       shader.uniforms.uUnfiltered = sharedUniforms.uUnfiltered;
       shader.uniforms.uThemeDark = sharedUniforms.uThemeDark;
       shader.uniforms.uKeyLightDir = sharedUniforms.uKeyLightDir;
+      shader.uniforms.uHysteresis = sharedUniforms.uHysteresis;
+      shader.uniforms.uHolonomyPhase = sharedUniforms.uHolonomyPhase;
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", `#include <common>\nvarying vec3 vPlanetWNormal;\nvarying vec3 vPlanetWPos;`)
         .replace("#include <project_vertex>", `#include <project_vertex>\nvPlanetWNormal = normalize(mat3(modelMatrix) * objectNormal);\nvPlanetWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\nuniform float uArmillary;\nuniform float uUnfiltered;\nuniform float uThemeDark;\nuniform vec3 uKeyLightDir;\nvarying vec3 vPlanetWNormal;\nvarying vec3 vPlanetWPos;`)
+        .replace("#include <common>", `#include <common>\nuniform float uArmillary;\nuniform float uUnfiltered;\nuniform float uThemeDark;\nuniform vec3 uKeyLightDir;\nuniform float uHysteresis;\nuniform float uHolonomyPhase;\nvarying vec3 vPlanetWNormal;\nvarying vec3 vPlanetWPos;`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 if (uArmillary > 0.01) {
   vec3 Np = normalize(vPlanetWNormal);
-  vec3 Lp = normalize(uKeyLightDir);
-  float keyFactor = clamp(dot(Np, Lp) * 0.5 + 0.5, 0.0, 1.0);
-  // Dramatic 3-point museum chiaroscuro: cool cyan oculus top-light vs deep slate underside shadow
-  float topCyan = clamp(dot(Np, normalize(vec3(-0.15, 0.96, 0.12))) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 shadowTone = mix(vec3(0.24, 0.30, 0.37), vec3(1.14, 1.12, 1.04), smoothstep(0.18, 0.82, keyFactor * 0.54 + topCyan * 0.46));
-  diffuseColor.rgb *= mix(vec3(1.0), shadowTone, uArmillary * 0.92);
+  // 8964.jpg sculptural stone sphere chiaroscuro: crisp oculus key light vs deep cool-slate/umber terminator
+  vec3 L_oculus = normalize(vec3(-0.24, 0.90, 0.36));
+  float ndotl = dot(Np, L_oculus);
+  float litMask = smoothstep(-0.22, 0.62, ndotl);
+  // Subtle warm-ochre weathering mottled into shadow transition + cool sky-cyan on top sunlit crest
+  vec3 deepShadow = vec3(0.24, 0.30, 0.36);
+  vec3 termMid = vec3(0.72, 0.68, 0.60);
+  vec3 sunlitCrest = vec3(1.12, 1.09, 1.02);
+  vec3 stoneLight = mix(deepShadow, termMid, smoothstep(0.0, 0.48, litMask));
+  stoneLight = mix(stoneLight, sunlitCrest, smoothstep(0.42, 1.0, litMask));
+  // Subtle underside warm bounce facing central halo (restrained so terminator stays dramatic!)
+  vec3 toCenter = normalize(-vPlanetWPos);
+  float innerBounce = pow(clamp(dot(Np, toCenter), 0.0, 1.0), 2.6) * 0.16;
+  stoneLight += vec3(0.92, 0.74, 0.42) * innerBounce;
+  diffuseColor.rgb *= mix(vec3(1.0), stoneLight, uArmillary * 0.96);
 }`)
         .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
   vec3 Np = normalize(vPlanetWNormal);
   vec3 vDir = normalize(cameraPosition - vPlanetWPos);
-  float rim = pow(1.0 - clamp(abs(dot(Np, vDir)), 0.0, 1.0), 2.3);
+  float ndotv = clamp(abs(dot(Np, vDir)), 0.0, 1.0);
+  float rim = pow(1.0 - ndotv, 3.6);
   if (uArmillary > 0.01) {
     vec3 toCenter = normalize(-vPlanetWPos);
-    float centerGlow = clamp(dot(Np, toCenter), 0.0, 1.0);
-    float oculusTop = clamp(dot(Np, normalize(vec3(0.2, 0.95, 0.2))), 0.0, 1.0);
-    totalEmissiveRadiance += (vec3(1.00, 0.84, 0.50) * pow(centerGlow, 1.35) * 0.34 + vec3(1.00, 0.92, 0.68) * rim * (0.32 + 0.68 * oculusTop) * 0.44) * uArmillary;
+    float centerGlow = pow(clamp(dot(Np, toCenter), 0.0, 1.0), 3.2);
+    float oculusTop = smoothstep(0.05, 0.85, dot(Np, normalize(vec3(-0.22, 0.92, 0.32))));
+    // Whisper-thin cool sky-rim on top + restrained warm amber grazing rim facing central halo
+    totalEmissiveRadiance += (vec3(0.95, 0.78, 0.44) * centerGlow * 0.12
+                            + vec3(0.84, 0.92, 0.96) * rim * oculusTop * 0.22
+                            + vec3(0.94, 0.80, 0.52) * rim * centerGlow * 0.18) * uArmillary;
+    // Perceptual Hysteresis afterimage (5-8s decay): razor-thin whisper-faint copperplate meridian/parallel hairlines + negative-refraction shadow whisper
+    if (uHysteresis > 0.004) {
+      float latH = asin(clamp(Np.y, -1.0, 1.0));
+      float lonH = atan(Np.z, Np.x) + uHolonomyPhase * 0.45;
+      float poleTaper = smoothstep(1.38, 0.55, abs(latH));
+      float merLine = exp(-pow(abs(fract((lonH / 6.2831853) * 16.0) - 0.5) / 0.011, 2.0)) * poleTaper;
+      float parLine = exp(-pow(abs(fract((latH / 3.14159265 + 0.5) * 10.0) - 0.5) / 0.011, 2.0));
+      float eqLine = exp(-pow(abs(latH) / 0.0085, 2.0));
+      float gridMask = max(max(merLine * 0.68, parLine * 0.62), eqLine * 0.92);
+      // Shimmers delicately along terminator & grazing silhouette, keeping stone texture clean and sharp
+      float grazeBoost = 0.22 + 0.78 * pow(1.0 - ndotv, 1.55);
+      vec3 copperLine = mix(vec3(0.92, 0.84, 0.64), vec3(0.80, 0.88, 0.96), 0.30);
+      // Negative-refraction indigo-platinum undertone strictly in shadowed hemisphere
+      float shadowSide = smoothstep(0.22, -0.50, dot(Np, normalize(vec3(-0.24, 0.90, 0.36))));
+      vec3 negRefr = vec3(0.18, 0.30, 0.52) * shadowSide * pow(1.0 - ndotv, 2.0) * 0.24;
+      totalEmissiveRadiance += (copperLine * gridMask * grazeBoost * 0.18 + negRefr) * uHysteresis * uArmillary;
+    }
   }
   if (uUnfiltered > 0.01) {
-    totalEmissiveRadiance += vec3(0.62, 0.48, 0.24) * rim * uUnfiltered * mix(0.42, 0.85, uThemeDark);
+    totalEmissiveRadiance += vec3(0.62, 0.48, 0.24) * pow(1.0 - ndotv, 2.2) * uUnfiltered * mix(0.45, 0.88, uThemeDark);
   }
 }`);
     };
@@ -1267,7 +1493,7 @@ if (uArmillary > 0.01) {
     holder.add(pMesh);
 
     const veilMesh = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(sp.pRad * 1.36, 40, 28)),
+      trackGeo(new THREE.SphereGeometry(sp.pRad * 1.82, 48, 32)),
       createHyperbolicVeilMaterial(new THREE.Color(sp.hexM))
     );
     veilMesh.renderOrder = 4;
@@ -1315,16 +1541,31 @@ if (uArmillary > 0.01) {
     if (sp.hasCompanion) {
       const compBundle = buildWeatheredStoneBundle("#bcc6be", "#838e86", "#49534b", 9.9);
       const compMat = trackMat(new THREE.MeshStandardMaterial({
+        color: new THREE.Color("#cfd8d0"),
         map: compBundle.albedoTex,
         bumpMap: compBundle.bumpTex,
-        bumpScale: 0.24,
-        roughness: 0.86,
-        metalness: 0.05,
-        emissive: new THREE.Color("#2a302b"),
-        emissiveIntensity: 0.26,
+        bumpScale: 0.45,
+        roughness: 0.88,
+        metalness: 0.04,
+        envMapIntensity: 0.08,
+        emissive: new THREE.Color("#101511"),
+        emissiveIntensity: 0.03,
+        fog: false,
         transparent: true,
         opacity: 1.0,
       }));
+      loadCathedralAssetTex("planet_sage_stone.webp", {
+        srgb: true,
+        wrapS: THREE.RepeatWrapping,
+        wrapT: THREE.ClampToEdgeWrapping,
+        onLoad: (tex) => { compMat.map = tex; compMat.needsUpdate = true; },
+      });
+      loadCathedralAssetTex("planet_sage_stone_normal.webp", {
+        srgb: false,
+        wrapS: THREE.RepeatWrapping,
+        wrapT: THREE.ClampToEdgeWrapping,
+        onLoad: (ntex) => { compMat.normalMap = ntex; compMat.normalScale = new THREE.Vector2(1.2, 1.2); compMat.bumpMap = null; compMat.needsUpdate = true; },
+      });
       const compMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(sp.pRad * 0.34, 32, 24)), compMat);
       compMesh.position.set(sp.pRad * 0.94, -sp.pRad * 0.44, -sp.pRad * 0.58);
       hwGroup.add(compMesh);
@@ -1353,7 +1594,7 @@ if (uArmillary > 0.01) {
   let dustMotesPoints = null;
   let rotundaFloorMesh = null;
   const mirrorRT = showOrrery
-    ? new THREE.WebGLRenderTarget(512, 512, {
+    ? new THREE.WebGLRenderTarget(1024, 1024, {
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         format: THREE.RGBAFormat,
@@ -1392,95 +1633,140 @@ if (uArmillary > 0.01) {
     const wallTex = buildRotundaWallTexture();
     const domeTex = buildRotundaDomeTexture();
 
-    const rotundaFloorMat = trackMat(new THREE.MeshStandardMaterial({
-      map: floorTexBundle.albedoTex,
-      roughnessMap: floorTexBundle.roughTex,
-      roughness: 0.94,
-      metalness: 0.06,
-      envMapIntensity: 0.10,
-      emissive: new THREE.Color("#0a0c10"),
-      emissiveIntensity: 0.04,
+    // Dedicated Energy-Conserving Real-Time Planar Mirror Polished Marble ShaderMaterial
+    // Uses true mix(marbleBase, mirrorSample, fresnelRefl) so dark scholars, arches & bronze machinery cast crisp dark reflections!
+    const rotundaFloorMat = trackMat(new THREE.ShaderMaterial({
+      uniforms: {
+        uArmillary: sharedUniforms.uArmillary,
+        uDescentFade: sharedUniforms.uDescentFade,
+        uGlobeRadius: sharedUniforms.uGlobeRadius,
+        uThemeDark: sharedUniforms.uThemeDark,
+        uFloorMap: { value: floorTexBundle.albedoTex },
+        uMirrorTex: mirrorUniforms.uMirrorTex,
+        uMirrorMatrix: mirrorUniforms.uMirrorMatrix,
+        uMirrorStrength: mirrorUniforms.uMirrorStrength,
+        uHysteresis: sharedUniforms.uHysteresis,
+        uHolonomyPhase: sharedUniforms.uHolonomyPhase,
+      },
+      vertexShader: `
+        uniform mat4 uMirrorMatrix;
+        varying vec2 vUv;
+        varying vec3 vFloorWPos;
+        varying vec4 vMirrorProj;
+        void main() {
+          vUv = uv;
+          vec4 wPos = modelMatrix * vec4(position, 1.0);
+          vFloorWPos = wPos.xyz;
+          vMirrorProj = uMirrorMatrix * wPos;
+          gl_Position = projectionMatrix * viewMatrix * wPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uArmillary;
+        uniform float uDescentFade;
+        uniform float uGlobeRadius;
+        uniform float uThemeDark;
+        uniform sampler2D uFloorMap;
+        uniform sampler2D uMirrorTex;
+        uniform float uMirrorStrength;
+        uniform float uHysteresis;
+        uniform float uHolonomyPhase;
+        varying vec2 vUv;
+        varying vec3 vFloorWPos;
+        varying vec4 vMirrorProj;
+        void main() {
+          float vis = smoothstep(0.06, 0.90, uArmillary) * uDescentFade;
+          if (vis < 0.01) discard;
+
+          float rNorm = length(vFloorWPos.xz) / max(1.0, uGlobeRadius * 10.6);
+          float ang = atan(vFloorWPos.z, vFloorWPos.x);
+          vec3 V = normalize(cameraPosition - vFloorWPos);
+          float ndotv = clamp(abs(V.y), 0.0, 1.0);
+
+          // 1. Cut-marble slab joints, natural veining & delicate engraved astrolabe floor geometry
+          float radJoint = smoothstep(0.0085, 0.0, abs(fract(ang / 0.26179938) - 0.5));
+          float ringJoint = smoothstep(0.0065, 0.0, abs(fract(rNorm * 6.0) - 0.5));
+          float slabGrout = 1.0 - max(radJoint, ringJoint) * 0.26;
+          float v1 = sin(vFloorWPos.x * 0.18 + vFloorWPos.z * 0.14 + sin(vFloorWPos.x * 0.07 - vFloorWPos.z * 0.09) * 3.2);
+          float v2 = sin(vFloorWPos.x * 0.42 - vFloorWPos.z * 0.34 + v1 * 1.6);
+          float vein = 0.88 + 0.12 * smoothstep(0.58, 0.96, abs(v1)) + 0.06 * smoothstep(0.72, 0.98, abs(v2));
+          float astroCircle = smoothstep(0.006, 0.0, abs(fract(rNorm * 4.5 + 0.12) - 0.5)) * smoothstep(0.30, 0.54, rNorm);
+          float astroArc = smoothstep(0.008, 0.0, abs(sin(ang * 6.0 + rNorm * 8.5))) * smoothstep(0.34, 0.62, rNorm) * (1.0 - smoothstep(0.76, 0.95, rNorm));
+          float engraving = 1.0 - max(astroCircle, astroArc * 0.55) * 0.28;
+
+          // 2. 8964.jpg marble color field: luminous warm sunlit gold central pool -> icy cool slate-blue polished marble perimeter
+          float poolMask = exp(-pow(rNorm / 0.36, 2.3));
+          float innerHot = exp(-pow(rNorm / 0.22, 2.0));
+          float traceryDapple = 0.92 + 0.08 * cos(ang * 16.0);
+          vec3 coolSlateMarble = mix(vec3(0.15, 0.27, 0.38), vec3(0.08, 0.15, 0.22), smoothstep(0.42, 0.92, rNorm));
+          vec3 warmGoldPool = vec3(0.92, 0.75, 0.42) * traceryDapple + vec3(0.22, 0.16, 0.07) * innerHot;
+          vec3 marbleBase = mix(coolSlateMarble, warmGoldPool, clamp(poolMask * 1.08, 0.0, 1.0));
+          vec3 texHint = texture2D(uFloorMap, vUv).rgb;
+          marbleBase = mix(marbleBase, marbleBase * (0.65 + 0.55 * texHint), 0.32);
+
+          // Contact ambient occlusion around central mechanism pit & outer rotunda colonnade wall base
+          float pitAO = mix(0.32, 1.0, smoothstep(0.16, 0.28, rNorm));
+          float wallAO = mix(1.0, 0.44, smoothstep(0.78, 0.98, rNorm));
+          marbleBase *= slabGrout * vein * engraving * pitAO * wallAO;
+
+          // 3. Real-Time Planar Mirror Reflection blended via physical Schlick Fresnel (mix() preserves crisp dark silhouettes!)
+          float fresnel = 0.28 + 0.56 * pow(1.0 - ndotv, 1.85);
+          // Stronger mirror reflection on icy cool blue marble perimeter, warm diffuse pool right under plinth
+          float reflMix = fresnel * mix(0.48, 0.80, smoothstep(0.22, 0.44, rNorm));
+          vec3 finalCol = marbleBase;
+
+          if (uMirrorStrength > 0.005 && vMirrorProj.w > 0.001) {
+            float microRipple = sin(vFloorWPos.x * 0.32 + vFloorWPos.z * 0.26) * 0.0008;
+            // Perceptual Hysteresis: gentle reflection-angle shear drift decaying back to true planar reflection
+            vec2 hystShift = vec2(
+              sin(uHolonomyPhase + rNorm * 4.2) * 0.015 + cos(ang * 2.0) * 0.006,
+              cos(uHolonomyPhase - ang * 1.5) * 0.008
+            ) * uHysteresis;
+            vec2 mUV = (vMirrorProj.xy / vMirrorProj.w) + vec2(microRipple, microRipple * 0.5) + hystShift;
+            float inBounds = smoothstep(0.0, 0.02, mUV.x) * smoothstep(1.0, 0.98, mUV.x)
+                           * smoothstep(0.0, 0.02, mUV.y) * smoothstep(1.0, 0.98, mUV.y);
+            if (inBounds > 0.001) {
+              // Subtle anisotropic vertical polished-marble blur (7-tap kernel)
+              float blurX = mix(0.0005, 0.0013, smoothstep(0.18, 0.85, rNorm));
+              float blurY = blurX * 2.6;
+              vec3 mSum = texture2D(uMirrorTex, clamp(mUV, 0.002, 0.998)).rgb * 0.34;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2(0.0,  blurY), 0.002, 0.998)).rgb * 0.15;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2(0.0, -blurY), 0.002, 0.998)).rgb * 0.15;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2( blurX,  blurY * 0.7), 0.002, 0.998)).rgb * 0.09;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2(-blurX,  blurY * 0.7), 0.002, 0.998)).rgb * 0.09;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2( blurX, -blurY * 0.7), 0.002, 0.998)).rgb * 0.09;
+              mSum += texture2D(uMirrorTex, clamp(mUV + vec2(-blurX, -blurY * 0.7), 0.002, 0.998)).rgb * 0.09;
+              // Gentle filmic curve preserving crisp dark scholar & gothic arch reflections without blowing out highlights
+              mSum = max(mSum, vec3(0.0)) / (vec3(1.0) + mSum * 0.45);
+              vec3 mirrorTint = mix(vec3(1.02, 0.90, 0.66), vec3(0.68, 0.84, 0.96), smoothstep(0.24, 0.46, rNorm));
+              vec3 reflected = mSum * mirrorTint * wallAO;
+              finalCol = mix(marbleBase, reflected, reflMix * uMirrorStrength * inBounds);
+            }
+          }
+
+          // 4. Concentric inlaid dark-bronze floor tracks + warm sunlit golden floor bounce near plinth
+          float brassTrack = exp(-pow((rNorm - 0.48) / 0.0032, 2.0))
+                           + exp(-pow((rNorm - 0.64) / 0.0032, 2.0))
+                           + exp(-pow((rNorm - 0.84) / 0.0032, 2.0));
+          finalCol = mix(finalCol, vec3(0.14, 0.11, 0.07) + vec3(0.24, 0.18, 0.09) * fresnel, clamp(brassTrack * 0.85, 0.0, 0.9));
+          finalCol += vec3(0.28, 0.21, 0.09) * innerHot * (0.65 + 0.35 * fresnel);
+
+          if (uHysteresis > 0.004) {
+            // Whisper-faint copperplate astrolabe hairline resonance + subtle negative-refraction shadow sheen
+            float hystRing = exp(-pow(abs(fract(rNorm * 6.0 + uHolonomyPhase * 0.08) - 0.5) / 0.0085, 2.0)) * smoothstep(0.26, 0.55, rNorm);
+            float hystRad = exp(-pow(abs(fract((ang + uHolonomyPhase * 0.25) / 0.392699) - 0.5) / 0.0095, 2.0)) * smoothstep(0.30, 0.58, rNorm);
+            vec3 negRefrTint = vec3(0.12, 0.22, 0.40) * (1.0 - poolMask) * (0.20 + 0.80 * fresnel) * 0.14;
+            vec3 hystEtch = vec3(0.88, 0.83, 0.70) * max(hystRing * 0.85, hystRad * 0.55) * 0.095;
+            finalCol += (negRefrTint + hystEtch) * uHysteresis;
+          }
+          finalCol *= mix(1.0, 0.82, uThemeDark);
+          gl_FragColor = vec4(finalCol, vis);
+        }
+      `,
       transparent: true,
-      opacity: 1.0,
+      depthWrite: true,
       side: THREE.FrontSide,
     }));
-    // Polished-marble specular reflection pool under the central planet + cool bluestone Fresnel perimeter
-    rotundaFloorMat.customProgramCacheKey = () => "cathedral_marble_floor_sheen_v3";
-    rotundaFloorMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uGlobeRadius = sharedUniforms.uGlobeRadius;
-      shader.uniforms.uThemeDark = sharedUniforms.uThemeDark;
-      shader.uniforms.uKeyLightDir = sharedUniforms.uKeyLightDir;
-      shader.uniforms.uMirrorTex = mirrorUniforms.uMirrorTex;
-      shader.uniforms.uMirrorMatrix = mirrorUniforms.uMirrorMatrix;
-      shader.uniforms.uMirrorStrength = mirrorUniforms.uMirrorStrength;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\nuniform mat4 uMirrorMatrix;\nvarying vec3 vFloorWPos;\nvarying vec4 vMirrorProj;`)
-        .replace("#include <project_vertex>", `#include <project_vertex>\nvFloorWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvMirrorProj = uMirrorMatrix * vec4(vFloorWPos, 1.0);`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\nuniform float uGlobeRadius;\nuniform float uThemeDark;\nuniform vec3 uKeyLightDir;\nuniform sampler2D uMirrorTex;\nuniform float uMirrorStrength;\nvarying vec3 vFloorWPos;\nvarying vec4 vMirrorProj;`)
-        .replace("#include <color_fragment>", `#include <color_fragment>
-{
-  float rNormC = length(vFloorWPos.xz) / max(1.0, uGlobeRadius * 10.6);
-  float angC = atan(vFloorWPos.z, vFloorWPos.x);
-  // 1. Radial & concentric cut-marble slab joints (24 radial sectors x 6 concentric rings)
-  float radJoint = smoothstep(0.012, 0.0, abs(fract(angC / 0.26179938) - 0.5));
-  float ringJoint = smoothstep(0.009, 0.0, abs(fract(rNormC * 6.0) - 0.5));
-  float slabGrout = 1.0 - max(radJoint, ringJoint) * 0.22;
-  // 2. Natural marble veining + delicate astrolabe floor engravings across cool-blue stone
-  float v1 = sin(vFloorWPos.x * 0.22 + vFloorWPos.z * 0.17 + sin(vFloorWPos.x * 0.09 - vFloorWPos.z * 0.11) * 3.1);
-  float vein = 0.90 + 0.10 * smoothstep(0.68, 0.96, abs(v1));
-  float astroCircle = smoothstep(0.008, 0.0, abs(fract(rNormC * 4.5 + 0.12) - 0.5)) * smoothstep(0.32, 0.55, rNormC);
-  float astroArc = smoothstep(0.010, 0.0, abs(sin(angC * 6.0 + rNormC * 9.0))) * smoothstep(0.35, 0.60, rNormC) * (1.0 - smoothstep(0.75, 0.95, rNormC));
-  float engraving = 1.0 - max(astroCircle, astroArc * 0.65) * 0.24;
-  // 3. Soft planar-reflection approximation: dark reflections of the 12 perimeter arches & central orrery pit
-  float archReflMask = smoothstep(0.60, 0.98, rNormC) * (0.5 + 0.5 * cos(angC * 12.0 + 3.14159));
-  float pitContactAO = mix(0.54, 1.0, smoothstep(0.22, 0.38, rNormC));
-  float orreryRefl = exp(-pow((rNormC - 0.34) / 0.12, 2.0)) * (0.14 + 0.08 * cos(angC * 6.0));
-  vec3 coolMarbleTint = mix(vec3(1.26, 1.08, 0.72), vec3(0.38, 0.49, 0.60), smoothstep(0.28, 0.70, rNormC));
-  float outerDarken = mix(1.04, 0.42, smoothstep(0.30, 0.84, rNormC));
-  diffuseColor.rgb *= coolMarbleTint * outerDarken * slabGrout * vein * engraving * pitContactAO * (1.0 - archReflMask * 0.32 - orreryRefl);
-}`)
-        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-{
-  vec3 V = normalize(cameraPosition - vFloorWPos);
-  float fresnel = pow(1.0 - clamp(abs(V.y), 0.0, 1.0), 2.1);
-  float rNorm = length(vFloorWPos.xz) / max(1.0, uGlobeRadius * 10.6);
-  float ang = atan(vFloorWPos.z, vFloorWPos.x);
-  // Broad luminous creamy-gold sunlit reflection pool around central pit + soft pale slate-silver marble perimeter (8964.jpg)
-  float oculusPool = exp(-pow(rNorm / 0.43, 2.0));
-  float innerGlow = exp(-pow(rNorm / 0.25, 2.0));
-  float traceryDapple = 0.90 + 0.10 * cos(ang * 16.0);
-  float archMask = 1.0 - smoothstep(0.64, 0.96, rNorm) * (0.5 + 0.5 * cos(ang * 12.0 + 3.14159)) * 0.32;
-  float brassTrack = exp(-pow((rNorm - 0.56) / 0.005, 2.0))
-                   + exp(-pow((rNorm - 0.75) / 0.005, 2.0))
-                   + exp(-pow((rNorm - 0.92) / 0.005, 2.0));
-  vec3 warmPool = (vec3(1.28, 1.06, 0.62) * oculusPool * traceryDapple + vec3(1.26, 0.98, 0.48) * innerGlow)
-                * (0.64 + 0.34 * fresnel) * mix(0.84, 0.52, uThemeDark);
-  vec3 coolReflect = vec3(0.20, 0.29, 0.38) * fresnel * smoothstep(0.30, 0.80, rNorm) * archMask * mix(0.38, 0.26, uThemeDark);
-  vec3 brassSheen = vec3(0.84, 0.66, 0.34) * brassTrack * (0.18 + 0.52 * fresnel) * mix(0.24, 0.20, uThemeDark);
-  // Real-time half-res planar mirror reflection (5-tap soft marble-polish blur + Fresnel)
-  vec3 realMirror = vec3(0.0);
-  if (uMirrorStrength > 0.005 && vMirrorProj.w > 0.001) {
-    vec2 mUV = vMirrorProj.xy / vMirrorProj.w;
-    float inBounds = smoothstep(0.0, 0.04, mUV.x) * smoothstep(1.0, 0.96, mUV.x)
-                   * smoothstep(0.0, 0.04, mUV.y) * smoothstep(1.0, 0.96, mUV.y);
-    if (inBounds > 0.001) {
-      float blurRad = mix(0.00055, 0.00125, smoothstep(0.18, 0.85, rNorm));
-      vec3 mSum = texture2D(uMirrorTex, mUV).rgb * 0.48;
-      mSum += texture2D(uMirrorTex, clamp(mUV + vec2( blurRad,  blurRad * 0.65), 0.002, 0.998)).rgb * 0.13;
-      mSum += texture2D(uMirrorTex, clamp(mUV + vec2(-blurRad,  blurRad * 0.65), 0.002, 0.998)).rgb * 0.13;
-      mSum += texture2D(uMirrorTex, clamp(mUV + vec2( blurRad * 0.65, -blurRad), 0.002, 0.998)).rgb * 0.13;
-      mSum += texture2D(uMirrorTex, clamp(mUV + vec2(-blurRad * 0.65, -blurRad), 0.002, 0.998)).rgb * 0.13;
-      // Crisp high-contrast vertical reflection on dark polished slate-indigo marble
-      mSum = pow(max(mSum, vec3(0.0)), vec3(1.24)) / (vec3(1.0) + mSum * 0.42);
-      float mirrorWeight = uMirrorStrength * inBounds * (0.42 + 0.68 * fresnel) * mix(0.90, 0.64, uThemeDark);
-      vec3 stoneReflTint = mix(vec3(1.02, 0.94, 0.76), vec3(0.68, 0.78, 0.88), smoothstep(0.26, 0.68, rNorm));
-      realMirror = mSum * stoneReflTint * mirrorWeight;
-    }
-  }
-  totalEmissiveRadiance += warmPool + coolReflect + brassSheen + realMirror;
-}`);
-    };
 
     function attachRotundaChiaroscuroShader(mat, keyTag, opts = {}) {
       const grazeStrength = opts.grazeStrength ?? 0.34;
@@ -1523,21 +1809,24 @@ varying vec3 vCatWNorm;`)
   float h01 = clamp((vCatWPos.y - uPlinthY) / max(1.0, uDomeTopY - uPlinthY), 0.0, 1.0);
   float rHoriz = length(vCatWPos.xz);
   float oculusProx = exp(-pow(max(0.0, rHoriz - uOculusR * 0.85) / max(1.0, uFloorR * 0.42), 2.0)) * smoothstep(0.45, 0.96, h01);
-  // Painterly 8964.jpg tonal hierarchy: rich cool-grey lower arcade + deep warm-ochre upper dome (preserving dark lancet doors & medallions)
-  float chiaroscuro = mix(uShadowFloor, 1.08, smoothstep(0.04, 0.86, h01)) + oculusProx * 0.16;
-  float floorAO = mix(0.76, 1.0, smoothstep(0.0, 0.14, h01));
-  float corniceAO = 1.0 - 0.24 * exp(-pow((h01 - 0.68) / 0.036, 2.0));
+  // Dramatic 8964.jpg chiaroscuro: deep cool slate-blue lower arcade + warm aged ochre dome + strong architectural AO
+  float chiaroscuro = mix(uShadowFloor, 1.06, smoothstep(0.06, 0.84, h01)) + oculusProx * 0.18;
+  float floorAO = mix(0.58, 1.0, smoothstep(0.0, 0.16, h01));
+  float corniceAO = 1.0 - 0.42 * exp(-pow((h01 - 0.68) / 0.038, 2.0));
   float bayAng = atan(vCatWPos.z, vCatWPos.x);
-  float pilasterAO = 1.0 - 0.16 * pow(0.5 + 0.5 * cos(bayAng * 12.0), 4.0) * smoothstep(0.82, 0.55, h01);
-  float grain = 0.95 + 0.05 * sin(vCatWPos.x * 0.95 + vCatWPos.y * 1.15) * cos(vCatWPos.z * 0.90 - vCatWPos.y * 0.85);
+  float pilasterAO = 1.0 - 0.32 * pow(0.5 + 0.5 * cos(bayAng * 12.0), 3.6) * smoothstep(0.86, 0.52, h01);
+  float ribAO = 1.0 - 0.24 * pow(0.5 + 0.5 * cos(bayAng * 12.0), 5.0) * smoothstep(0.60, 0.92, h01);
+  float grain = 0.94 + 0.06 * sin(vCatWPos.x * 0.95 + vCatWPos.y * 1.15) * cos(vCatWPos.z * 0.90 - vCatWPos.y * 0.85);
   vec3 radialDir = normalize(vec3(vCatWPos.x, 0.0, vCatWPos.z) + vec3(1e-4));
-  // 8964.jpg warm-ochre dome vs cool slate-grey arcade with natural corner vignetting
-  float rightSideSun = smoothstep(-0.35, 0.65, radialDir.x * 0.78 + radialDir.z * 0.35);
-  float azShade = mix(0.66, 1.16, rightSideSun * (0.42 + 0.58 * h01));
-  vec3 coolLeftArcade = vec3(0.88, 0.93, 0.99);
-  vec3 warmRightDome = vec3(1.14, 0.98, 0.76);
-  vec3 coolRecessTint = mix(coolLeftArcade, warmRightDome, smoothstep(0.36, 0.78, h01) * (0.48 + 0.52 * rightSideSun));
-  diffuseColor.rgb *= chiaroscuro * floorAO * corniceAO * pilasterAO * grain * azShade * coolRecessTint;
+  // 8964.jpg diagonal warm sunlight falling from upper-left to lower-right + deep shadowed flank alcoves
+  float sideLight = smoothstep(-0.55, 0.75, radialDir.x * 0.55 - radialDir.z * 0.45);
+  float azShade = mix(0.56, 1.18, sideLight * (0.38 + 0.62 * h01));
+  vec3 coolArcade = vec3(0.68, 0.80, 0.92);
+  vec3 warmDome = vec3(1.16, 0.96, 0.70);
+  vec3 coolRecessTint = mix(coolArcade, warmDome, smoothstep(0.38, 0.76, h01) * (0.45 + 0.55 * sideLight));
+  // Subtle cool sky-blue bounce right around the oculus rim
+  vec3 oculusCool = mix(vec3(1.0), vec3(0.86, 0.95, 1.04), oculusProx * 0.45);
+  diffuseColor.rgb *= chiaroscuro * floorAO * corniceAO * pilasterAO * ribAO * grain * azShade * coolRecessTint * oculusCool;
 }`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
@@ -1552,15 +1841,10 @@ varying vec3 vCatWNorm;`)
   float topSun = clamp(dot(N, normalize(vec3(L.x * 0.4, 0.92, L.z * 0.4))) * 0.5 + 0.5, 0.0, 1.0);
   vec3 goldGraze = mix(vec3(0.98, 0.82, 0.48), vec3(1.0, 0.86, 0.56), uThemeDark);
   totalEmissiveRadiance += goldGraze * (fresnel * topSun * uGrazeStrength * (0.35 + 0.65 * h01) + oculusRimGlow * uOculusWarmth);
-  // Physically-grounded albedo-multiplied GI bounce: lifts sunlit plaster & ochre dome while keeping dark lancet doors & medallions crisp!
-  vec3 giLower = mix(vec3(0.50, 0.55, 0.62), vec3(0.22, 0.25, 0.30), uThemeDark);
-  vec3 giUpper = mix(vec3(0.68, 0.56, 0.38), vec3(0.30, 0.24, 0.18), uThemeDark);
-  totalEmissiveRadiance += diffuseColor.rgb * mix(giLower, giUpper, smoothstep(0.34, 0.80, h01)) * 0.58;
-  // Subtle clean atmospheric depth without milky veil
-  float camDist = length(cameraPosition - vCatWPos);
-  float aerialHaze = smoothstep(105.0, 230.0, camDist) * mix(0.055, 0.04, uThemeDark);
-  vec3 hazeCol = mix(vec3(0.68, 0.65, 0.58), vec3(0.22, 0.24, 0.28), uThemeDark);
-  totalEmissiveRadiance += hazeCol * aerialHaze * (0.35 + 0.45 * h01);
+  // Restrained albedo-multiplied GI bounce: preserves deep lancet shadows while giving warm dome volume
+  vec3 giLower = mix(vec3(0.16, 0.22, 0.30), vec3(0.10, 0.14, 0.20), uThemeDark);
+  vec3 giUpper = mix(vec3(0.44, 0.34, 0.20), vec3(0.22, 0.17, 0.11), uThemeDark);
+  totalEmissiveRadiance += diffuseColor.rgb * mix(giLower, giUpper, smoothstep(0.36, 0.80, h01)) * 0.28;
 }`);
       };
     }
@@ -1568,47 +1852,65 @@ varying vec3 vCatWNorm;`)
     const rotundaWallMat = trackMat(new THREE.MeshStandardMaterial({
       map: wallTex,
       bumpMap: brushedBronzeBump,
-      bumpScale: 0.14,
-      roughness: 0.92,
+      bumpScale: 0.18,
+      roughness: 0.94,
       metalness: 0.02,
-      emissive: new THREE.Color("#1e1c1a"),
-      emissiveIntensity: 0.05,
+      envMapIntensity: 0.12,
+      emissive: new THREE.Color("#0a0f14"),
+      emissiveIntensity: 0.03,
+      fog: false,
       transparent: true,
       opacity: 1.0,
       side: THREE.BackSide,
     }));
-    attachRotundaChiaroscuroShader(rotundaWallMat, "wall", { grazeStrength: 0.24, shadowFloor: 0.52, oculusWarmth: 0.12, isBackSide: true });
+    attachRotundaChiaroscuroShader(rotundaWallMat, "wall", { grazeStrength: 0.22, shadowFloor: 0.16, oculusWarmth: 0.10, isBackSide: true });
 
     const rotundaDomeMat = trackMat(new THREE.MeshStandardMaterial({
       map: domeTex,
-      roughness: 0.86,
-      metalness: 0.03,
-      emissive: new THREE.Color("#261f16"),
-      emissiveIntensity: 0.06,
+      roughness: 0.90,
+      metalness: 0.02,
+      envMapIntensity: 0.14,
+      emissive: new THREE.Color("#16100a"),
+      emissiveIntensity: 0.04,
+      fog: false,
       transparent: true,
       opacity: 1.0,
       side: THREE.BackSide,
     }));
-    attachRotundaChiaroscuroShader(rotundaDomeMat, "dome", { grazeStrength: 0.30, shadowFloor: 0.56, oculusWarmth: 0.34, isBackSide: true });
+    attachRotundaChiaroscuroShader(rotundaDomeMat, "dome", { grazeStrength: 0.26, shadowFloor: 0.44, oculusWarmth: 0.28, isBackSide: true });
 
     const rotundaStoneMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#7f7970"),
+      color: new THREE.Color("#5a5c5c"),
       bumpMap: brushedBronzeBump,
-      bumpScale: 0.16,
-      roughness: 0.90,
+      bumpScale: 0.20,
+      roughness: 0.92,
       metalness: 0.02,
-      emissive: new THREE.Color("#18191c"),
-      emissiveIntensity: 0.04,
+      envMapIntensity: 0.12,
+      emissive: new THREE.Color("#0c1014"),
+      emissiveIntensity: 0.02,
+      fog: false,
       transparent: true,
       opacity: 1.0,
     }));
-    attachRotundaChiaroscuroShader(rotundaStoneMat, "stone", { grazeStrength: 0.22, shadowFloor: 0.46, oculusWarmth: 0.18, isBackSide: false });
+    attachRotundaChiaroscuroShader(rotundaStoneMat, "stone", { grazeStrength: 0.26, shadowFloor: 0.18, oculusWarmth: 0.16, isBackSide: false });
 
-    const rotundaOculusSkyMat = trackMat(new THREE.ShaderMaterial({
-      uniforms: {
-        uArmillary: sharedUniforms.uArmillary,
-        uDescentFade: sharedUniforms.uDescentFade,
+    const oculusSkyUniforms = {
+      uArmillary: sharedUniforms.uArmillary,
+      uDescentFade: sharedUniforms.uDescentFade,
+      uSkyTex: { value: null },
+      uHasSkyTex: { value: 0.0 },
+    };
+    loadCathedralAssetTex("oculus_sky_360.webp", {
+      srgb: true,
+      wrapS: THREE.RepeatWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      onLoad: (tex) => {
+        oculusSkyUniforms.uSkyTex.value = tex;
+        oculusSkyUniforms.uHasSkyTex.value = 1.0;
       },
+    });
+    const rotundaOculusSkyMat = trackMat(new THREE.ShaderMaterial({
+      uniforms: oculusSkyUniforms,
       vertexShader: `
         varying vec3 vLocalPos;
         void main() {
@@ -1619,15 +1921,24 @@ varying vec3 vCatWNorm;`)
       fragmentShader: `
         uniform float uArmillary;
         uniform float uDescentFade;
+        uniform sampler2D uSkyTex;
+        uniform float uHasSkyTex;
         varying vec3 vLocalPos;
         void main() {
           float vis = smoothstep(0.05, 0.85, uArmillary) * uDescentFade;
           if (vis < 0.01) discard;
-          float zenith = clamp((vLocalPos.y - 0.35) / 0.65, 0.0, 1.0);
-          vec3 rimCyan = vec3(1.18, 1.14, 0.96);
-          vec3 zenithSky = vec3(0.60, 0.79, 0.88);
-          vec3 col = mix(rimCyan, zenithSky, pow(zenith, 0.85));
-          gl_FragColor = vec4(col, vis * 0.98);
+          vec3 d = normalize(vLocalPos);
+          float zenith = clamp((d.y - 0.35) / 0.65, 0.0, 1.0);
+          vec3 fallbackCol = mix(vec3(0.68, 0.85, 0.94), vec3(0.26, 0.54, 0.78), pow(zenith, 0.68));
+          vec3 col = fallbackCol;
+          if (uHasSkyTex > 0.5) {
+            // Equirectangular 360 sky dome sampling mapped smoothly across the oculus hemisphere
+            float u = atan(d.z, d.x) / 6.2831853 + 0.5;
+            float v = clamp(0.15 + zenith * 0.82, 0.02, 0.98);
+            vec3 skySample = texture2D(uSkyTex, vec2(u, v)).rgb;
+            col = mix(fallbackCol, skySample * vec3(0.96, 1.00, 1.05), 0.92);
+          }
+          gl_FragColor = vec4(col, vis * 0.99);
         }
       `,
       transparent: true,
@@ -1647,11 +1958,18 @@ varying vec3 vCatWNorm;`)
     rotundaFloorMesh = rotundaFloor;
     rotundaGroup.add(rotundaFloor);
 
-    // Concentric Inlaid Gilded Brass Floor Rings
-    for (const ringFrac of [0.56, 0.75, 0.92]) {
+    // Concentric Inlaid Dark-Bronze Floor Rings (smooth matte dark bronze — zero grazing specular dash-aliasing)
+    const inlaidRingMat = trackMat(new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#141210"),
+      transparent: true,
+      opacity: 0.92,
+      fog: false,
+    }));
+    rotundaMaterials.push(inlaidRingMat);
+    for (const ringFrac of [0.48, 0.66]) {
       const inlaidRing = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(rotundaFloorR * ringFrac, 0.085, 8, 128)),
-        gildedBrassMat
+        trackGeo(new THREE.TorusGeometry(rotundaFloorR * ringFrac, 0.14, 8, 144)),
+        inlaidRingMat
       );
       inlaidRing.rotation.x = Math.PI * 0.5;
       inlaidRing.position.y = basePlinthY + 0.03;
@@ -1714,7 +2032,7 @@ varying vec3 vCatWNorm;`)
           float d = length(p);
           float bloom = exp(-d * d * 2.2) * smoothstep(1.0, 0.18, d);
           vec3 col = mix(vec3(0.98, 0.90, 0.72), vec3(0.92, 0.96, 0.96), exp(-d * d * 3.5));
-          gl_FragColor = vec4(col, bloom * vis * 0.11);
+          gl_FragColor = vec4(col, bloom * vis * 0.035);
         }
       `,
       transparent: true,
@@ -1909,6 +2227,156 @@ varying vec3 vCatWNorm;`)
       rotundaBays.push({ group: bayGrp, dirX: Math.cos(bayMid), dirZ: Math.sin(bayMid) });
     }
 
+    // 12 Real 3D Parallax-Occlusion-Mapped (POM) + Tangent-Normal Relit Carved Limestone Dome Medallions
+    const medallionSpecs = [
+      { key: "eye", color: "medallion_eye.webp", depth: "medallion_eye_depth.webp", normal: "medallion_eye_normal.webp" },
+      { key: "steed", color: "medallion_steed.webp", depth: "medallion_steed_depth.webp", normal: "medallion_steed_normal.webp" },
+      { key: "sun", color: "medallion_sun.webp", depth: "medallion_sun_depth.webp", normal: "medallion_sun_normal.webp" },
+    ];
+    const medallionMats = medallionSpecs.map((ms) => {
+      const mUniforms = {
+        uArmillary: sharedUniforms.uArmillary,
+        uDescentFade: sharedUniforms.uDescentFade,
+        uThemeDark: sharedUniforms.uThemeDark,
+        uKeyLightDir: sharedUniforms.uKeyLightDir,
+        uColorMap: { value: null },
+        uDepthMap: { value: null },
+        uNormalMap: { value: null },
+        uReady: { value: 0.0 },
+        uPomScale: { value: 0.052 },
+      };
+      let loadedParts = 0;
+      const markReady = () => {
+        loadedParts += 1;
+        if (loadedParts >= 3) mUniforms.uReady.value = 1.0;
+      };
+      loadCathedralAssetTex(ms.color, { srgb: true, onLoad: (t) => { mUniforms.uColorMap.value = t; markReady(); } });
+      loadCathedralAssetTex(ms.depth, { srgb: false, onLoad: (t) => { mUniforms.uDepthMap.value = t; markReady(); } });
+      loadCathedralAssetTex(ms.normal, { srgb: false, onLoad: (t) => { mUniforms.uNormalMap.value = t; markReady(); } });
+
+      const mat = trackMat(new THREE.ShaderMaterial({
+        uniforms: mUniforms,
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vWorldPos;
+          varying vec3 vNormalW;
+          varying vec3 vTangentW;
+          varying vec3 vBitangentW;
+          void main() {
+            vUv = uv;
+            vec4 wPos = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wPos.xyz;
+            mat3 m3 = mat3(modelMatrix);
+            vNormalW = normalize(m3 * vec3(0.0, 0.0, 1.0));
+            vTangentW = normalize(m3 * vec3(1.0, 0.0, 0.0));
+            vBitangentW = normalize(m3 * vec3(0.0, 1.0, 0.0));
+            gl_Position = projectionMatrix * viewMatrix * wPos;
+          }
+        `,
+        fragmentShader: `
+          uniform float uArmillary;
+          uniform float uDescentFade;
+          uniform float uThemeDark;
+          uniform vec3 uKeyLightDir;
+          uniform sampler2D uColorMap;
+          uniform sampler2D uDepthMap;
+          uniform sampler2D uNormalMap;
+          uniform float uReady;
+          uniform float uPomScale;
+          varying vec2 vUv;
+          varying vec3 vWorldPos;
+          varying vec3 vNormalW;
+          varying vec3 vTangentW;
+          varying vec3 vBitangentW;
+          void main() {
+            float vis = smoothstep(0.08, 0.90, uArmillary) * uDescentFade;
+            if (vis < 0.01 || uReady < 0.5) discard;
+            vec3 N = normalize(vNormalW);
+            vec3 T = normalize(vTangentW);
+            vec3 B = normalize(vBitangentW);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            // View direction in medallion tangent space for Parallax Occlusion Mapping (POM)
+            vec3 vTS = vec3(dot(V, T), dot(V, B), max(0.22, abs(dot(V, N))));
+            vec2 pDir = (vTS.xy / vTS.z) * uPomScale;
+
+            // 8-layer POM raymarch into carved stone relief heightfield
+            const float numLayers = 8.0;
+            float layerDepth = 1.0 / numLayers;
+            float currLayer = 0.0;
+            vec2 currUV = vUv;
+            vec2 dUV = pDir / numLayers;
+            float currH = 1.0 - texture2D(uDepthMap, currUV).r;
+            for (int stepIdx = 0; stepIdx < 8; stepIdx++) {
+              if (currLayer >= currH) break;
+              currUV -= dUV;
+              currH = 1.0 - texture2D(uDepthMap, clamp(currUV, 0.002, 0.998)).r;
+              currLayer += layerDepth;
+            }
+            // Linear interpolation with previous layer for smooth carved relief depth
+            vec2 prevUV = currUV + dUV;
+            float afterDepth = currH - currLayer;
+            float beforeDepth = (1.0 - texture2D(uDepthMap, clamp(prevUV, 0.002, 0.998)).r) - (currLayer - layerDepth);
+            float weight = clamp(afterDepth / max(0.0001, afterDepth - beforeDepth), 0.0, 1.0);
+            vec2 pomUV = clamp(mix(currUV, prevUV, weight), 0.0, 1.0);
+
+            vec4 texel = texture2D(uColorMap, pomUV);
+            if (texel.a < 0.12) discard;
+
+            float heightVal = texture2D(uDepthMap, pomUV).r;
+            vec3 nTS = normalize(texture2D(uNormalMap, pomUV).rgb * 2.0 - 1.0);
+            nTS.xy *= 1.35;
+            nTS = normalize(nTS);
+            vec3 Ndetail = normalize(T * nTS.x + B * nTS.y + N * nTS.z);
+
+            // Real-time architectural relighting: cool oculus key + warm golden dome bounce + carved groove AO
+            vec3 L_oculus = normalize(vec3(-0.20, 0.92, 0.34));
+            vec3 L_warm = normalize(vec3(0.0, -0.78, 0.0) - normalize(vWorldPos) * 0.45);
+            float diffOculus = clamp(dot(Ndetail, L_oculus) * 0.55 + 0.45, 0.0, 1.0);
+            float diffWarm = clamp(dot(Ndetail, L_warm), 0.0, 1.0);
+            float spec = pow(clamp(dot(Ndetail, normalize(L_oculus + V)), 0.0, 1.0), 28.0) * 0.22;
+            float grooveAO = mix(0.56, 1.06, smoothstep(0.08, 0.85, heightVal));
+
+            // Harmonize pale carved limestone & verdigris tint with the warm aged dome vault + carved recess rim shadow
+            float edgeDist = length(pomUV - vec2(0.5));
+            float rimRecess = mix(0.62, 1.0, smoothstep(0.49, 0.41, edgeDist));
+            vec3 baseStone = texel.rgb * vec3(0.74, 0.76, 0.66);
+            vec3 litCol = baseStone * (vec3(0.72, 0.80, 0.82) * diffOculus * 0.84 + vec3(0.96, 0.76, 0.46) * diffWarm * 0.36) * grooveAO * rimRecess;
+            litCol += vec3(0.98, 0.88, 0.66) * spec * heightVal * 0.85;
+            litCol *= mix(0.88, 0.68, uThemeDark);
+            gl_FragColor = vec4(litCol, texel.a * vis);
+          }
+        `,
+        transparent: true,
+        depthWrite: true,
+        side: THREE.FrontSide,
+      }));
+      rotundaMaterials.push(mat);
+      return mat;
+    });
+
+    const medallionGeo = trackGeo(new THREE.PlaneGeometry(radius * 2.35, radius * 2.35));
+    const medPhi = 0.42 * Math.PI * 0.5;
+    const medR = rotundaOculusR + (rotundaFloorR - rotundaOculusR) * Math.cos(medPhi) - 0.82;
+    const medY = rotundaCorniceY + (rotundaDomeTopY - rotundaCorniceY) * Math.sin(medPhi);
+    // Exact inward dome tangent normal at medPhi
+    const dRdPhi = -(rotundaFloorR - rotundaOculusR) * Math.sin(medPhi);
+    const dYdPhi = (rotundaDomeTopY - rotundaCorniceY) * Math.cos(medPhi);
+    for (let k = 0; k < bayCount; k++) {
+      const bayAng = (k / bayCount) * Math.PI * 2;
+      const bayNext = ((k + 1) / bayCount) * Math.PI * 2;
+      const bayMid = (bayAng + bayNext) * 0.5;
+      const cm = Math.cos(bayMid);
+      const sm = Math.sin(bayMid);
+      const medMesh = new THREE.Mesh(medallionGeo, medallionMats[k % medallionMats.length]);
+      medMesh.position.set(cm * medR, medY, sm * medR);
+      // Compute inward normal pointing into the cathedral interior & align up along meridian
+      const inNorm = new THREE.Vector3(-cm * dYdPhi, dRdPhi, -sm * dYdPhi).normalize();
+      const targetPt = medMesh.position.clone().add(inNorm);
+      medMesh.up.set(-cm * Math.sin(medPhi), Math.cos(medPhi), -sm * Math.sin(medPhi)).normalize();
+      medMesh.lookAt(targetPt);
+      rotundaBays[k].group.add(medMesh);
+    }
+
     // Restrained Volumetric Golden God-Ray Cones descending from the Oculus onto the Central Planet
     const godRayMat = trackMat(new THREE.ShaderMaterial({
       uniforms: {
@@ -1940,34 +2408,32 @@ varying vec3 vCatWNorm;`)
         void main() {
           float vis = smoothstep(0.08, 0.90, uArmillary) * uDescentFade;
           if (vis < 0.005) discard;
-          float edgeSoft = pow(clamp(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.0, 1.0), 1.35);
-          float vFade = smoothstep(0.0, 0.12, vUv.y) * smoothstep(0.88, 0.30, vUv.y);
-          float upperWarm = 0.78 + 0.34 * smoothstep(0.12, 0.74, vUv.y);
-          // Painterly sunlit cathedral shafts: tangible honey-gold volumetric air refraction across mid/lower hall (zero oculus blowout)
-          float s1 = 0.5 + 0.5 * sin(vUv.x * 12.56637 + uOceanTime * 0.08);
-          float s2 = 0.5 + 0.5 * sin(vUv.x * 31.41592 - uOceanTime * 0.05);
-          float streak = 0.48 + 0.36 * pow(s1, 1.8) + 0.16 * pow(s2, 2.2);
-          vec3 topIvory = vec3(1.0, 0.94, 0.78);
-          vec3 botAmber = vec3(0.94, 0.84, 0.60);
-          vec3 goldShaft = mix(botAmber, topIvory, smoothstep(0.10, 0.85, vUv.y));
-          float alpha = vis * edgeSoft * vFade * upperWarm * streak * mix(0.40, 0.26, uThemeDark);
+          float edgeSoft = pow(clamp(abs(dot(normalize(vNormalW), normalize(vViewDir))), 0.0, 1.0), 1.85);
+          float vFade = smoothstep(0.0, 0.16, vUv.y) * smoothstep(0.95, 0.32, vUv.y);
+          float upperWarm = 0.72 + 0.38 * smoothstep(0.15, 0.82, vUv.y);
+          // Discrete warm amber-gold Tyndall shafts streaming through the gothic oculus tracery
+          float s1 = 0.5 + 0.5 * sin(vUv.x * 18.84955 + uOceanTime * 0.06);
+          float s2 = 0.5 + 0.5 * sin(vUv.x * 37.69911 - uOceanTime * 0.04);
+          float streak = 0.24 + 0.52 * pow(s1, 2.8) + 0.24 * pow(s2, 3.2);
+          vec3 topIvory = vec3(1.0, 0.90, 0.66);
+          vec3 botAmber = vec3(0.86, 0.64, 0.32);
+          vec3 goldShaft = mix(botAmber, topIvory, smoothstep(0.08, 0.88, vUv.y));
+          float alpha = vis * edgeSoft * vFade * upperWarm * streak * mix(0.115, 0.132, uThemeDark);
           gl_FragColor = vec4(goldShaft * alpha, 1.0);
         }
       `,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     }));
 
-    // Slanted upper-left -> lower-right (\) cathedral sunbeams matching 8964.jpg
+    // Sleek discrete diagonal amber-gold Tyndall shafts positioned behind the center plane (zero milky wash over bronze arms!)
     const godRaySpecs = [
-      { topR: radius * 0.80, botR: radius * 2.15, h: radius * 13.2, pos: [-radius * 2.35, radius * 1.45, -radius * 0.55], rot: [0.06, 0.06, -0.32] },
-      { topR: radius * 0.92, botR: radius * 2.35, h: radius * 13.4, pos: [-radius * 0.85, radius * 1.55, -radius * 0.40], rot: [0.07, 0.02, -0.30] },
-      { topR: radius * 0.88, botR: radius * 2.28, h: radius * 13.2, pos: [radius * 0.65, radius * 1.50, -radius * 0.45], rot: [0.08, -0.04, -0.29] },
-      { topR: radius * 0.66, botR: radius * 1.82, h: radius * 12.6, pos: [radius * 2.15, radius * 1.40, -radius * 0.25], rot: [0.09, -0.08, -0.28] },
-      { topR: radius * 0.60, botR: radius * 1.70, h: radius * 12.4, pos: [-radius * 3.25, radius * 1.35, radius * 0.30], rot: [0.04, 0.10, -0.34] },
-      { topR: radius * 0.62, botR: radius * 1.75, h: radius * 12.5, pos: [radius * 3.25, radius * 1.30, radius * 0.45], rot: [0.08, -0.09, -0.27] },
+      { topR: radius * 0.42, botR: radius * 1.15, h: radius * 10.2, pos: [-radius * 3.05, radius * 0.82, -radius * 2.55], rot: [0.03, 0.06, -0.27] },
+      { topR: radius * 0.48, botR: radius * 1.26, h: radius * 10.5, pos: [-radius * 1.10, radius * 0.94, -radius * 3.05], rot: [0.03, 0.02, -0.25] },
+      { topR: radius * 0.46, botR: radius * 1.22, h: radius * 10.5, pos: [radius * 1.15, radius * 0.92, -radius * 3.00], rot: [0.03, -0.04, -0.23] },
+      { topR: radius * 0.40, botR: radius * 1.10, h: radius * 10.1, pos: [radius * 3.15, radius * 0.76, -radius * 2.40], rot: [0.04, -0.08, -0.21] },
     ];
     for (const gr of godRaySpecs) {
       const cone = new THREE.Mesh(
@@ -2063,7 +2529,7 @@ varying vec3 vCatWNorm;`)
 
     // Cinema Lighting Rig inside Rotunda (all dynamically scaled by wArm * descentFade):
     // 1. True 2048x2048 Shadow-Casting Oculus SpotLight (dramatic chiaroscuro key casting real shadows onto floor & walls)
-    oculusKeyLight = new THREE.SpotLight("#ffebd0", 4.4, radius * 32.0, Math.PI * 0.44, 0.54, 0.82);
+    oculusKeyLight = new THREE.SpotLight("#ffebd0", 4.4, radius * 32.0, Math.PI * 0.34, 0.64, 0.88);
     oculusKeyLight.position.set(-radius * 2.25, radius * 6.6, -radius * 0.85);
     oculusKeyLight.target.position.set(0, basePlinthY, 0);
     oculusKeyLight.castShadow = true;
@@ -2080,72 +2546,8 @@ varying vec3 vCatWNorm;`)
     warmFloorBounceLight.position.set(-radius * 0.5, basePlinthY + radius * 1.1, radius * 1.2);
     rotundaGroup.add(warmFloorBounceLight);
 
-    // 2b. Human Visitor Silhouettes on the Reflective Exhibition Floor (the essential 8964.jpg monumental scale anchor)
-    const visitorMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#26221e"),
-      roughness: 0.72,
-      metalness: 0.14,
-      emissive: new THREE.Color("#3a2f22"),
-      emissiveIntensity: 0.16,
-      transparent: true,
-      opacity: 1.0,
-    }));
-    const visitorShadowMat = trackMat(new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#182028"),
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-    }));
-    rotundaMaterials.push(visitorMat, visitorShadowMat);
-
-    const visitorBlueRobeMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#26496b"),
-      roughness: 0.68,
-      metalness: 0.10,
-      emissive: new THREE.Color("#162b42"),
-      emissiveIntensity: 0.24,
-      transparent: true,
-      opacity: 1.0,
-    }));
-    const visitorGoldCloakMat = trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#5c4a35"),
-      roughness: 0.62,
-      metalness: 0.14,
-      emissive: new THREE.Color("#4a3820"),
-      emissiveIntensity: 0.26,
-      transparent: true,
-      opacity: 1.0,
-    }));
-    // Warm sunlit golden top-edge rim highlight so foreground visitors integrate into the oculus light shafts
-    const attachVisitorRim = (mat, tag, rimBoost = 0.62) => {
-      mat.customProgramCacheKey = () => `cathedral_visitor_rim_v1_${tag}`;
-      mat.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", `#include <common>
-varying vec3 vVisWPos;
-varying vec3 vVisWNorm;`)
-          .replace("#include <project_vertex>", `#include <project_vertex>
-vVisWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vVisWNorm = normalize(mat3(modelMatrix) * objectNormal);`);
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", `#include <common>
-varying vec3 vVisWPos;
-varying vec3 vVisWNorm;`)
-          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-{
-  vec3 N = normalize(vVisWNorm);
-  vec3 V = normalize(cameraPosition - vVisWPos);
-  float rim = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.2);
-  float topSun = clamp(dot(N, normalize(vec3(-0.35, 0.90, -0.25))) * 0.5 + 0.5, 0.0, 1.0);
-  totalEmissiveRadiance += vec3(1.0, 0.86, 0.54) * rim * topSun * ${rimBoost.toFixed(2)};
-}`);
-      };
-    };
-    attachVisitorRim(visitorMat, "dark", 0.58);
-    attachVisitorRim(visitorBlueRobeMat, "blue", 0.52);
-    attachVisitorRim(visitorGoldCloakMat, "gold", 0.85);
-
-    const visitorReflectMat = trackMat(new THREE.ShaderMaterial({
+    // 2b. 16-View Hemispherical Impostor Robed Astronomer Scholars (Spherical Billboard + Dual-Ring Interpolation + Normal Relighting + Real Mirror Reflections)
+    const scholarShadowMat = trackMat(new THREE.ShaderMaterial({
       uniforms: {
         uArmillary: sharedUniforms.uArmillary,
         uDescentFade: sharedUniforms.uDescentFade,
@@ -2162,93 +2564,323 @@ varying vec3 vVisWNorm;`)
         uniform float uDescentFade;
         varying vec2 vUv;
         void main() {
-          float vis = smoothstep(0.10, 0.90, uArmillary) * uDescentFade;
-          if (vis < 0.01) discard;
-          float xDist = abs(vUv.x - 0.5) * 2.0;
-          float yFade = smoothstep(0.0, 0.88, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
-          float core = exp(-xDist * xDist * 4.5) * yFade;
-          gl_FragColor = vec4(0.08, 0.13, 0.18, core * vis * 0.34);
+          float vis = smoothstep(0.08, 0.90, uArmillary) * uDescentFade;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          // Soft radial Gaussian ambient-occlusion contact shadow with zero hard disk edge
+          float alpha = exp(-r2 * 4.4) * smoothstep(1.0, 0.18, r2) * 0.44 * vis;
+          gl_FragColor = vec4(0.04, 0.06, 0.09, alpha);
         }
       `,
       transparent: true,
       depthWrite: false,
     }));
-    rotundaMaterials.push(visitorBlueRobeMat, visitorGoldCloakMat, visitorReflectMat);
+    rotundaMaterials.push(scholarShadowMat);
 
-    const addVisitorSilhouette = (vx, vz, h, yaw = 0, opts = {}) => {
-      const vg = new THREE.Group();
-      vg.position.set(vx, basePlinthY, vz);
-      vg.rotation.y = yaw;
-      const bodyMat = opts.mat || visitorMat;
-
-      // Sculpted human silhouette profile (flared long gown/robe -> cinched waist -> natural shoulders -> slender neck)
-      const figProfile = [
-        new THREE.Vector2(0.01, 0.0),
-        new THREE.Vector2(h * 0.155, 0.0),
-        new THREE.Vector2(h * 0.125, h * 0.24),
-        new THREE.Vector2(h * 0.092, h * 0.46),
-        new THREE.Vector2(h * 0.068, h * 0.60), // slender waist
-        new THREE.Vector2(h * 0.108, h * 0.77), // shoulders
-        new THREE.Vector2(h * 0.088, h * 0.82),
-        new THREE.Vector2(h * 0.036, h * 0.85), // neck
-        new THREE.Vector2(h * 0.034, h * 0.88),
-      ];
-      const bodyGeo = trackGeo(new THREE.LatheGeometry(figProfile, 14));
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.scale.set(1.0, 1.0, 0.72); // natural front-to-back human depth
-      body.castShadow = true;
-      body.receiveShadow = true;
-      vg.add(body);
-
-      // Subtle sculpted head
-      const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(h * 0.056, 12, 10)), bodyMat);
-      head.scale.set(0.92, 1.12, 0.96);
-      head.position.y = h * 0.935;
-      head.castShadow = true;
-      vg.add(head);
-
-      // Optional raised arm pointing upward toward the colossal orrery
-      if (opts.pointing) {
-        const arm = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(h * 0.016, h * 0.022, h * 0.28, 6)), bodyMat);
-        arm.position.set(h * 0.13, h * 0.89, -h * 0.03);
-        arm.rotation.z = -0.52;
-        vg.add(arm);
-      }
-
-      // Optional scholar walking staff (matching 8964.jpg left scholar)
-      if (opts.staff) {
-        const staff = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(h * 0.009, h * 0.011, h * 0.96, 6)), patinatedBronzeMat);
-        staff.position.set(-h * 0.14, h * 0.48, h * 0.03);
-        staff.rotation.z = 0.06;
-        vg.add(staff);
-      }
-
-      // Soft vertical polished-marble reflection streak beneath feet + contact shadow
-      const sh = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(h * 0.11, 14)), visitorShadowMat);
-      sh.rotation.x = -Math.PI * 0.5;
-      sh.scale.set(0.85, 1.85, 1.0);
-      sh.rotation.z = -0.52;
-      sh.position.set(h * 0.12, 0.024, h * 0.08);
-      vg.add(sh);
-
-      const refl = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(h * 0.24, h * 0.62)), visitorReflectMat);
-      refl.rotation.x = -Math.PI * 0.5;
-      refl.position.set(0, 0.025, h * 0.34);
-      vg.add(refl);
-
-      rotundaGroup.add(vg);
+    // Shared 16-view (4x4) RGBA + tangent-space normal atlas pairs loaded once per character archetype
+    const scholarAtlasSets = {
+      dark: {
+        albedoFile: "scholar_dark_16view_atlas.webp",
+        normalFile: "scholar_dark_16view_normal.webp",
+        uAlbedo: { value: null },
+        uNormal: { value: null },
+        uReady: { value: 0.0 },
+        uHasNormal: { value: 0.0 },
+      },
+      warm: {
+        albedoFile: "scholar_warm_16view_atlas.webp",
+        normalFile: "scholar_warm_16view_normal.webp",
+        uAlbedo: { value: null },
+        uNormal: { value: null },
+        uReady: { value: 0.0 },
+        uHasNormal: { value: 0.0 },
+      },
     };
 
-    // Match 8964.jpg's iconic visitor grouping on the luminous reflective floor
-    addVisitorSilhouette(radius * 1.68, radius * 4.45, radius * 0.92, -0.35, { mat: visitorMat });                          // Foreground right-center tall dark-gowned woman
-    addVisitorSilhouette(radius * 3.15, radius * 3.65, radius * 0.72, -0.55, { mat: visitorGoldCloakMat });                 // Foreground far-right sunlit cloaked visitor
-    addVisitorSilhouette(-radius * 3.35, radius * 4.10, radius * 0.72, 0.45, { mat: visitorBlueRobeMat, staff: true });     // Foreground left scholar 1 in blue robe w/ staff
-    addVisitorSilhouette(-radius * 2.98, radius * 4.02, radius * 0.74, 0.35, { mat: visitorBlueRobeMat, pointing: true });  // Foreground left scholar 2 in blue robe pointing up
-    addVisitorSilhouette(-radius * 1.55, radius * 2.15, radius * 0.48, 0.20, { mat: visitorGoldCloakMat });                 // Visitor near foot of spiral ramp
-    // Distant tiny museum cluster near far-left colonnade emphasizing the cavernous exhibition hall
-    addVisitorSilhouette(-radius * 5.20, radius * 1.40, radius * 0.42, 0.9, { mat: visitorMat });
-    addVisitorSilhouette(-radius * 4.90, radius * 1.58, radius * 0.40, 0.7, { mat: visitorMat });
-    addVisitorSilhouette(-radius * 4.60, radius * 1.25, radius * 0.40, 1.1, { mat: visitorMat });
+    for (const key of Object.keys(scholarAtlasSets)) {
+      const s = scholarAtlasSets[key];
+      loadCathedralAssetTex(s.albedoFile, {
+        srgb: true,
+        generateMipmaps: false,
+        onLoad: (tex) => {
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          s.uAlbedo.value = tex;
+          s.uReady.value = 1.0;
+        },
+      });
+      loadCathedralAssetTex(s.normalFile, {
+        srgb: false,
+        generateMipmaps: false,
+        onLoad: (tex) => {
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          s.uNormal.value = tex;
+          s.uHasNormal.value = 1.0;
+        },
+      });
+    }
+
+    const createScholarImpostorMat = (atlasKey, facingYaw, quadSize, tintHex = "#e2d8cc", rimStrength = 0.55, distFade = 1.0) => {
+      const s = scholarAtlasSets[atlasKey] || scholarAtlasSets.dark;
+      const uObj = {
+        uArmillary: sharedUniforms.uArmillary,
+        uDescentFade: sharedUniforms.uDescentFade,
+        uThemeDark: sharedUniforms.uThemeDark,
+        uAtlas: s.uAlbedo,
+        uNormalAtlas: s.uNormal,
+        uReady: s.uReady,
+        uHasNormal: s.uHasNormal,
+        uFacingYaw: { value: facingYaw },
+        uQuadSize: { value: quadSize },
+        uTint: { value: new THREE.Color(tintHex) },
+        uRimStrength: { value: rimStrength },
+        uDistFade: { value: distFade },
+      };
+
+      const mat = trackMat(new THREE.ShaderMaterial({
+        uniforms: uObj,
+        vertexShader: `
+          uniform float uQuadSize;
+          varying vec2 vUv;
+          varying vec3 vCenterW;
+          varying vec3 vCamRightW;
+          varying vec3 vCamUpW;
+          varying vec3 vCamFwdW;
+          void main() {
+            vUv = uv;
+            // World-space centroid of the scholar
+            vec3 centerW = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vCenterW = centerW;
+            // Extract true camera right/up/forward vectors from viewMatrix:
+            // automatically performs full Spherical Billboarding (Yaw + Pitch) in BOTH main camera and mirrorCam!
+            vec3 camRight = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]));
+            vec3 camUp    = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
+            vec3 camFwd   = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+            vCamRightW = camRight;
+            vCamUpW = camUp;
+            vCamFwdW = camFwd;
+
+            vec2 localOffset = (uv - 0.5) * uQuadSize;
+            vec3 worldPos = centerW + camRight * localOffset.x + camUp * localOffset.y;
+            gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uArmillary;
+          uniform float uDescentFade;
+          uniform float uThemeDark;
+          uniform sampler2D uAtlas;
+          uniform sampler2D uNormalAtlas;
+          uniform float uReady;
+          uniform float uHasNormal;
+          uniform float uFacingYaw;
+          uniform vec3 uTint;
+          uniform float uRimStrength;
+          uniform float uDistFade;
+
+          varying vec2 vUv;
+          varying vec3 vCenterW;
+          varying vec3 vCamRightW;
+          varying vec3 vCamUpW;
+          varying vec3 vCamFwdW;
+
+          const float PI = 3.14159265359;
+          const float TAU = 6.28318530718;
+
+          vec2 cellToAtlasUv(float cellIdx, vec2 localUv) {
+            float col = mod(cellIdx, 4.0);
+            float row = floor(cellIdx * 0.25);
+            vec2 clamped = clamp(localUv, vec2(0.004), vec2(0.996));
+            float u = (col + clamped.x) * 0.25;
+            float v = 1.0 - (row + 1.0 - clamped.y) * 0.25;
+            return vec2(u, v);
+          }
+
+          vec2 rotateUv(vec2 uv, float ang) {
+            vec2 p = uv - 0.5;
+            float c = cos(ang);
+            float s = sin(ang);
+            return vec2(p.x * c - p.y * s, p.x * s + p.y * c) + 0.5;
+          }
+
+          void sampleCell(float cellIdx, vec2 localUv, out vec4 rgba, out vec3 nrm) {
+            vec2 auv = cellToAtlasUv(cellIdx, localUv);
+            rgba = texture2D(uAtlas, auv);
+            if (uHasNormal > 0.5) {
+              nrm = texture2D(uNormalAtlas, auv).xyz * 2.0 - 1.0;
+            } else {
+              nrm = vec3(0.0, 0.0, 1.0);
+            }
+          }
+
+          void sampleRing(float baseIdx, float count, float azNorm, vec2 localUv, out vec4 outRgba, out vec3 outNrm) {
+            float f = azNorm * count;
+            float i0 = mod(floor(f), count);
+            float i1 = mod(i0 + 1.0, count);
+            float t = smoothstep(0.36, 0.64, fract(f));
+            vec4 c0, c1;
+            vec3 n0, n1;
+            sampleCell(baseIdx + i0, localUv, c0, n0);
+            sampleCell(baseIdx + i1, localUv, c1, n1);
+            // Premultiplied-alpha blend prevents dark/white fringe during view transitions
+            float a = mix(c0.a, c1.a, t);
+            vec3 rgb = mix(c0.rgb * c0.a, c1.rgb * c1.a, t) / max(a, 0.001);
+            outRgba = vec4(rgb, a);
+            outNrm = normalize(mix(n0, n1, t) + vec3(0.0, 0.0, 0.001));
+          }
+
+          void sampleTopRing(float azRad, vec2 localUv, out vec4 outRgba, out vec3 outNrm) {
+            // Keep Ring 3 (78 deg high-angle) strictly upright along camera +Up so standing figures never tilt diagonally
+            float cosAz = cos(azRad);
+            float wFront = smoothstep(0.28, -0.28, cosAz);
+            vec4 c0, c1;
+            vec3 n0, n1;
+            sampleCell(14.0, localUv, c0, n0);
+            sampleCell(15.0, localUv, c1, n1);
+            float a = mix(c0.a, c1.a, wFront);
+            vec3 rgb = mix(c0.rgb * c0.a, c1.rgb * c1.a, wFront) / max(a, 0.001);
+            outRgba = vec4(rgb, a);
+            outNrm = normalize(mix(n0, n1, wFront) + vec3(0.0, 0.0, 0.001));
+          }
+
+          void main() {
+            float vis = smoothstep(0.08, 0.90, uArmillary) * uDescentFade;
+            if (vis < 0.01 || uReady < 0.5) discard;
+
+            // Compute camera direction in scholar's local world-oriented frame
+            vec3 toCam = normalize(cameraPosition - vCenterW);
+            vec3 fwd = vec3(sin(uFacingYaw), 0.0, cos(uFacingYaw));
+            vec3 rightVec = vec3(fwd.z, 0.0, -fwd.x); // cross(fwd, +Y)
+            // az = 0 behind scholar (-fwd), +90 deg scholar's right (+rightVec), 180 deg front (+fwd), 270 deg left (-rightVec)
+            float backDot = dot(toCam, -fwd);
+            float rightDot = dot(toCam, rightVec);
+            float azRad = atan(rightDot, backDot); // [-PI, PI]
+            float azNorm = fract((azRad / TAU) + 1.0); // [0, 1)
+
+            // Elevation angle: mirrorCam (below floor, toCam.y < 0) clamps to 0 deg -> crisp upright Ring 1 silhouette
+            float elevDeg = degrees(asin(clamp(toCam.y, 0.0, 1.0)));
+
+            vec4 finalRgba;
+            vec3 finalNrm;
+
+            if (elevDeg <= 5.0) {
+              sampleRing(0.0, 8.0, azNorm, vUv, finalRgba, finalNrm);
+            } else if (elevDeg < 42.0) {
+              float w = smoothstep(18.0, 34.0, elevDeg);
+              vec4 r1c, r2c; vec3 r1n, r2n;
+              sampleRing(0.0, 8.0, azNorm, vUv, r1c, r1n);
+              sampleRing(8.0, 6.0, azNorm, vUv, r2c, r2n);
+              float a = mix(r1c.a, r2c.a, w);
+              vec3 rgb = mix(r1c.rgb * r1c.a, r2c.rgb * r2c.a, w) / max(a, 0.001);
+              finalRgba = vec4(rgb, a);
+              finalNrm = normalize(mix(r1n, r2n, w) + vec3(0.0, 0.0, 0.001));
+            } else if (elevDeg < 78.0) {
+              float w = smoothstep(54.0, 66.0, elevDeg);
+              vec4 r2c, r3c; vec3 r2n, r3n;
+              sampleRing(8.0, 6.0, azNorm, vUv, r2c, r2n);
+              sampleTopRing(azRad, vUv, r3c, r3n);
+              float a = mix(r2c.a, r3c.a, w);
+              vec3 rgb = mix(r2c.rgb * r2c.a, r3c.rgb * r3c.a, w) / max(a, 0.001);
+              finalRgba = vec4(rgb, a);
+              finalNrm = normalize(mix(r2n, r3n, w) + vec3(0.0, 0.0, 0.001));
+            } else {
+              sampleTopRing(azRad, vUv, finalRgba, finalNrm);
+            }
+
+            if (finalRgba.a < 0.16) discard;
+
+            // Transform tangent-space normal into world space via billboard T, B, N
+            vec3 worldN = normalize(
+              vCamRightW * finalNrm.x +
+              vCamUpW * finalNrm.y +
+              vCamFwdW * max(finalNrm.z, 0.25)
+            );
+
+            // Cathedral real-time relighting: oculus cool skylight + warm golden central dome bounce + rim
+            vec3 oculusDir = normalize(vec3(0.08, 0.96, 0.12));
+            vec3 goldenHubDir = normalize(vec3(-vCenterW.x, 12.0, -vCenterW.z));
+            float ndlSky = clamp(dot(worldN, oculusDir) * 0.5 + 0.5, 0.0, 1.0);
+            float ndlGold = clamp(dot(worldN, goldenHubDir), 0.0, 1.0);
+            float rim = pow(1.0 - clamp(dot(worldN, toCam), 0.0, 1.0), 2.4);
+
+            float groundAO = mix(0.68, 1.0, smoothstep(0.03, 0.22, vUv.y));
+            // Relax groundAO at steep top-down angles so robe hem stays evenly lit from above
+            groundAO = mix(groundAO, 1.0, smoothstep(35.0, 68.0, elevDeg));
+
+            vec3 lightEnv = vec3(0.56, 0.62, 0.68) * ndlSky
+                          + vec3(0.54, 0.44, 0.26) * ndlGold
+                          + vec3(0.24, 0.27, 0.30);
+            vec3 col = finalRgba.rgb * uTint * lightEnv * groundAO * mix(0.92, 0.76, uThemeDark);
+            col += vec3(1.00, 0.84, 0.50) * rim * uRimStrength * 0.34;
+            col = mix(vec3(0.07, 0.10, 0.14), col, uDistFade);
+
+            gl_FragColor = vec4(col, finalRgba.a * vis);
+          }
+        `,
+        transparent: true,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      }));
+      rotundaMaterials.push(mat);
+      return mat;
+    };
+
+    const addScholarImpostor = (vx, vz, h, atlasKey, opts = {}) => {
+      const vg = new THREE.Group();
+      vg.position.set(vx, basePlinthY, vz);
+      // Default facing inward toward central orrery (0, 0), with optional yaw offset
+      const baseFacing = Math.atan2(-vx, -vz);
+      const facingYaw = (opts.facingYaw !== undefined && opts.facingYaw !== null)
+        ? opts.facingYaw
+        : (baseFacing + (opts.yawOffset ?? 0));
+
+      // Ring 1 character height occupies 444/512 = 0.8672 of square cell; feet sit at v = 0.0508
+      const quadSize = h * 1.153;
+      const mat = createScholarImpostorMat(
+        atlasKey,
+        facingYaw,
+        quadSize,
+        opts.tint || "#e4dad0",
+        opts.rim ?? 0.55,
+        opts.distFade ?? 1.0
+      );
+
+      // Centroid anchored at y = h * 0.518 so feet touch floorY exactly at eye level and pivot smoothly at waist when viewed top-down
+      const geo = trackGeo(new THREE.PlaneGeometry(1.0, 1.0));
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(0, h * 0.518, 0);
+      mesh.frustumCulled = false; // vertex shader expands quad in world space
+      mesh.renderOrder = 1;
+      vg.add(mesh);
+
+      // Soft circular ground contact shadow anchored flush on marble floor
+      const shGeo = trackGeo(new THREE.PlaneGeometry(h * 0.64, h * 0.64));
+      const sh = new THREE.Mesh(shGeo, scholarShadowMat);
+      sh.rotation.x = -Math.PI * 0.5;
+      sh.position.set(0, 0.024, 0);
+      vg.add(sh);
+
+      rotundaGroup.add(vg);
+      scholarStandees.push({ group: vg, mesh, facingYaw });
+    };
+
+    // Match 8964.jpg's iconic human scale anchors — every scholar is a full 16-View Hemispherical Impostor
+    addScholarImpostor(radius * 1.48, radius * 3.85, radius * 0.96, "dark", { tint: "#c8bcb0", rim: 0.64, yawOffset: 0.08 });
+    addScholarImpostor(radius * 2.95, radius * 3.25, radius * 0.82, "warm", { tint: "#e6d2b2", rim: 0.84, yawOffset: -0.14 });
+    // Left foreground scholar pair standing together gazing upward at the central orrery
+    addScholarImpostor(-radius * 2.86, radius * 3.82, radius * 0.84, "dark", { tint: "#bcc8d8", rim: 0.56, yawOffset: -0.12 });
+    addScholarImpostor(-radius * 2.40, radius * 3.66, radius * 0.78, "warm", { tint: "#cfd6de", rim: 0.52, yawOffset: 0.16 });
+    // Mid-ground left-center scholar
+    addScholarImpostor(-radius * 1.48, radius * 2.15, radius * 0.58, "warm", { tint: "#c4b49c", rim: 0.44, distFade: 0.90, yawOffset: 0.10 });
+    // Distant scholar pair near far-left colonnade emphasizing cavernous cathedral scale
+    addScholarImpostor(-radius * 4.65, radius * 1.55, radius * 0.50, "dark", { tint: "#9aa4b0", rim: 0.24, distFade: 0.78 });
+    addScholarImpostor(-radius * 4.10, radius * 1.25, radius * 0.46, "warm", { tint: "#a49c92", rim: 0.22, distFade: 0.76 });
 
     // 3. Cool Stone Perimeter Fill Light creating warm-gold vs. cool-bluestone depth contrast
     coolStoneFillLight = new THREE.PointLight("#9ab8cc", 0.72, radius * 16.0, 1.3);
@@ -2256,6 +2888,53 @@ varying vec3 vVisWNorm;`)
     rotundaGroup.add(coolStoneFillLight);
 
     armillaryGroup.add(rotundaGroup);
+
+    // 1a-0) Subtle Warm Golden Backlit Corona strictly BEHIND Central Planet (zero tint on natural 4K planet surface!)
+    const centralBackHaloMat = trackMat(new THREE.ShaderMaterial({
+      uniforms: {
+        uArmillary: sharedUniforms.uArmillary,
+        uDescentFade: sharedUniforms.uDescentFade,
+        uThemeDark: sharedUniforms.uThemeDark,
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uArmillary;
+        uniform float uDescentFade;
+        uniform float uThemeDark;
+        varying vec2 vUv;
+        void main() {
+          float vis = smoothstep(0.12, 0.90, uArmillary) * uDescentFade;
+          if (vis < 0.01) discard;
+          vec2 p = vUv * 2.0 - 1.0;
+          // Slightly shifted upward so the warm backlit aureole crowns the top rim of the central planet like 8964.jpg
+          vec2 q = p - vec2(0.0, 0.12);
+          float d = length(q);
+          float crown = exp(-d * d * 4.2) * smoothstep(1.0, 0.15, d);
+          float rimRing = exp(-pow((d - 0.38) / 0.14, 2.0)) * 0.55;
+          vec3 goldHalo = mix(vec3(1.0, 0.78, 0.34), vec3(1.0, 0.94, 0.72), exp(-d * d * 5.0));
+          float alpha = (crown * 0.42 + rimRing * 0.24) * vis * mix(0.58, 0.48, uThemeDark);
+          gl_FragColor = vec4(goldHalo * alpha, 1.0);
+        }
+      `,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }));
+    const centralBackHaloMesh = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(radius * 4.4, radius * 4.4)),
+      centralBackHaloMat
+    );
+    centralBackHaloMesh.name = "central_backlit_golden_halo";
+    centralBackHaloMesh.renderOrder = 2;
+    armillaryGroup.add(centralBackHaloMesh);
 
     // 1a) Single Razor-Slender Golden Equatorial Ring around Central Planet (radius * 1.72 — fully clear of <= 1.12!)
     const centralEqRing = new THREE.Mesh(
@@ -2313,7 +2992,7 @@ varying vec3 vVisWNorm;`)
           float d = length(p);
           float glow = exp(-d * d * 2.6) * smoothstep(1.0, 0.15, d);
           vec3 col = mix(vec3(1.0, 0.78, 0.36), vec3(1.0, 0.95, 0.74), exp(-d * d * 5.0));
-          gl_FragColor = vec4(col, glow * vis * 0.52);
+          gl_FragColor = vec4(col, glow * vis * 0.20);
         }
       `,
       transparent: true,
@@ -2358,7 +3037,7 @@ varying vec3 vVisWNorm;`)
 
     const pitWell = new THREE.Mesh(
       trackGeo(new THREE.CircleGeometry(radius * 2.32, 64)),
-      trackMat(new THREE.MeshBasicMaterial({ color: "#100e0c", transparent: true, opacity: 0.96 }))
+      trackMat(new THREE.MeshBasicMaterial({ color: "#0b0a09", fog: false, transparent: true, opacity: 0.98 }))
     );
     pitWell.rotation.x = -Math.PI * 0.5;
     pitWell.position.y = basePlinthY + 0.03;
@@ -2494,21 +3173,21 @@ varying vec3 vVisWNorm;`)
     galInnerTrim.position.y = galleryY - 0.06;
     armillaryGroup.add(galInnerTrim);
 
-    const galRailTop = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(galOuterR - 0.08, 0.032, 8, 112)), gildedBrassMat);
+    const galRailTop = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(galOuterR - 0.08, 0.072, 8, 112)), patinatedBronzeMat);
     galRailTop.rotation.x = Math.PI / 2;
-    galRailTop.position.y = galleryY + 0.56;
+    galRailTop.position.y = galleryY + 0.58;
     armillaryGroup.add(galRailTop);
 
-    const galRailMid = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(galOuterR - 0.08, 0.022, 6, 112)), patinatedBronzeMat);
+    const galRailMid = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(galOuterR - 0.08, 0.048, 6, 112)), darkOxidizedBronzeMat);
     galRailMid.rotation.x = Math.PI / 2;
-    galRailMid.position.y = galleryY + 0.28;
+    galRailMid.position.y = galleryY + 0.30;
     armillaryGroup.add(galRailMid);
 
-    const finePostGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 6));
-    for (let k = 0; k < 48; k++) {
-      const a = (k / 48) * Math.PI * 2;
-      const gp = new THREE.Mesh(finePostGeo, patinatedBronzeMat);
-      gp.position.set(Math.cos(a) * (galOuterR - 0.08), galleryY + 0.28, Math.sin(a) * (galOuterR - 0.08));
+    const finePostGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.054, 0.58, 6));
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      const gp = new THREE.Mesh(finePostGeo, darkOxidizedBronzeMat);
+      gp.position.set(Math.cos(a) * (galOuterR - 0.08), galleryY + 0.29, Math.sin(a) * (galOuterR - 0.08));
       armillaryGroup.add(gp);
     }
 
@@ -2570,13 +3249,14 @@ varying vec3 vVisWNorm;`)
         }
       }
 
-      const postO = new THREE.Mesh(finePostGeo, patinatedBronzeMat);
-      postO.position.set(c * rOut, yVal + 0.28, s * rOut);
-      armillaryGroup.add(postO);
-
       if (i % 2 === 0) {
-        const postI = new THREE.Mesh(finePostGeo, patinatedBronzeMat);
-        postI.position.set(c * rIn, yVal + 0.28, s * rIn);
+        const postO = new THREE.Mesh(finePostGeo, darkOxidizedBronzeMat);
+        postO.position.set(c * rOut, yVal + 0.29, s * rOut);
+        armillaryGroup.add(postO);
+      }
+      if (i % 4 === 0) {
+        const postI = new THREE.Mesh(finePostGeo, darkOxidizedBronzeMat);
+        postI.position.set(c * rIn, yVal + 0.29, s * rIn);
         armillaryGroup.add(postI);
       }
     }
@@ -2588,36 +3268,50 @@ varying vec3 vVisWNorm;`)
     rampGeo.setAttribute("position", new THREE.Float32BufferAttribute(rampPos, 3));
     rampGeo.setIndex(rampIdx);
     rampGeo.computeVertexNormals();
-    const rampMesh = new THREE.Mesh(trackGeo(rampGeo), trackMat(new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#231e17"),
-      emissive: new THREE.Color("#080705"),
-      emissiveIntensity: 0.12,
-      roughness: 0.56,
-      metalness: 0.48,
+    const rampMat = trackMat(new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#120f0b"),
+      emissive: new THREE.Color("#040302"),
+      emissiveIntensity: 0.03,
+      bumpMap: brushedBronzeBump,
+      bumpScale: 0.04,
+      roughness: 0.46,
+      metalness: 0.74,
+      envMapIntensity: 0.08,
+      fog: false,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 1.0,
-    })));
+    }));
+    attachBronzeSheenShader(rampMat, "ramp", 0.30, "#e8c87e");
+    const rampMesh = new THREE.Mesh(trackGeo(rampGeo), rampMat);
     armillaryGroup.add(rampMesh);
     armillaryPlanetHardware.push({ obj: rampMesh, mat: rampMesh.material });
 
     const outerRailTopMesh = new THREE.Mesh(
-      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsOuterTop), 96, 0.032, 6, false)),
-      gildedBrassMat
+      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsOuterTop), 96, 0.088, 8, false)),
+      patinatedBronzeMat
     );
     armillaryGroup.add(outerRailTopMesh);
 
     const outerRailMidMesh = new THREE.Mesh(
-      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsOuterMid), 96, 0.020, 6, false)),
-      patinatedBronzeMat
+      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsOuterMid), 96, 0.056, 6, false)),
+      darkOxidizedBronzeMat
     );
     armillaryGroup.add(outerRailMidMesh);
 
     const innerRailMesh = new THREE.Mesh(
-      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsInnerTop), 96, 0.026, 6, false)),
-      patinatedBronzeMat
+      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPtsInnerTop), 96, 0.072, 8, false)),
+      darkOxidizedBronzeMat
     );
     armillaryGroup.add(innerRailMesh);
+
+    // Bold dark-bronze outer ramp stringer fascia beam (eliminates thin paper edge & stabilizes silhouette)
+    const fasciaPts = railPtsOuterTop.map((p) => new THREE.Vector3(p.x, p.y - 0.62, p.z));
+    const outerFasciaMesh = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fasciaPts), 96, 0.16, 6, false)),
+      darkOxidizedBronzeMat
+    );
+    armillaryGroup.add(outerFasciaMesh);
 
     // Sculpted Double-Tier Dark-Bronze Gothic Crescent-Filigree Entrance Gate at the foot of the spiral ramp (8964.jpg)
     const footAng = rampStartAng + Math.PI * 2 * rampTurns;
@@ -2691,102 +3385,121 @@ varying vec3 vVisWNorm;`)
       const armScale = isHeroRight ? 1.38 : (isHeroLeft ? 1.12 : (sp.pRad > radius * 0.55 ? 1.02 : 0.88));
 
       const armPlaneSide = new THREE.Vector3(tx, 0, tz).normalize();
+      const localW = sp.dist;
+      const localH = (sp.y - sp.pRad * 1.02) - sp.armRootY;
+      // Helper to convert radial-plane (x, y) coords to world space along azimuth sp.az
+      const toArmWorld = (rx, ry, offSide = 0) => new THREE.Vector3(
+        c * rx + tx * offSide,
+        sp.armRootY + ry,
+        s * rx + tz * offSide
+      );
+
       if (isHeroRight || isHeroLeft) {
-        // Sculpted One-Piece Forged Gothic Crescent Scythe Blade with Real 3D Cutout Tracery Holes & Beveled Knife Edges (8964.jpg hero arms!)
-        const localW = sp.dist;
-        const localH = (sp.y - sp.pRad * 1.02) - sp.armRootY;
-        const bladeShape = new THREE.Shape();
-        if (isHeroRight) {
-          // Muscular sweeping upper-right scythe arch with dramatic downward gothic cusp barb & sword-point tip
-          bladeShape.moveTo(radius * 0.25, 0.0);
-          bladeShape.bezierCurveTo(localW * 0.26, localH * 0.48, localW * 0.42, localH * 0.94, localW * 0.64, localH * 1.02);
-          bladeShape.bezierCurveTo(localW * 0.78, localH * 1.06, localW * 0.92, localH * 0.98, localW * 1.01, localH * 1.05);
-          // Elongated sweeping Elven sword-point claw tip seamlessly cradling the lower limb of the giant planet
-          bladeShape.bezierCurveTo(localW * 1.08, localH * 1.12, localW * 1.14, localH * 1.24, localW * 1.17, localH * 1.38);
-          bladeShape.bezierCurveTo(localW * 1.10, localH * 1.16, localW * 0.94, localH * 0.86, localW * 0.72, localH * 0.82);
-          // Dramatic downward Gothic cusp barb at the elbow
-          bladeShape.bezierCurveTo(localW * 0.66, localH * 0.82, localW * 0.60, localH * 0.68, localW * 0.56, localH * 0.52);
-          bladeShape.bezierCurveTo(localW * 0.54, localH * 0.70, localW * 0.46, localH * 0.76, localW * 0.36, localH * 0.54);
-          bladeShape.bezierCurveTo(localW * 0.26, localH * 0.34, localW * 0.16, localH * 0.10, radius * 0.54, -radius * 0.12);
-          bladeShape.closePath();
+        // TRUE 3D SCULPTED BEVELED-RIDGE GOTHIC CANTILEVER TRUSS (Zero flat sheet-metal cutouts!)
+        // 1. Primary muscular upper dorsal spine arch with pronounced diamond knife-ridge cross-section
+        const upperSpinePts = isHeroRight
+          ? [
+              toArmWorld(radius * 0.28, -radius * 0.06),
+              toArmWorld(localW * 0.28, localH * 0.56),
+              toArmWorld(localW * 0.52, localH * 0.94),
+              toArmWorld(localW * 0.72, localH * 0.98),
+              toArmWorld(localW * 0.94, localH * 1.00),
+              toArmWorld(localW * 1.12, localH * 1.24),
+            ]
+          : [
+              toArmWorld(radius * 0.28, -radius * 0.04),
+              toArmWorld(localW * 0.30, localH * 0.46),
+              toArmWorld(localW * 0.56, localH * 0.88),
+              toArmWorld(localW * 0.74, localH * 0.95),
+              toArmWorld(localW * 0.96, localH * 1.00),
+              toArmWorld(localW * 1.10, localH * 1.22),
+            ];
+        const upperSpineCurve = new THREE.CatmullRomCurve3(upperSpinePts);
+        const upperBeam = new THREE.Mesh(
+          buildSculptedRidgeBeam(
+            upperSpineCurve,
+            (u) => {
+              const base = (isHeroRight ? 0.72 : 0.56) * (1.0 - u * 0.48);
+              const elbowSwell = (isHeroRight ? 0.42 : 0.32) * Math.exp(-Math.pow((u - 0.58) / 0.18, 2.0));
+              return Math.max(0.18, base + elbowSwell);
+            },
+            (u) => {
+              const base = (isHeroRight ? 1.18 : 0.94) * (1.0 - u * 0.44);
+              const elbowSwell = (isHeroRight ? 0.68 : 0.50) * Math.exp(-Math.pow((u - 0.54) / 0.18, 2.0));
+              return Math.max(0.26, base + elbowSwell);
+            },
+            64,
+            armPlaneSide
+          ),
+          darkOxidizedBronzeMat
+        );
+        upperBeam.castShadow = true;
+        armillaryRotatingAssembly.add(upperBeam);
 
-          // Real 3D teardrop Gothic lancet cutout hole inside the upper scythe web
-          const hole1 = new THREE.Path();
-          hole1.moveTo(localW * 0.36, localH * 0.58);
-          hole1.bezierCurveTo(localW * 0.42, localH * 0.78, localW * 0.52, localH * 0.86, localW * 0.58, localH * 0.84);
-          hole1.bezierCurveTo(localW * 0.54, localH * 0.74, localW * 0.46, localH * 0.66, localW * 0.36, localH * 0.58);
-          bladeShape.holes.push(hole1);
-        } else {
-          // Graceful sweeping upper-left Elven crescent blade with elongated Gothic arch cutout & slender cusp
-          bladeShape.moveTo(radius * 0.25, 0.0);
-          bladeShape.bezierCurveTo(localW * 0.24, localH * 0.36, localW * 0.44, localH * 0.82, localW * 0.68, localH * 0.96);
-          bladeShape.bezierCurveTo(localW * 0.82, localH * 1.03, localW * 0.94, localH * 0.98, localW * 1.02, localH * 1.04);
-          bladeShape.bezierCurveTo(localW * 1.08, localH * 1.11, localW * 1.13, localH * 1.22, localW * 1.15, localH * 1.34);
-          bladeShape.bezierCurveTo(localW * 1.06, localH * 1.12, localW * 0.88, localH * 0.85, localW * 0.68, localH * 0.82);
-          // Pointed downward cusp spur at elbow
-          bladeShape.lineTo(localW * 0.58, localH * 0.60);
-          bladeShape.bezierCurveTo(localW * 0.56, localH * 0.76, localW * 0.44, localH * 0.66, localW * 0.34, localH * 0.42);
-          bladeShape.bezierCurveTo(localW * 0.24, localH * 0.22, localW * 0.16, localH * 0.06, radius * 0.52, -radius * 0.10);
-          bladeShape.closePath();
+        // 2. Secondary sculpted lower gothic chord rib (creates true 3D pierced openwork truss gap!)
+        const lowerRibPts = isHeroRight
+          ? [
+              toArmWorld(radius * 0.52, -radius * 0.18),
+              toArmWorld(localW * 0.34, localH * 0.34),
+              toArmWorld(localW * 0.54, localH * 0.68),
+              toArmWorld(localW * 0.72, localH * 0.88),
+              toArmWorld(localW * 0.92, localH * 0.96),
+            ]
+          : [
+              toArmWorld(radius * 0.50, -radius * 0.16),
+              toArmWorld(localW * 0.36, localH * 0.28),
+              toArmWorld(localW * 0.58, localH * 0.66),
+              toArmWorld(localW * 0.74, localH * 0.86),
+              toArmWorld(localW * 0.94, localH * 0.96),
+            ];
+        const lowerRibCurve = new THREE.CatmullRomCurve3(lowerRibPts);
+        const lowerBeam = new THREE.Mesh(
+          buildSculptedRidgeBeam(
+            lowerRibCurve,
+            (u) => Math.max(0.12, (isHeroRight ? 0.36 : 0.28) * (1.0 - u * 0.42)),
+            (u) => Math.max(0.18, (isHeroRight ? 0.48 : 0.38) * (1.0 - u * 0.35)),
+            44,
+            armPlaneSide
+          ),
+          patinatedBronzeMat
+        );
+        lowerBeam.castShadow = true;
+        armillaryRotatingAssembly.add(lowerBeam);
 
-          const holeL = new THREE.Path();
-          holeL.moveTo(localW * 0.42, localH * 0.64);
-          holeL.bezierCurveTo(localW * 0.50, localH * 0.80, localW * 0.60, localH * 0.86, localW * 0.66, localH * 0.86);
-          holeL.bezierCurveTo(localW * 0.58, localH * 0.76, localW * 0.50, localH * 0.70, localW * 0.42, localH * 0.64);
-          bladeShape.holes.push(holeL);
-        }
-
-        const bladeGeo = trackGeo(new THREE.ExtrudeGeometry(bladeShape, {
-          depth: isHeroRight ? 0.34 : 0.26,
-          bevelEnabled: true,
-          bevelThickness: 0.14,
-          bevelSize: 0.10,
-          bevelSegments: 3,
-          curveSegments: 28,
-        }));
-        bladeGeo.translate(0, 0, -(isHeroRight ? 0.17 : 0.13));
-        const bladeMesh = new THREE.Mesh(bladeGeo, darkOxidizedBronzeMat);
-        bladeMesh.position.set(0, sp.armRootY, 0);
-        bladeMesh.rotation.y = -sp.az;
-        bladeMesh.castShadow = true;
-        armillaryRotatingAssembly.add(bladeMesh);
-
-        // Raised cast-bronze spine molding ribs on both faces of the scythe blade (eliminates flat cutout look!)
-        const ribCurve2D = isHeroRight
-          ? new THREE.CatmullRomCurve3([
-              new THREE.Vector3(radius * 0.34, 0.02, 0),
-              new THREE.Vector3(localW * 0.32, localH * 0.54, 0),
-              new THREE.Vector3(localW * 0.54, localH * 0.88, 0),
-              new THREE.Vector3(localW * 0.76, localH * 0.94, 0),
-              new THREE.Vector3(localW * 0.98, localH * 1.04, 0),
-            ])
-          : new THREE.CatmullRomCurve3([
-              new THREE.Vector3(radius * 0.34, 0.02, 0),
-              new THREE.Vector3(localW * 0.34, localH * 0.46, 0),
-              new THREE.Vector3(localW * 0.58, localH * 0.84, 0),
-              new THREE.Vector3(localW * 0.80, localH * 0.92, 0),
-              new THREE.Vector3(localW * 0.98, localH * 1.02, 0),
-            ]);
-        const faceOffset = isHeroRight ? 0.22 : 0.17;
-        for (const fSign of [-1, 1]) {
-          const ridge = new THREE.Mesh(
-            trackGeo(new THREE.TubeGeometry(ribCurve2D, 36, 0.075, 6, false)),
-            patinatedBronzeMat
+        // 3. Forged 3D gothic truss cross-struts bridging upper spine & lower rib
+        for (const frac of [0.24, 0.42, 0.62, 0.78]) {
+          const pA = upperSpineCurve.getPointAt(frac);
+          const pB = lowerRibCurve.getPointAt(Math.min(0.95, frac * 1.05));
+          const strutCurve = new THREE.LineCurve3(pA, pB);
+          const strut = new THREE.Mesh(
+            buildSculptedRidgeBeam(strutCurve, () => 0.16 * armScale, () => 0.20 * armScale, 6, armPlaneSide),
+            darkOxidizedBronzeMat
           );
-          ridge.position.set(0, sp.armRootY, 0);
-          ridge.rotation.y = -sp.az;
-          ridge.translateZ(faceOffset * fSign);
-          armillaryRotatingAssembly.add(ridge);
+          armillaryRotatingAssembly.add(strut);
         }
 
-        // Prominent Riveted Circular Gear Medallion Joint protruding cleanly from both faces of the sculpted elbow (8964.jpg)
-        const jointR = (isHeroRight ? 0.96 : 0.78) * armScale;
-        const jointDist = localW * (isHeroRight ? 0.70 : 0.70);
-        const jointY = sp.armRootY + localH * (isHeroRight ? 0.94 : 0.92);
-        const jointPos = new THREE.Vector3(c * jointDist, jointY, s * jointDist);
+        // 4. Sculpted 3D Faceted Downward Gothic Cusp Bracket beneath elbow (iconic 8964.jpg silhouette barb)
+        const cuspBase = toArmWorld(localW * (isHeroRight ? 0.56 : 0.58), localH * (isHeroRight ? 0.82 : 0.78));
+        const cuspTip = toArmWorld(localW * (isHeroRight ? 0.51 : 0.53), localH * (isHeroRight ? 0.52 : 0.54));
+        const cuspCurve = new THREE.LineCurve3(cuspBase, cuspTip);
+        const cuspBlade = new THREE.Mesh(
+          buildSculptedRidgeBeam(
+            cuspCurve,
+            (u) => (isHeroRight ? 0.62 : 0.48) * (1.0 - u * 0.86),
+            (u) => (isHeroRight ? 0.92 : 0.70) * (1.0 - u * 0.88),
+            12,
+            armPlaneSide
+          ),
+          darkOxidizedBronzeMat
+        );
+        armillaryRotatingAssembly.add(cuspBlade);
+
+        // 5. Heavy Double-Flanged Riveted Elbow Gear Hub protruding cleanly on both sides
+        const jointR = (isHeroRight ? 1.24 : 1.00) * armScale;
+        const jointPos = upperSpineCurve.getPointAt(0.58);
 
         const elbowGear = new THREE.Mesh(
-          buildSpokedGearGeometry(jointR, jointR * 0.58, 22, 0.18, 0.68, 6),
+          buildSpokedGearGeometry(jointR, jointR * 0.56, 22, 0.20, 0.84, 6),
           patinatedBronzeMat
         );
         elbowGear.position.copy(jointPos);
@@ -2794,32 +3507,45 @@ varying vec3 vVisWNorm;`)
         armillaryRotatingAssembly.add(elbowGear);
         animatedGears.push({ obj: elbowGear, axis: "z", speed: isHeroRight ? 0.075 : -0.070 });
 
-        const medallionDisc = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(jointR * 0.48, jointR * 0.50, 0.82, 20)),
+        const hubCylinder = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(jointR * 0.54, jointR * 0.58, 1.06, 20)),
           darkOxidizedBronzeMat
         );
-        medallionDisc.position.copy(jointPos);
-        medallionDisc.rotation.x = Math.PI * 0.5;
-        medallionDisc.rotation.z = sp.az;
-        armillaryRotatingAssembly.add(medallionDisc);
+        hubCylinder.position.copy(jointPos);
+        hubCylinder.rotation.x = Math.PI * 0.5;
+        hubCylinder.rotation.z = sp.az;
+        armillaryRotatingAssembly.add(hubCylinder);
+
+        for (const fSign of [-1, 1]) {
+          const collarRing = new THREE.Mesh(
+            trackGeo(new THREE.TorusGeometry(jointR * 0.50, 0.11 * armScale, 8, 24)),
+            gildedBrassMat
+          );
+          collarRing.position.set(
+            jointPos.x - s * 0.54 * fSign,
+            jointPos.y,
+            jointPos.z + c * 0.54 * fSign
+          );
+          collarRing.rotation.y = -sp.az;
+          armillaryRotatingAssembly.add(collarRing);
+        }
 
         const elbowBoss = new THREE.Mesh(
-          trackGeo(new THREE.SphereGeometry(0.32 * armScale, 14, 10)),
+          trackGeo(new THREE.SphereGeometry(0.36 * armScale, 14, 10)),
           gildedBrassMat
         );
         elbowBoss.position.copy(jointPos);
         armillaryRotatingAssembly.add(elbowBoss);
 
-        // Ring of 8 raised gilded brass rivets around the forged elbow medallion
-        const rivetGeo = trackGeo(new THREE.SphereGeometry(0.062 * armScale, 8, 6));
-        const rivetRingR = jointR * 0.36;
+        const rivetGeo = trackGeo(new THREE.SphereGeometry(0.075 * armScale, 8, 6));
+        const rivetRingR = jointR * 0.38;
         for (let rv = 0; rv < 8; rv++) {
           const ra = (rv / 8) * Math.PI * 2;
           for (const fSign of [-1, 1]) {
             const rMesh = new THREE.Mesh(rivetGeo, gildedBrassMat);
             const localX = Math.cos(ra) * rivetRingR;
             const localY = Math.sin(ra) * rivetRingR;
-            const localZ = 0.42 * fSign;
+            const localZ = 0.55 * fSign;
             rMesh.position.set(
               jointPos.x + c * localX - s * localZ,
               jointPos.y + localY,
@@ -2829,65 +3555,64 @@ varying vec3 vVisWNorm;`)
           }
         }
 
-        // Delicate suspended clockwork counterweight spire hanging beneath the elbow medallion
-        const cwLen = radius * (isHeroRight ? 1.05 : 0.85);
+        // Sculpted gothic finial pendant anchored cleanly below elbow hub
+        const cwLen = radius * (isHeroRight ? 0.42 : 0.36);
         const cwRod = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.032, 0.048, cwLen, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.065, 0.085, cwLen, 6)),
           patinatedBronzeMat
         );
-        cwRod.position.set(jointPos.x, jointPos.y - jointR * 0.72 - cwLen * 0.5, jointPos.z);
+        cwRod.position.set(jointPos.x, jointPos.y - jointR * 0.78 - cwLen * 0.5, jointPos.z);
         armillaryRotatingAssembly.add(cwRod);
         const cwBob = new THREE.Mesh(
-          trackGeo(new THREE.ConeGeometry(0.16 * armScale, 0.58 * armScale, 6)),
+          trackGeo(new THREE.ConeGeometry(0.24 * armScale, 0.72 * armScale, 6)),
           darkOxidizedBronzeMat
         );
-        cwBob.position.set(jointPos.x, jointPos.y - jointR * 0.72 - cwLen - 0.24 * armScale, jointPos.z);
+        cwBob.position.set(jointPos.x, jointPos.y - jointR * 0.78 - cwLen - 0.30 * armScale, jointPos.z);
         cwBob.rotation.x = Math.PI;
         armillaryRotatingAssembly.add(cwBob);
       } else if (i === 2 || i === 3) {
-        // Unified Forged Gothic Crescent Scythe Blades for Mid-Right & Mid-Left Planets (eliminates tubular mismatch!)
-        const localW = sp.dist;
-        const localH = (sp.y - sp.pRad * 1.02) - sp.armRootY;
-        const midShape = new THREE.Shape();
-        midShape.moveTo(radius * 0.30, 0.0);
-        midShape.bezierCurveTo(localW * 0.28, localH * 0.95, localW * 0.52, localH * 1.42, localW * 0.72, localH * 1.15);
-        midShape.bezierCurveTo(localW * 0.86, localH * 0.96, localW * 0.96, localH * 0.98, localW * 1.06, localH * 1.18);
-        // Sweeping crescent claw cradling the mid planet
-        midShape.bezierCurveTo(localW * 1.12, localH * 1.32, localW * 1.16, localH * 1.48, localW * 1.16, localH * 1.62);
-        midShape.bezierCurveTo(localW * 1.08, localH * 1.24, localW * 0.94, localH * 0.86, localW * 0.76, localH * 0.86);
-        // Crisp Gothic downward cusp barb beneath the mid-arm elbow
-        midShape.lineTo(localW * 0.66, localH * 0.42);
-        midShape.bezierCurveTo(localW * 0.62, localH * 0.84, localW * 0.44, localH * 0.88, localW * 0.28, localH * 0.38);
-        midShape.bezierCurveTo(localW * 0.18, localH * 0.10, radius * 0.48, -radius * 0.14, radius * 0.52, -radius * 0.14);
-        midShape.closePath();
+        // True 3D Sculpted Beveled-Ridge Sweeping Gothic Crescent Arms for Mid-Right & Mid-Left Planets
+        const midUpperCurve = new THREE.CatmullRomCurve3([
+          toArmWorld(radius * 0.30, -radius * 0.04),
+          toArmWorld(localW * 0.34, localH * 1.05),
+          toArmWorld(localW * 0.64, localH * 1.18),
+          toArmWorld(localW * 0.88, localH * 1.02),
+          toArmWorld(localW * 1.10, localH * 1.42),
+        ]);
+        const midUpperBeam = new THREE.Mesh(
+          buildSculptedRidgeBeam(
+            midUpperCurve,
+            (u) => Math.max(0.12, 0.36 * (1.0 - u * 0.45) + 0.16 * Math.exp(-Math.pow((u - 0.56) / 0.18, 2.0))),
+            (u) => Math.max(0.18, 0.56 * (1.0 - u * 0.42) + 0.24 * Math.exp(-Math.pow((u - 0.52) / 0.18, 2.0))),
+            52,
+            armPlaneSide
+          ),
+          darkOxidizedBronzeMat
+        );
+        midUpperBeam.castShadow = true;
+        armillaryRotatingAssembly.add(midUpperBeam);
 
-        const midHole = new THREE.Path();
-        midHole.moveTo(localW * 0.36, localH * 0.72);
-        midHole.bezierCurveTo(localW * 0.46, localH * 1.06, localW * 0.58, localH * 1.12, localW * 0.64, localH * 1.00);
-        midHole.bezierCurveTo(localW * 0.56, localH * 0.92, localW * 0.46, localH * 0.86, localW * 0.36, localH * 0.72);
-        midShape.holes.push(midHole);
+        const midLowerCurve = new THREE.CatmullRomCurve3([
+          toArmWorld(radius * 0.48, -radius * 0.14),
+          toArmWorld(localW * 0.40, localH * 0.68),
+          toArmWorld(localW * 0.68, localH * 0.90),
+          toArmWorld(localW * 0.92, localH * 0.98),
+        ]);
+        const midLowerBeam = new THREE.Mesh(
+          buildSculptedRidgeBeam(
+            midLowerCurve,
+            (u) => Math.max(0.10, 0.24 * (1.0 - u * 0.38)),
+            (u) => Math.max(0.14, 0.32 * (1.0 - u * 0.34)),
+            36,
+            armPlaneSide
+          ),
+          patinatedBronzeMat
+        );
+        armillaryRotatingAssembly.add(midLowerBeam);
 
-        const midGeo = trackGeo(new THREE.ExtrudeGeometry(midShape, {
-          depth: 0.22,
-          bevelEnabled: true,
-          bevelThickness: 0.09,
-          bevelSize: 0.07,
-          bevelSegments: 2,
-          curveSegments: 24,
-        }));
-        midGeo.translate(0, 0, -0.11);
-        const midBlade = new THREE.Mesh(midGeo, darkOxidizedBronzeMat);
-        midBlade.position.set(0, sp.armRootY, 0);
-        midBlade.rotation.y = -sp.az;
-        midBlade.castShadow = true;
-        armillaryRotatingAssembly.add(midBlade);
-
-        // Matching riveted bronze gear medallion on the mid-arm elbow
-        const mjDist = localW * 0.66;
-        const mjY = sp.armRootY + localH * 1.04;
-        const mjPos = new THREE.Vector3(c * mjDist, mjY, s * mjDist);
+        const mjPos = midUpperCurve.getPointAt(0.56);
         const mjGear = new THREE.Mesh(
-          buildSpokedGearGeometry(0.62, 0.36, 16, 0.13, 0.44, 6),
+          buildSpokedGearGeometry(0.68, 0.38, 16, 0.15, 0.56, 6),
           patinatedBronzeMat
         );
         mjGear.position.copy(mjPos);
@@ -2896,23 +3621,28 @@ varying vec3 vVisWNorm;`)
         animatedGears.push({ obj: mjGear, axis: "z", speed: i === 2 ? 0.085 : -0.085 });
 
         const mjBoss = new THREE.Mesh(
-          trackGeo(new THREE.SphereGeometry(0.20, 12, 8)),
+          trackGeo(new THREE.SphereGeometry(0.24, 12, 8)),
           gildedBrassMat
         );
         mjBoss.position.copy(mjPos);
         armillaryRotatingAssembly.add(mjBoss);
+
+        const midCusp = new THREE.Mesh(
+          trackGeo(new THREE.ConeGeometry(0.28, radius * 0.62, 4)),
+          darkOxidizedBronzeMat
+        );
+        midCusp.position.set(mjPos.x, mjPos.y - radius * 0.34, mjPos.z);
+        midCusp.rotation.x = Math.PI;
+        midCusp.rotation.y = sp.az;
+        armillaryRotatingAssembly.add(midCusp);
       } else {
-        // Sleek sculpted low-arc crescent scythe arms for mid-level & background planets (clean single-sweep, zero awkward kink)
+        // Sculpted 3D Beveled-Ridge Sweeping Arms for Background Planets
         const armBeam = new THREE.Mesh(
-          buildTaperedGothicBeam(
+          buildSculptedRidgeBeam(
             armCurve,
-            (u) => {
-              const rootThick = 0.24 * (1.0 - u * 0.60);
-              const flare = 0.18 * Math.exp(-Math.pow((u - 0.55) / 0.18, 2.0));
-              return Math.max(0.08, (rootThick + flare + 0.04) * armScale);
-            },
-            56,
-            8,
+            (u) => Math.max(0.10, (0.28 * (1.0 - u * 0.52) + 0.14 * Math.exp(-Math.pow((u - 0.55) / 0.18, 2.0))) * armScale),
+            (u) => Math.max(0.16, (0.42 * (1.0 - u * 0.50) + 0.22 * Math.exp(-Math.pow((u - 0.55) / 0.18, 2.0))) * armScale),
+            48,
             armPlaneSide
           ),
           darkOxidizedBronzeMat
@@ -2922,7 +3652,7 @@ varying vec3 vVisWNorm;`)
 
         const elbowGearR = (0.68 + sp.pRad * 0.12) * armScale;
         const elbowGear = new THREE.Mesh(
-          buildSpokedGearGeometry(elbowGearR, elbowGearR * 0.60, 16, 0.14, 0.24, 6),
+          buildSpokedGearGeometry(elbowGearR, elbowGearR * 0.60, 16, 0.14, 0.34, 6),
           patinatedBronzeMat
         );
         elbowGear.position.copy(pElbow);
@@ -2941,14 +3671,28 @@ varying vec3 vVisWNorm;`)
         armillaryRotatingAssembly.add(elbowSpur);
       }
 
-      const cradleR = sp.pRad * 1.09;
+      const cradleR = sp.pRad * 1.08;
+      const cradlePts = [];
+      const arcSteps = 22;
+      const aStart = Math.PI * 1.04;
+      const aSpan = Math.PI * 0.92;
+      for (let k = 0; k <= arcSteps; k++) {
+        const a = aStart + aSpan * (k / arcSteps);
+        const lx = Math.cos(a) * cradleR;
+        const ly = Math.sin(a) * cradleR;
+        cradlePts.push(new THREE.Vector3(c * (sp.dist + lx), sp.y + ly, s * (sp.dist + lx)));
+      }
+      const cradleCurve = new THREE.CatmullRomCurve3(cradlePts);
       const cradleArc = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(cradleR, 0.12 * armScale, 10, 56, Math.PI * 0.88)),
+        buildSculptedRidgeBeam(
+          cradleCurve,
+          (u) => (0.14 + 0.14 * Math.sin(u * Math.PI)) * armScale,
+          (u) => (0.18 + 0.22 * Math.sin(u * Math.PI)) * armScale,
+          32,
+          armPlaneSide
+        ),
         darkOxidizedBronzeMat
       );
-      cradleArc.position.set(c * sp.dist, sp.y, s * sp.dist);
-      cradleArc.rotation.y = -sp.az;
-      cradleArc.rotation.z = Math.PI * 1.06;
       armillaryRotatingAssembly.add(cradleArc);
 
       const cradleSpireBot = new THREE.Mesh(
@@ -3673,358 +4417,98 @@ varying vec3 vVisWNorm;`)
   cyclicGroup.add(bridgePortalMesh);
 
   // ---------------------------------------------------------------------------
-  // MODEL 4: `"unfiltered_planes"` — Pure Deep Space, 16 True 3D Volumetric
-  //          Obsidian Gravitational-Lensing Apertures (Asymmetric Einstein Caustics),
-  //          Fine Copperplate Radiant Aperture, & Ultra-Fine Vertical Axial Filament
+  // MODEL 4: `"unfiltered_planes"` — Unified v2.0 Non-Euclidean Cosmology Core
+  //          (8 3D Hopf Fibration Bundles driven by live Q ∈ SO(4), 3D Gravity-Tension
+  //          Funnel Wells, Dual-Atlas Conformal Inversion, Holonomy Light String,
+  //          4-Layer Recursive Casson Handles, Deep Obsidian #020306 Void)
   // ---------------------------------------------------------------------------
   const unfilteredGroup = new THREE.Group();
   unfilteredGroup.name = "cosmology_model_unfiltered_planes";
   root.add(unfilteredGroup);
 
-  const lensingGroup = new THREE.Group();
-  lensingGroup.name = "spherical_gravitational_lensing_apertures";
-  unfilteredGroup.add(lensingGroup);
+  const nonEuclideanShell = createNonEuclideanCosmologyShell(THREE, {
+    model: cosmologyModel,
+    abstraction: 1.0,
+    towerState: cosmologyModel.topology.towerState,
+    inversionFactor: cosmologyModel.metric.inversionFactor,
+    assetBaseUrl: "",
+  });
+  const neShellScale = (radius / 9.2) * 1.48;
+  nonEuclideanShell.root.scale.setScalar(neShellScale);
+  unfilteredGroup.add(nonEuclideanShell.root);
 
-  const lensingCoreMat = trackMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uUnfiltered: sharedUniforms.uUnfiltered,
-      uThemeDark: sharedUniforms.uThemeDark,
-      uOceanTime: sharedUniforms.uOceanTime,
-      uDescentFade: sharedUniforms.uDescentFade,
-      uKeyLightDir: sharedUniforms.uKeyLightDir,
-    },
-    vertexShader: `
-      varying vec3 vWorldNormal;
-      varying vec3 vViewDir;
-      varying vec3 vLocalPos;
-      void main() {
-        vLocalPos = position;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        vViewDir = normalize(cameraPosition - wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform float uUnfiltered;
-      uniform float uThemeDark;
-      uniform float uOceanTime;
-      uniform float uDescentFade;
-      uniform vec3 uKeyLightDir;
-      varying vec3 vWorldNormal;
-      varying vec3 vViewDir;
-      varying vec3 vLocalPos;
-      void main() {
-        float vis = smoothstep(0.08, 0.88, uUnfiltered) * uDescentFade;
-        if (vis < 0.005) discard;
-
-        vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(vViewDir);
-        float ndotv = clamp(dot(N, V), 0.0, 1.0);
-        float horizonCore = smoothstep(0.22, 0.50, ndotv);
-        float asym = 0.34 + 0.66 * clamp(dot(N, normalize(uKeyLightDir)) * 0.5 + 0.5, 0.0, 1.0);
-        // Razor-crisp relativistic Doppler-beamed Einstein photon ring + subtle gravitational indigo shear
-        float photonRing = exp(-pow((ndotv - 0.25) / 0.034, 2.0)) * (0.45 + 0.75 * asym);
-        float innerHair = exp(-pow((ndotv - 0.33) / 0.018, 2.0)) * 0.55;
-        float outerShear = pow(1.0 - ndotv, 3.4) * smoothstep(0.0, 0.14, ndotv) * (0.58 + 0.42 * asym);
-
-        vec3 voidBlack = mix(vec3(0.020, 0.022, 0.034), vec3(0.004, 0.005, 0.010), uThemeDark);
-        vec3 lensGold = mix(vec3(0.76, 0.56, 0.24), vec3(0.98, 0.84, 0.50), uThemeDark);
-        vec3 lensIndigo = mix(vec3(0.24, 0.30, 0.46), vec3(0.38, 0.48, 0.72), uThemeDark);
-
-        vec3 rimCol = mix(lensIndigo, lensGold, clamp(0.45 + 0.62 * asym, 0.0, 1.0));
-        vec3 col = mix(voidBlack, rimCol, clamp(photonRing * 0.98 + innerHair * 0.65 + outerShear * 0.60, 0.0, 1.0));
-        float alpha = vis * clamp(horizonCore * 0.98 + photonRing * 0.94 + innerHair * 0.60 + outerShear * 0.52, 0.0, 0.99);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-  }));
-
-  const lensingHaloMat = trackMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uUnfiltered: sharedUniforms.uUnfiltered,
-      uThemeDark: sharedUniforms.uThemeDark,
-      uOceanTime: sharedUniforms.uOceanTime,
-      uDescentFade: sharedUniforms.uDescentFade,
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uUnfiltered;
-      uniform float uThemeDark;
-      uniform float uOceanTime;
-      uniform float uDescentFade;
-      varying vec2 vUv;
-      void main() {
-        float vis = smoothstep(0.10, 0.90, uUnfiltered) * uDescentFade;
-        if (vis < 0.005) discard;
-        vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p);
-        if (r > 1.0 || r < 0.40) discard;
-        float ang = atan(p.y, p.x);
-        float causticA = exp(-pow((r - 0.56) / 0.016, 2.0));
-        float causticB = exp(-pow((r - 0.76) / 0.011, 2.0)) * 0.55;
-        float doppler = pow(0.5 + 0.5 * cos(ang - 0.85 - uOceanTime * 0.16), 2.0);
-        float arcMod = 0.32 + 0.68 * doppler;
-        vec3 warmCaustic = mix(vec3(0.64, 0.46, 0.18), vec3(0.96, 0.80, 0.46), uThemeDark);
-        vec3 coolCaustic = mix(vec3(0.32, 0.38, 0.52), vec3(0.48, 0.58, 0.80), uThemeDark);
-        vec3 col = mix(coolCaustic, warmCaustic, 0.35 + 0.65 * doppler);
-        float alpha = vis * (causticA + causticB) * arcMod * mix(0.62, 0.78, uThemeDark);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.80));
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }));
-
-  const lensingEntries = [];
-  if (voidApertureCount > 0) {
-    const goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
-    const lensOrbGeo = trackGeo(new THREE.SphereGeometry(1.0, 32, 24));
-    const lensHaloGeo = trackGeo(new THREE.PlaneGeometry(3.3, 3.3));
-
-    for (let i = 0; i < voidApertureCount; i++) {
-      const yNorm = 1.0 - ((i + 0.5) / voidApertureCount) * 2.0;
-      const rHoriz = Math.sqrt(Math.max(0.0, 1.0 - yNorm * yNorm));
-      const theta = goldenAngle * i + 0.68;
-      const shellR = radius * (2.56 + (i % 3) * 0.28);
-      const apertureR = radius * (0.125 + (i % 4) * 0.024);
-
-      const holder = new THREE.Group();
-      holder.position.set(
-        Math.cos(theta) * rHoriz * shellR,
-        yNorm * shellR * 0.90,
-        Math.sin(theta) * rHoriz * shellR
-      );
-
-      const orb = new THREE.Mesh(lensOrbGeo, lensingCoreMat);
-      orb.scale.setScalar(apertureR);
-      orb.renderOrder = 3;
-      holder.add(orb);
-
-      const halo = new THREE.Mesh(lensHaloGeo, lensingHaloMat);
-      halo.scale.setScalar(apertureR);
-      halo.renderOrder = 4;
-      holder.add(halo);
-
-      lensingGroup.add(holder);
-      lensingEntries.push({ holder, halo });
+  // Non-invasive SO(4) 4D rotation interaction in unfiltered_planes mode:
+  //   - Shift + Left-Drag rotates XW (horizontal) & YW (vertical) planes
+  //   - Keys Q/E (XW), R/F (YW), T/G (ZW) rotate 4D planes cleanly without affecting 3D OrbitControls
+  let _so4DragActive = false;
+  let _so4LastX = 0;
+  let _so4LastY = 0;
+  const _onSO4PointerDown = (ev) => {
+    if (isDisposed || weights.unfiltered_planes < 0.35) return;
+    if (ev.shiftKey && ev.button === 0) {
+      _so4DragActive = true;
+      _so4LastX = ev.clientX;
+      _so4LastY = ev.clientY;
     }
+  };
+  const _onSO4PointerMove = (ev) => {
+    if (!_so4DragActive || isDisposed || weights.unfiltered_planes < 0.35) return;
+    const dx = ev.clientX - _so4LastX;
+    const dy = ev.clientY - _so4LastY;
+    _so4LastX = ev.clientX;
+    _so4LastY = ev.clientY;
+    if (Math.abs(dx) > 0.1) rotateSO4(cosmologyModel, "XW", dx * 0.0085);
+    if (Math.abs(dy) > 0.1) rotateSO4(cosmologyModel, "YW", dy * 0.0085);
+  };
+  const _onSO4PointerUp = () => {
+    _so4DragActive = false;
+  };
+  const _onSO4KeyDown = (ev) => {
+    if (isDisposed || weights.unfiltered_planes < 0.35) return;
+    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const k = String(ev.key || "").toLowerCase();
+    const step = 0.14;
+    if (k === "q") rotateSO4(cosmologyModel, "XW", -step);
+    else if (k === "e") rotateSO4(cosmologyModel, "XW", step);
+    else if (k === "r") rotateSO4(cosmologyModel, "YW", step);
+    else if (k === "f") rotateSO4(cosmologyModel, "YW", -step);
+    else if (k === "t") rotateSO4(cosmologyModel, "ZW", step);
+    else if (k === "g") rotateSO4(cosmologyModel, "ZW", -step);
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown", _onSO4PointerDown, { passive: true });
+    window.addEventListener("pointermove", _onSO4PointerMove, { passive: true });
+    window.addEventListener("pointerup", _onSO4PointerUp, { passive: true });
+    window.addEventListener("keydown", _onSO4KeyDown);
   }
-
-  const firmamentGroup = new THREE.Group();
-  firmamentGroup.name = "unfiltered_firmament_pinholes";
-  unfilteredGroup.add(firmamentGroup);
-
-  const starCount = 240;
-  const starPositions = new Float32Array(starCount * 3);
-  const starSizes = new Float32Array(starCount);
-  const starPhases = new Float32Array(starCount);
-  for (let i = 0; i < starCount; i++) {
-    const u = hash2(i * 1.37, 4.19);
-    const v = hash2(i * 2.91, 9.73);
-    const theta = u * Math.PI * 2;
-    const phi = Math.acos(2 * v - 1);
-    const rShell = outerRingRadius * (1.12 + hash2(i * 3.1, 1.7) * 0.34);
-    starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * rShell;
-    starPositions[i * 3 + 1] = Math.cos(phi) * rShell;
-    starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rShell;
-    starSizes[i] = 2.0 + hash2(i * 5.7, 2.3) * 3.4;
-    starPhases[i] = hash2(i * 7.3, 8.1) * Math.PI * 2;
-  }
-  const starGeo = trackGeo(new THREE.BufferGeometry());
-  starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
-  starGeo.setAttribute("aSize", new THREE.BufferAttribute(starSizes, 1));
-  starGeo.setAttribute("aPhase", new THREE.BufferAttribute(starPhases, 1));
-
-  const starMat = trackMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uUnfiltered: sharedUniforms.uUnfiltered,
-      uThemeDark: sharedUniforms.uThemeDark,
-      uOceanTime: sharedUniforms.uOceanTime,
-      uDescentFade: sharedUniforms.uDescentFade,
-    },
-    vertexShader: `
-      attribute float aSize;
-      attribute float aPhase;
-      varying float vPhase;
-      void main() {
-        vPhase = aPhase;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * (155.0 / max(10.0, -mvPos.z)), 1.5, 8.0);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: `
-      uniform float uUnfiltered;
-      uniform float uThemeDark;
-      uniform float uOceanTime;
-      uniform float uDescentFade;
-      varying float vPhase;
-      void main() {
-        float vis = smoothstep(0.12, 0.88, uUnfiltered) * uDescentFade;
-        if (vis < 0.005) discard;
-        vec2 p = gl_PointCoord * 2.0 - 1.0;
-        float d = length(p);
-        if (d > 1.0) discard;
-        float core = exp(-d * d * 7.5);
-        float crossPin = exp(-abs(p.x) * 14.0) * exp(-abs(p.y) * 3.2) + exp(-abs(p.y) * 14.0) * exp(-abs(p.x) * 3.2);
-        float twinkle = 0.84 + 0.16 * sin(uOceanTime * 0.9 + vPhase);
-        vec3 darkPin = mix(vec3(0.78, 0.64, 0.38), vec3(0.96, 0.88, 0.66), core);
-        vec3 lightPin = mix(vec3(0.46, 0.34, 0.16), vec3(0.66, 0.50, 0.24), core);
-        vec3 pinCol = mix(lightPin, darkPin, uThemeDark);
-        float alpha = vis * twinkle * clamp(core + crossPin * 0.26, 0.0, 1.0) * mix(0.64, 0.92, uThemeDark);
-        gl_FragColor = vec4(pinCol, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-  }));
-  const starPoints = new THREE.Points(starGeo, starMat);
-  starPoints.renderOrder = 3;
-  firmamentGroup.add(starPoints);
-
-  const radiantApertureMat = trackMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uUnfiltered: sharedUniforms.uUnfiltered,
-      uThemeDark: sharedUniforms.uThemeDark,
-      uOceanTime: sharedUniforms.uOceanTime,
-      uDescentFade: sharedUniforms.uDescentFade,
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uUnfiltered;
-      uniform float uThemeDark;
-      uniform float uOceanTime;
-      uniform float uDescentFade;
-      varying vec2 vUv;
-      void main() {
-        float vis = smoothstep(0.12, 0.88, uUnfiltered) * uDescentFade;
-        if (vis < 0.005) discard;
-        vec2 p = vUv * 2.0 - 1.0;
-        float r = length(p);
-        if (r > 1.0) discard;
-        float ang = atan(p.y, p.x);
-
-        float apertureCore = exp(-r * r * 14.0);
-        float irisRing1 = exp(-pow((r - 0.26) / 0.012, 2.0)) * 0.86;
-        float irisRing2 = exp(-pow((r - 0.48) / 0.009, 2.0)) * 0.52;
-        float rayNeedle = pow(abs(cos(ang * 4.0 + uOceanTime * 0.03)), 48.0) * exp(-r * 2.8) * smoothstep(0.16, 0.30, r);
-        float rayMinor = pow(abs(cos(ang * 8.0 - uOceanTime * 0.02)), 36.0) * exp(-r * 3.8) * smoothstep(0.22, 0.36, r) * 0.45;
-        float softHalo = exp(-r * r * 5.2) * mix(0.20, 0.42, uThemeDark);
-
-        vec3 coreParchment = mix(vec3(0.92, 0.82, 0.56), vec3(0.98, 0.92, 0.76), uThemeDark);
-        vec3 etchedGold = mix(vec3(0.48, 0.35, 0.16), vec3(0.88, 0.72, 0.42), uThemeDark);
-        vec3 col = mix(etchedGold, coreParchment, clamp(apertureCore * 0.90, 0.0, 1.0));
-
-        float alpha = vis * clamp(apertureCore * 0.90 + irisRing1 + irisRing2 + rayNeedle * 0.78 + rayMinor + softHalo, 0.0, 0.92);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }));
-  const radiantApertureMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(radius * 0.92, radius * 0.92)),
-    radiantApertureMat
-  );
-  radiantApertureMesh.position.set(
-    Math.cos(radiantApertureAngle) * outerRingRadius * 1.12,
-    radius * 0.86,
-    Math.sin(radiantApertureAngle) * outerRingRadius * 1.12
-  );
-  radiantApertureMesh.name = "primary_radiant_aperture";
-  radiantApertureMesh.renderOrder = 5;
-  firmamentGroup.add(radiantApertureMesh);
-
-  const axialFilamentGroup = new THREE.Group();
-  axialFilamentGroup.name = "side_view_axial_filament";
-  unfilteredGroup.add(axialFilamentGroup);
-
-  const filamentHeight = outerRingRadius * 1.62;
-  const axialFilamentMat = trackMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uUnfiltered: sharedUniforms.uUnfiltered,
-      uSideView: sharedUniforms.uSideView,
-      uThemeDark: sharedUniforms.uThemeDark,
-      uDescentFade: sharedUniforms.uDescentFade,
-      uGlobeRadius: sharedUniforms.uGlobeRadius,
-      uFilamentHalfH: { value: filamentHeight * 0.5 },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      varying float vLocalY;
-      void main() {
-        vUv = uv;
-        vLocalY = position.y;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uUnfiltered;
-      uniform float uSideView;
-      uniform float uThemeDark;
-      uniform float uDescentFade;
-      uniform float uGlobeRadius;
-      uniform float uFilamentHalfH;
-      varying vec2 vUv;
-      varying float vLocalY;
-      void main() {
-        float modeW = smoothstep(0.14, 0.90, uUnfiltered);
-        float sideBoost = mix(0.34, 1.0, pow(uSideView, 1.10));
-        float vis = modeW * sideBoost * uDescentFade;
-        if (vis < 0.005) discard;
-
-        // Leave central planet volume (|y| <= planetRadius * 1.12) cleanly open
-        float planetClear = smoothstep(uGlobeRadius * 1.10, uGlobeRadius * 1.24, abs(vLocalY));
-        if (planetClear < 0.005) discard;
-
-        float across = abs(vUv.x - 0.5) * 2.0;
-        float yNorm = abs(vLocalY) / max(1.0, uFilamentHalfH);
-        float endFade = 1.0 - smoothstep(0.84, 1.0, yNorm);
-
-        float hair = exp(-pow(across / 0.032, 2.0));
-        float glow = exp(-pow(across / 0.14, 2.0)) * 0.22;
-        float ticks = (1.0 - smoothstep(0.0, 0.08, abs(fract(vUv.y * 28.0) - 0.5))) * exp(-pow(across / 0.20, 2.0)) * 0.28;
-
-        vec3 col = mix(vec3(0.58, 0.45, 0.22), vec3(0.96, 0.88, 0.68), uThemeDark);
-        float alpha = vis * planetClear * endFade * clamp(hair * 0.92 + glow + ticks, 0.0, 0.90);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }));
-
-  const filGeo = trackGeo(new THREE.PlaneGeometry(radius * 0.16, filamentHeight));
-  const filMeshA = new THREE.Mesh(filGeo, axialFilamentMat);
-  filMeshA.renderOrder = 4;
-  axialFilamentGroup.add(filMeshA);
-  const filMeshB = new THREE.Mesh(filGeo, axialFilamentMat);
-  filMeshB.rotation.y = Math.PI * 0.5;
-  filMeshB.renderOrder = 4;
-  axialFilamentGroup.add(filMeshB);
 
   // ---------------------------------------------------------------------------
   // Perspective, Dual-Theme & Smooth Descent Fade Synchronization
   // ---------------------------------------------------------------------------
+  let _calibratedCompositeMat = null;
+  let _origCompositeFrag = null;
+  function calibrateHallCompositeAir() {
+    if (typeof window === "undefined") return;
+    const eng = window.__worldSandboxApp?.engine || window.__worldSandboxApp?.sceneEngine;
+    const mat = eng?._bloomCompositeMat;
+    if (!mat || !mat.fragmentShader || mat._cathedralAirCalibrated) return;
+    const fs0 = mat.fragmentShader;
+    if (!fs0.includes("outerAir * bgVeil * 0.30")) return;
+    _calibratedCompositeMat = mat;
+    _origCompositeFrag = fs0;
+    let fs = fs0
+      .replace("outerAir * bgVeil * 0.30", "outerAir * bgVeil * 0.045")
+      .replace("shaftPattern * 0.54;", "shaftPattern * 0.13;")
+      .replace(
+        "godRays *= (uGodRayWeight / 14.0) * rayTint;",
+        "godRays *= (uGodRayWeight * mix(1.0, 0.34, uInHall) / 14.0) * rayTint;"
+      );
+    mat.fragmentShader = fs;
+    mat._cathedralAirCalibrated = true;
+    mat.needsUpdate = true;
+  }
+
   function applyVisuals() {
     const fade = descentFade;
     sharedUniforms.uDescentFade.value = fade;
@@ -4046,10 +4530,12 @@ varying vec3 vVisWNorm;`)
 
     // 1) Monumental Gothic Orrery dual-theme bronze/brass calibration + descent fade
     const armOpacity = THREE.MathUtils.smoothstep(wArm, 0.04, 0.92) * fade;
-    darkOxidizedBronzeMat.color.set(isDark ? "#28231d" : "#1f1b16");
-    patinatedBronzeMat.color.set(isDark ? "#463c2e" : "#362e24");
-    gildedBrassMat.color.set(isDark ? "#e6c474" : "#cfa855");
-    galleryDeckMat.color.set(isDark ? "#2e2820" : "#241f19");
+    calibrateHallCompositeAir();
+
+    darkOxidizedBronzeMat.color.set(isDark ? "#100d09" : "#0d0a07");
+    patinatedBronzeMat.color.set(isDark ? "#1a140e" : "#14100b");
+    gildedBrassMat.color.set(isDark ? "#d4ae54" : "#b08836");
+    galleryDeckMat.color.set(isDark ? "#090705" : "#070504");
 
     darkOxidizedBronzeMat.opacity = armOpacity;
     patinatedBronzeMat.opacity = armOpacity;
@@ -4057,10 +4543,14 @@ varying vec3 vVisWNorm;`)
     galleryDeckMat.opacity = armOpacity;
 
     const armDepthWrite = armOpacity > 0.85;
-    darkOxidizedBronzeMat.depthWrite = armDepthWrite;
-    patinatedBronzeMat.depthWrite = armDepthWrite;
-    gildedBrassMat.depthWrite = armDepthWrite;
-    galleryDeckMat.depthWrite = armDepthWrite;
+    const armNeedTrans = armOpacity < 0.992;
+    for (const bm of [darkOxidizedBronzeMat, patinatedBronzeMat, gildedBrassMat, galleryDeckMat]) {
+      bm.depthWrite = armDepthWrite;
+      if (bm.transparent !== armNeedTrans) {
+        bm.transparent = armNeedTrans;
+        bm.needsUpdate = true;
+      }
+    }
 
     const armVisible = shellVisible && armOpacity > 0.015;
     if (showOrrery) {
@@ -4069,8 +4559,12 @@ varying vec3 vVisWNorm;`)
     for (const rm of rotundaMaterials) {
       const baseOp = rm.isMeshBasicMaterial ? 0.94 : 1.0;
       rm.opacity = armOpacity * baseOp;
-      if (!rm.isMeshBasicMaterial) {
+      if (!rm.isMeshBasicMaterial && !rm.isShaderMaterial) {
         rm.depthWrite = armDepthWrite;
+        if (rm.transparent !== armNeedTrans) {
+          rm.transparent = armNeedTrans;
+          rm.needsUpdate = true;
+        }
       }
     }
     const lightFade = wArm * fade;
@@ -4105,14 +4599,19 @@ varying vec3 vVisWNorm;`)
       sat.mesh.visible = shellVisible && satOpacity > 0.015;
     }
 
-    // 3) Outer 8 Weathered Stone Planets: ONLY in Armillary & Unfiltered Planes
-    const planetVisWeight = Math.max(wArm, wUnf);
+    // 3) Outer 8 Weathered Stone Planets: ONLY in Armillary (100% hidden in Unfiltered Planes)
+    const planetVisWeight = wArm;
     const planetOpacity = THREE.MathUtils.smoothstep(planetVisWeight, 0.04, 0.85) * fade;
     for (const op of outerPlanetEntries) {
       op.mat.opacity = planetOpacity;
       op.mat.depthWrite = planetOpacity > 0.85;
+      const pNeedTrans = planetOpacity < 0.992;
+      if (op.mat.transparent !== pNeedTrans) {
+        op.mat.transparent = pNeedTrans;
+        op.mat.needsUpdate = true;
+      }
       op.mesh.visible = shellVisible && planetOpacity > 0.015;
-      op.veil.visible = shellVisible && (wUnf * fade) > 0.05;
+      op.veil.visible = false;
       const unfScale = Math.min(1.0, (radius * 0.30) / Math.max(op.pRad, 0.01));
       const targetScale = 1.0 + wUnf * (unfScale - 1.0);
       op.mesh.scale.setScalar(targetScale);
@@ -4170,7 +4669,11 @@ varying vec3 vVisWNorm;`)
     targetWeights.cyclic_horizon = resolved === "cyclic_horizon" ? 1.0 : 0.0;
     targetWeights.unfiltered_planes = resolved === "unfiltered_planes" ? 1.0 : 0.0;
 
-    if (meta && typeof meta === "object" && meta.immediate === true) {
+    const isImmediate = Boolean(meta && typeof meta === "object" && meta.immediate === true);
+    setObserverMode(cosmologyModel, resolved, { immediate: isImmediate });
+    sharedUniforms.uHysteresis.value = cosmologyModel.observer.hysteresis;
+
+    if (isImmediate) {
       weights.armillary = targetWeights.armillary;
       weights.lunar_lattice = targetWeights.lunar_lattice;
       weights.cyclic_horizon = targetWeights.cyclic_horizon;
@@ -4250,11 +4753,13 @@ varying vec3 vVisWNorm;`)
         const sideLerp = clampedDt > 0 ? (1.0 - Math.exp(-clampedDt * 5.0)) : 1.0;
         currentSideFactor += (rawSide - currentSideFactor) * sideLerp;
       }
-      radiantApertureMesh.lookAt(activeCam.position);
-      bridgePortalMesh.lookAt(activeCam.position);
-      for (const le of lensingEntries) {
-        le.halo.lookAt(activeCam.position);
+      if (typeof centralBackHaloMesh !== "undefined" && centralBackHaloMesh) {
+        // Place strictly behind central planet (distance = 1.24 * R away from camera) so planet occludes center cleanly
+        centralBackHaloMesh.position.copy(_camLocalDir).multiplyScalar(-radius * 1.24);
+        centralBackHaloMesh.lookAt(activeCam.position);
       }
+      bridgePortalMesh.lookAt(activeCam.position);
+      // 16-View Hemispherical Impostor scholars perform spherical billboarding & view-angle lookup in GPU shader for both main camera and mirrorCam.
 
       // Camera-aware exterior cutaway for 12 3D Cathedral Rotunda colonnade bays
       if (rotundaBays.length > 0 && armillaryGroup.visible) {
@@ -4277,6 +4782,20 @@ varying vec3 vVisWNorm;`)
     }
 
     applyVisuals();
+
+    // Advance unified cosmology model (SO(4), Holonomy parallel transport, Perceptual Hysteresis)
+    stepCosmologyModel(cosmologyModel, clampedDt, {
+      camera: activeCam,
+    });
+    sharedUniforms.uHysteresis.value = cosmologyModel.observer.hysteresis;
+    sharedUniforms.uHolonomyPhase.value = cosmologyModel.holonomy.accumulatedPhase;
+
+    if (unfilteredGroup.visible && nonEuclideanShell) {
+      updateNonEuclideanCosmologyShell(nonEuclideanShell, clampedDt, {
+        camera: activeCam,
+        syncFromModel: true,
+      });
+    }
 
     if (clampedDt > 0) {
       simTime += clampedDt * timeFlowVelocity;
@@ -4362,11 +4881,14 @@ varying vec3 vVisWNorm;`)
     const prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
     const prevClipPlanes = renderer.clippingPlanes;
     const prevFloorVisible = rotundaFloorMesh.visible;
+    const prevBackground = scene.background;
 
     _mirrorClipPlane.set(new THREE.Vector3(0, 1, 0), -(floorY - 0.04));
+    if (!renderMirrorPass._slateBg) renderMirrorPass._slateBg = new THREE.Color("#14222f");
 
     try {
       rotundaFloorMesh.visible = false;
+      scene.background = renderMirrorPass._slateBg;
       if (renderer.xr) renderer.xr.enabled = false;
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
       renderer.clippingPlanes = [_mirrorClipPlane];
@@ -4377,6 +4899,7 @@ varying vec3 vVisWNorm;`)
     } catch (_err) {
       mirrorUniforms.uMirrorStrength.value = 0.0;
     } finally {
+      scene.background = prevBackground;
       rotundaFloorMesh.visible = prevFloorVisible;
       renderer.clippingPlanes = prevClipPlanes;
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
@@ -4387,6 +4910,25 @@ varying vec3 vVisWNorm;`)
 
   function dispose() {
     isDisposed = true;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pointerdown", _onSO4PointerDown);
+      window.removeEventListener("pointermove", _onSO4PointerMove);
+      window.removeEventListener("pointerup", _onSO4PointerUp);
+      window.removeEventListener("keydown", _onSO4KeyDown);
+      if (window.__cosmologyModel === cosmologyModel) {
+        delete window.__cosmologyModel;
+      }
+    }
+    if (nonEuclideanShell && typeof nonEuclideanShell.dispose === "function") {
+      nonEuclideanShell.dispose();
+    }
+    if (_calibratedCompositeMat && _origCompositeFrag) {
+      _calibratedCompositeMat.fragmentShader = _origCompositeFrag;
+      _calibratedCompositeMat._cathedralAirCalibrated = false;
+      _calibratedCompositeMat.needsUpdate = true;
+      _calibratedCompositeMat = null;
+      _origCompositeFrag = null;
+    }
     if (mirrorRT) {
       mirrorRT.dispose();
     }
@@ -4410,6 +4952,8 @@ varying vec3 vVisWNorm;`)
     getDescentFade,
     setTheme,
     setTimeFlow,
+    getCosmologyModel: () => cosmologyModel,
+    getNonEuclideanShell: () => nonEuclideanShell,
     dispose,
   };
 }
