@@ -1,0 +1,28 @@
+plugin_id: antimemetic_and_revision
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Redaction Propagation & Retroactive Revision Mechanism
+description: >
+  Domain-neutral Layer 2 mechanism plugin enforcing RedactionMask propagation
+  across observers, auditing WorldRevision retroactive history overwrites, and
+  tracking ResidualScar cross-revision memory retention.
+scope_refs:
+  - global
+rule_profiles:
+  - antimemetic_and_revision
+traits:
+  redaction_and_revision_mechanism: audited_propagation
+  preserves_residual_scars: true
+incompatible_traits: []
+schemas_and_registries:
+  rule_profiles:
+    antimemetic_and_revision:
+      id: antimemetic_and_revision
+      label: Redaction & Revision Auditor
+      kind: mechanism
+visual_metadata:
+  badge_icon: eye-off
+  badge_color: "#8b4a62"
+  scar_link_color: "#d4a843"
+  conservative_fallback: "redacted_veil_badge"
+  diagnostic_prefix: REDACT_REV

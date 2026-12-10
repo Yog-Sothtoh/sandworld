@@ -1,0 +1,21 @@
+plugin_id: state_machines
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Declarative State Machine Guard
+description: >
+  Domain-neutral state machine consistency plugin validating undeclared state values,
+  forbidden transitions, and active actions performed while in registry-declared
+  blocking_states via Clingo ASP with zero hardcoded state names.
+scope_refs:
+  - global
+rule_profiles:
+  - state_machines
+asp_files:
+  - rules.lp
+traits:
+  state_machine_validation: strict_declared
+  zero_hardcoded_state_names: true
+incompatible_traits: []
+visual_metadata:
+  badge_icon: gears
+  diagnostic_prefix: STATE

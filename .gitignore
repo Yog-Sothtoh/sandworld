@@ -1,0 +1,37 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime SQLite databases & journals (world state data, not engine code)
+world_sandbox.db
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+data/*.db*
+
+# World Cartridges & large binary asset packs (decoupled from engine repo)
+.world_sandbox_assets/
+projects/*/assets/
+projects/*/data/
+projects/*/build/
+projects/*/source/
+
+# Temporary, sync, and generated artifact directories
+artifacts/file_generation/
+artifacts/sync_packages/
+artifacts/tes_assets/provincial_4k/*/*.png
+artifacts/tes_assets/provincial_4k/*/*.webp
+artifacts/tes_assets/elder_kings_data/
+artifacts/tes_assets/lore_sources/
+artifacts/tes_assets/uesp_maps/
+artifacts/tes_assets/forest_impostors/*.png
+artifacts/tes_assets/forest_impostors/*.webp
+artifacts/tes_assets/models_hero_towers/*.glb
+artifacts/tes_assets/models_hero_towers/*.png
+artifacts/tes_assets/seamless_patches/*/*.png
+artifacts/tes_assets/seamless_patches/*/*.webp
+
+# Local agent / dev scratch files
+GEMINI_TASK.md
+.env

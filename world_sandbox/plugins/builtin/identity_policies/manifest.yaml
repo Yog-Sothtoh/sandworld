@@ -1,0 +1,26 @@
+plugin_id: identity_policies
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Identity Continuity Policy Guard
+description: >
+  Domain-neutral configurable identity continuity plugin supporting physical_continuous,
+  memory_continuous, substrate_decoupled, inseparable_co_principle, and shared_mind_group
+  policies declared via entity, capability, lineage, and RelationContract metadata.
+scope_refs:
+  - global
+rule_profiles:
+  - identity_policies
+asp_files:
+  - rules.lp
+traits:
+  identity_validation: policy_driven
+  supported_identity_policies:
+    - physical_continuous
+    - memory_continuous
+    - substrate_decoupled
+    - inseparable_co_principle
+    - shared_mind_group
+incompatible_traits: []
+visual_metadata:
+  badge_icon: fingerprint
+  diagnostic_prefix: IDENTITY
