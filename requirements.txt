@@ -1,0 +1,5 @@
+clingo>=5.8.0
+rustworkx>=0.18.0
+numpy>=2.0.0
+PyYAML>=6.0.0
+pytest>=8.0.0

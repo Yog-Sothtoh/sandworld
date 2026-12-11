@@ -1,0 +1,22 @@
+plugin_id: conservation
+plugin_semver: "1.0.0"
+schema_version: "1.0.0"
+title: Conservation & Custody Guard
+description: >
+  Domain-neutral conservation rule plugin checking unique-item dual ownership/custody,
+  ResourceField numerical and pooled conservation bounds, and cross-branch isolation
+  via Clingo ASP while honoring paraconsistent_both modalities and exemption_proofs.
+scope_refs:
+  - global
+rule_profiles:
+  - conservation
+asp_files:
+  - rules.lp
+traits:
+  conservation_validation: strict_bounds
+  honors_paraconsistent_exemption: true
+  enforces_cross_branch_isolation: true
+incompatible_traits: []
+visual_metadata:
+  badge_icon: scale
+  diagnostic_prefix: CONSERVATION

@@ -1,0 +1,15 @@
+{
+  "provider_id": "cesium_earth",
+  "mode": "procedural_plugin",
+  "renderer_url": "/optional_backdrops/cesium_earth/backdrop.js",
+  "label": "Cesium Earth Globe",
+  "description": "Zone B opt-in planetary globe backdrop with 100% offline procedural cartography fallback, atmosphere halo, and X-Ray mantle cutaway.",
+  "params": {
+    "radius": 6.0,
+    "offline_fallback": true,
+    "xray_supported": true
+  },
+  "supports_xray": true,
+  "offline_capable": true,
+  "zone": "B"
+}
