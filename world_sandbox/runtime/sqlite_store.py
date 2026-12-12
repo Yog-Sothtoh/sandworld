@@ -14,6 +14,7 @@ Zone A pure infrastructure adapter:
 
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import json
@@ -62,6 +63,8 @@ _ID_KEYS: tuple[str, ...] = (
     "contract_id",
     "plugin_id",
     "chapter_id",
+    "arc_id",
+    "transition_id",
     "domain_id",
     "entity_id",
     "handle_id",
@@ -101,6 +104,9 @@ _KIND_PRIMARY_ID_KEY: dict[str, str] = {
     "relation_contracts": "contract_id",
     "plugins": "plugin_id",
     "chapters": "chapter_id",
+    "narrative_arcs": "arc_id",
+    "scene_transitions": "transition_id",
+    "scenes": "scene_id",
 }
 
 _CONTEXT_ONLY_KEYS: frozenset[str] = frozenset({"branch_id", "revision_id", "domain_id"})
@@ -136,6 +142,9 @@ CANONICAL_COLLECTIONS: tuple[str, ...] = (
     "relation_contracts",
     "plugins",
     "chapters",
+    "narrative_arcs",
+    "scene_transitions",
+    "scenes",
 )
 
 CANONICAL_REGISTRIES: tuple[str, ...] = (
@@ -592,6 +601,40 @@ def fold_fact_rows(
             ext_rec.setdefault("_kind", ckind)
             extensions.append(ext_rec)
 
+    # Auto-derive geospatial backdrop sites from live entities carrying attrs.geo.{lat, lon}
+    if snapshot.get("manifolds"):
+        auto_sites: list[dict[str, Any]] | None = None
+        for mf in snapshot["manifolds"]:
+            if not isinstance(mf, dict):
+                continue
+            bspec = mf.get("backdrop_spec")
+            if not isinstance(bspec, dict):
+                continue
+            params = bspec.get("params")
+            if not isinstance(params, dict):
+                continue
+            if params.get("sites") == "auto" or params.get("auto_sync_geo_sites") is True:
+                if auto_sites is None:
+                    auto_sites = []
+                    for ent in snapshot.get("entities") or []:
+                        if not isinstance(ent, dict):
+                            continue
+                        geo = (ent.get("attrs") or {}).get("geo")
+                        if isinstance(geo, dict) and "lat" in geo and "lon" in geo:
+                            try:
+                                auto_sites.append(
+                                    {
+                                        "entity_id": str(ent.get("entity_id") or ""),
+                                        "name": str(ent.get("name") or ent.get("entity_id") or ""),
+                                        "lat": float(geo["lat"]),
+                                        "lon": float(geo["lon"]),
+                                        "alt_m": float(geo.get("alt_m", 0.0)),
+                                    }
+                                )
+                            except (TypeError, ValueError):
+                                continue
+                params["sites"] = copy.deepcopy(auto_sites)
+
     if extensions:
         snapshot["extensions"] = extensions
     snapshot["latest_tx_seq"] = latest_tx_seq
@@ -702,6 +745,36 @@ class SQLiteFactStore(FactStorePort):
                     title,
                     body
                 );
+
+                CREATE TABLE IF NOT EXISTS staging_items (
+                    staging_id TEXT PRIMARY KEY,
+                    sandbox_id TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    commands_json TEXT NOT NULL,
+                    reason TEXT NOT NULL DEFAULT '',
+                    confidence REAL,
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL,
+                    resolved_at TEXT,
+                    resolution_note TEXT NOT NULL DEFAULT ''
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_staging_sandbox_status
+                    ON staging_items(sandbox_id, status);
+
+                CREATE TABLE IF NOT EXISTS fact_vectors (
+                    sandbox_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    record_id TEXT NOT NULL,
+                    model_id TEXT NOT NULL DEFAULT 'default',
+                    dim INTEGER NOT NULL,
+                    vec_f16 BLOB NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (sandbox_id, kind, record_id, model_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_fact_vectors_sandbox_model
+                    ON fact_vectors(sandbox_id, model_id);
                 """
             )
             self._conn.commit()
@@ -1253,13 +1326,15 @@ class SQLiteFactStore(FactStorePort):
                 if len(results) >= max_limit:
                     break
 
-            # Non-ASCII (e.g., Chinese/CJK) safe substring fallback against live folded records
-            if not results and any(ord(ch) > 127 for ch in q_text):
+            # Non-ASCII (e.g., Chinese/CJK) safe substring supplement against live folded records
+            if len(results) < max_limit and any(ord(ch) > 127 for ch in q_text):
                 terms = [tok.lower() for tok in q_text.split() if tok]
                 if not terms:
                     terms = [q_text.lower()]
                 fallback_hits: list[dict[str, Any]] = []
-                for live_row in live_folded.values():
+                for fkey, live_row in live_folded.items():
+                    if fkey in seen:
+                        continue
                     title_txt, body_txt = _extract_fts_fields(live_row["kind"], live_row["fact"])
                     title_low = title_txt.lower()
                     haystack = f"{title_low}\n{body_txt.lower()}"
@@ -1278,7 +1353,7 @@ class SQLiteFactStore(FactStorePort):
                             }
                         )
                 fallback_hits.sort(key=lambda item: (item["rank"], -item["tx_seq"]))
-                results = fallback_hits[:max_limit]
+                results.extend(fallback_hits[: max_limit - len(results)])
 
             return results
 
@@ -1594,6 +1669,50 @@ class SQLiteFactStore(FactStorePort):
                 raise KeyError(f"Sandbox '{sid}' does not exist")
             facts = self.get_facts(sid)
             checkpoints = self.list_checkpoints(sid)
+            staging_rows = self._conn.execute(
+                """
+                SELECT staging_id, status, commands_json, reason, confidence,
+                       metadata_json, created_at, resolved_at, resolution_note
+                FROM staging_items
+                WHERE sandbox_id = ?
+                ORDER BY created_at ASC, staging_id ASC
+                """,
+                (sid,),
+            ).fetchall()
+            staging_items = [
+                {
+                    "staging_id": str(r["staging_id"]),
+                    "status": str(r["status"]),
+                    "commands": json.loads(r["commands_json"]) if r["commands_json"] else [],
+                    "reason": str(r["reason"] or ""),
+                    "confidence": float(r["confidence"]) if r["confidence"] is not None else None,
+                    "metadata": json.loads(r["metadata_json"]) if r["metadata_json"] else {},
+                    "created_at": str(r["created_at"] or ""),
+                    "resolved_at": str(r["resolved_at"]) if r["resolved_at"] is not None else None,
+                    "resolution_note": str(r["resolution_note"] or ""),
+                }
+                for r in staging_rows
+            ]
+            vec_rows = self._conn.execute(
+                """
+                SELECT kind, record_id, model_id, dim, vec_f16, updated_at
+                FROM fact_vectors
+                WHERE sandbox_id = ?
+                ORDER BY kind ASC, record_id ASC, model_id ASC
+                """,
+                (sid,),
+            ).fetchall()
+            fact_vectors = [
+                {
+                    "kind": str(r["kind"]),
+                    "record_id": str(r["record_id"]),
+                    "model_id": str(r["model_id"]),
+                    "dim": int(r["dim"]),
+                    "vec_f16_b64": base64.b64encode(bytes(r["vec_f16"])).decode("ascii"),
+                    "updated_at": str(r["updated_at"] or ""),
+                }
+                for r in vec_rows
+            ]
             return {
                 "format": self.PORTABLE_FORMAT,
                 "format_version": self.PORTABLE_FORMAT_VERSION,
@@ -1601,9 +1720,13 @@ class SQLiteFactStore(FactStorePort):
                 "sandbox": meta,
                 "facts": facts,
                 "checkpoints": checkpoints,
+                "staging_items": staging_items,
+                "fact_vectors": fact_vectors,
                 "summary": {
                     "fact_count": len(facts),
                     "latest_tx_seq": facts[-1]["tx_seq"] if facts else 0,
+                    "staging_count": len(staging_items),
+                    "vector_count": len(fact_vectors),
                 },
             }
 
@@ -1736,10 +1859,347 @@ class SQLiteFactStore(FactStorePort):
                     imported_checkpoints += 1
                 self._conn.commit()
 
+            # Restore staging_items if present
+            staging_in = payload.get("staging_items")
+            imported_staging = 0
+            if isinstance(staging_in, list) and staging_in:
+                for stg in staging_in:
+                    if not isinstance(stg, dict):
+                        continue
+                    raw_stg_id = str(stg.get("staging_id") or "").strip()
+                    if raw_stg_id:
+                        exists = self._conn.execute(
+                            "SELECT 1 FROM staging_items WHERE staging_id = ?",
+                            (raw_stg_id,),
+                        ).fetchone()
+                        stg_id = f"stg_{uuid.uuid4().hex[:12]}" if exists is not None else raw_stg_id
+                    else:
+                        stg_id = f"stg_{uuid.uuid4().hex[:12]}"
+                    cmds_raw = stg.get("commands")
+                    cmds_json = (
+                        stg["commands_json"]
+                        if isinstance(stg.get("commands_json"), str)
+                        else json.dumps(list(cmds_raw or []), ensure_ascii=False, sort_keys=True)
+                    )
+                    meta_raw = stg.get("metadata")
+                    meta_json = (
+                        stg["metadata_json"]
+                        if isinstance(stg.get("metadata_json"), str)
+                        else json.dumps(dict(meta_raw or {}), ensure_ascii=False, sort_keys=True)
+                    )
+                    self._conn.execute(
+                        """
+                        INSERT INTO staging_items (
+                            staging_id, sandbox_id, status, commands_json, reason,
+                            confidence, metadata_json, created_at, resolved_at, resolution_note
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            stg_id,
+                            sid,
+                            str(stg.get("status") or "pending"),
+                            cmds_json,
+                            str(stg.get("reason") or ""),
+                            float(stg["confidence"]) if stg.get("confidence") is not None else None,
+                            meta_json,
+                            str(stg.get("created_at") or _utc_now_iso()),
+                            str(stg["resolved_at"]) if stg.get("resolved_at") is not None else None,
+                            str(stg.get("resolution_note") or ""),
+                        ),
+                    )
+                    imported_staging += 1
+                self._conn.commit()
+
+            # Restore fact_vectors if present
+            vectors_in = payload.get("fact_vectors")
+            imported_vectors = 0
+            if isinstance(vectors_in, list) and vectors_in:
+                for vec in vectors_in:
+                    if not isinstance(vec, dict):
+                        continue
+                    kind_v = str(vec.get("kind") or "").strip()
+                    rid_v = str(vec.get("record_id") or "").strip()
+                    if not kind_v or not rid_v:
+                        continue
+                    model_v = str(vec.get("model_id") or "default")
+                    b64 = vec.get("vec_f16_b64")
+                    if isinstance(b64, str) and b64:
+                        blob = base64.b64decode(b64.encode("ascii"))
+                        dim_v = int(vec.get("dim") or (len(blob) // 2))
+                        self._conn.execute(
+                            """
+                            INSERT INTO fact_vectors (sandbox_id, kind, record_id, model_id, dim, vec_f16, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(sandbox_id, kind, record_id, model_id)
+                            DO UPDATE SET dim = excluded.dim, vec_f16 = excluded.vec_f16, updated_at = excluded.updated_at
+                            """,
+                            (
+                                sid,
+                                kind_v,
+                                rid_v,
+                                model_v,
+                                dim_v,
+                                blob,
+                                str(vec.get("updated_at") or _utc_now_iso()),
+                            ),
+                        )
+                        imported_vectors += 1
+                    elif isinstance(vec.get("vector"), (list, tuple)):
+                        self.upsert_vector(sid, kind_v, rid_v, vec["vector"], model_id=model_v)
+                        imported_vectors += 1
+                self._conn.commit()
+
             return {
                 "sandbox_id": sid,
                 "imported_facts": len(tx_seqs),
                 "imported_checkpoints": imported_checkpoints,
+                "imported_staging_items": imported_staging,
+                "imported_vectors": imported_vectors,
                 "tx_seqs": tx_seqs,
                 "latest_tx_seq": tx_seqs[-1] if tx_seqs else 0,
             }
+
+
+    # ------------------------------------------------------------------
+    # Staging queue (human-in-the-loop review before canonical commit)
+    # ------------------------------------------------------------------
+
+    def add_staging_item(
+        self,
+        sandbox_id: str,
+        commands: list[dict[str, Any]],
+        *,
+        reason: str = "",
+        confidence: float | None = None,
+        metadata: dict[str, Any] | None = None,
+        staging_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = str(staging_id or f"stg_{uuid.uuid4().hex[:12]}")
+        now = _utc_now_iso()
+        cmds_json = json.dumps(list(commands), ensure_ascii=False, sort_keys=True)
+        meta_json = json.dumps(dict(metadata or {}), ensure_ascii=False, sort_keys=True)
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO staging_items (
+                    staging_id, sandbox_id, status, commands_json, reason,
+                    confidence, metadata_json, created_at
+                ) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)
+                """,
+                (sid, sandbox_id, cmds_json, str(reason), confidence, meta_json, now),
+            )
+            self._conn.commit()
+        return {
+            "staging_id": sid,
+            "sandbox_id": sandbox_id,
+            "status": "pending",
+            "commands": copy.deepcopy(list(commands)),
+            "reason": str(reason),
+            "confidence": confidence,
+            "metadata": copy.deepcopy(dict(metadata or {})),
+            "created_at": now,
+        }
+
+    def get_staging_item(self, sandbox_id: str, staging_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT staging_id, sandbox_id, status, commands_json, reason,
+                       confidence, metadata_json, created_at, resolved_at, resolution_note
+                FROM staging_items WHERE sandbox_id = ? AND staging_id = ?
+                """,
+                (sandbox_id, staging_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "staging_id": row["staging_id"],
+            "sandbox_id": row["sandbox_id"],
+            "status": row["status"],
+            "commands": json.loads(row["commands_json"]),
+            "reason": row["reason"],
+            "confidence": row["confidence"],
+            "metadata": json.loads(row["metadata_json"] or "{}"),
+            "created_at": row["created_at"],
+            "resolved_at": row["resolved_at"],
+            "resolution_note": row["resolution_note"],
+        }
+
+    def list_staging_items(
+        self,
+        sandbox_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        clauses = ["sandbox_id = ?"]
+        params: list[Any] = [sandbox_id]
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(str(status))
+        params.append(max(1, int(limit)))
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT staging_id, sandbox_id, status, commands_json, reason,
+                       confidence, metadata_json, created_at, resolved_at, resolution_note
+                FROM staging_items
+                WHERE {' AND '.join(clauses)}
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+        return [
+            {
+                "staging_id": r["staging_id"],
+                "sandbox_id": r["sandbox_id"],
+                "status": r["status"],
+                "commands": json.loads(r["commands_json"]),
+                "reason": r["reason"],
+                "confidence": r["confidence"],
+                "metadata": json.loads(r["metadata_json"] or "{}"),
+                "created_at": r["created_at"],
+                "resolved_at": r["resolved_at"],
+                "resolution_note": r["resolution_note"],
+            }
+            for r in rows
+        ]
+
+    def update_staging_status(
+        self,
+        sandbox_id: str,
+        staging_id: str,
+        status: str,
+        *,
+        resolution_note: str = "",
+    ) -> bool:
+        now = _utc_now_iso()
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                UPDATE staging_items
+                SET status = ?, resolved_at = ?, resolution_note = ?
+                WHERE sandbox_id = ? AND staging_id = ?
+                """,
+                (str(status), now, str(resolution_note), sandbox_id, staging_id),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------
+    # Co-located float16 vector store & cosine search (graceful fallback)
+    # ------------------------------------------------------------------
+
+    def upsert_vector(
+        self,
+        sandbox_id: str,
+        kind: str,
+        record_id: str,
+        vector: list[float] | tuple[float, ...],
+        *,
+        model_id: str = "default",
+    ) -> dict[str, Any]:
+        import struct
+
+        vals = [float(x) for x in vector]
+        if not vals:
+            raise ValueError("vector must be non-empty")
+        blob = struct.pack(f"<{len(vals)}e", *vals)
+        norm_kind = normalize_kind(kind)
+        now = _utc_now_iso()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO fact_vectors (sandbox_id, kind, record_id, model_id, dim, vec_f16, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(sandbox_id, kind, record_id, model_id)
+                DO UPDATE SET dim = excluded.dim, vec_f16 = excluded.vec_f16, updated_at = excluded.updated_at
+                """,
+                (sandbox_id, norm_kind, str(record_id), str(model_id), len(vals), blob, now),
+            )
+            self._conn.commit()
+        return {
+            "sandbox_id": sandbox_id,
+            "kind": norm_kind,
+            "record_id": str(record_id),
+            "model_id": str(model_id),
+            "dim": len(vals),
+            "bytes": len(blob),
+        }
+
+    def search_vectors(
+        self,
+        sandbox_id: str,
+        query_vector: list[float] | tuple[float, ...],
+        *,
+        model_id: str = "default",
+        kinds: list[str] | None = None,
+        allowed_record_ids: set[str] | list[str] | None = None,
+        top_k: int = 10,
+        include_retired: bool = False,
+    ) -> list[dict[str, Any]]:
+        import math as _math
+        import struct
+
+        q = [float(x) for x in query_vector]
+        if not q:
+            return []
+        q_norm = _math.sqrt(sum(v * v for v in q))
+        if q_norm == 0.0:
+            return []
+        q_dim = len(q)
+
+        clauses = ["sandbox_id = ?", "model_id = ?", "dim = ?"]
+        params: list[Any] = [sandbox_id, str(model_id), q_dim]
+        if kinds:
+            norm_kinds = [normalize_kind(k) for k in kinds]
+            placeholders = ", ".join("?" for _ in norm_kinds)
+            clauses.append(f"kind IN ({placeholders})")
+            params.extend(norm_kinds)
+        allowed_set = {str(x) for x in allowed_record_ids} if allowed_record_ids is not None else None
+
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT kind, record_id, dim, vec_f16 FROM fact_vectors WHERE {' AND '.join(clauses)}",
+                params,
+            ).fetchall()
+            tombstoned_keys: set[tuple[str, str]] = set()
+            if not include_retired and rows:
+                t_rows = self._conn.execute(
+                    """
+                    SELECT kind, record_id, tombstone
+                    FROM facts
+                    WHERE sandbox_id = ? AND record_id IS NOT NULL
+                    ORDER BY tx_seq ASC
+                    """,
+                    (sandbox_id,),
+                ).fetchall()
+                latest_tomb: dict[tuple[str, str], int] = {}
+                for tr in t_rows:
+                    latest_tomb[(normalize_kind(str(tr["kind"])), str(tr["record_id"]))] = int(tr["tombstone"] or 0)
+                tombstoned_keys = {k for k, v in latest_tomb.items() if v != 0}
+
+        scored: list[dict[str, Any]] = []
+        for r in rows:
+            rid = str(r["record_id"])
+            rkind = normalize_kind(str(r["kind"]))
+            if not include_retired and (rkind, rid) in tombstoned_keys:
+                continue
+            if allowed_set is not None and rid not in allowed_set:
+                continue
+            vec = struct.unpack(f"<{int(r['dim'])}e", r["vec_f16"])
+            v_norm = _math.sqrt(sum(v * v for v in vec))
+            if v_norm == 0.0:
+                continue
+            sim = sum(a * b for a, b in zip(q, vec)) / (q_norm * v_norm)
+            scored.append(
+                {
+                    "kind": str(r["kind"]),
+                    "record_id": rid,
+                    "score": round(float(sim), 6),
+                    "model_id": str(model_id),
+                }
+            )
+        scored.sort(key=lambda item: item["score"], reverse=True)
+        return scored[: max(1, int(top_k))]

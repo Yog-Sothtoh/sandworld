@@ -413,6 +413,7 @@ KNOWN_TEMPORAL_REGIMES: frozenset[str] = frozenset(
         "partial_order_pool",
         "cyclic_or_multi_axis",
         "coupled_spacetime",
+        "discrete_atomic",
     }
 )
 
@@ -677,6 +678,41 @@ def evaluate_domain_temporal_state(
             "derivation_note": (
                 f"partial_order_pool domain '{domain_id}': events coexist concurrently "
                 f"without scalar before/after linear ordering"
+            ),
+            "receipt": receipt.to_dict(),
+        }
+
+    if base_regime == "discrete_atomic":
+        raw_step = coupling_rule.get("atom_step", metadata.get("atom_step", 1.0))
+        try:
+            atom_step = float(raw_step)
+        except (TypeError, ValueError):
+            atom_step = 1.0
+        if atom_step <= 0.0:
+            atom_step = 1.0
+        step_idx = int(math.floor(wt / atom_step))
+        receipt = EvaluationReceipt(
+            status="verified",
+            details={"domain_id": domain_id, "regime": "discrete_atomic", "atom_step": atom_step},
+        )
+        return {
+            "domain_id": domain_id,
+            "base_regime": base_regime,
+            "effective_regime": "discrete_atomic",
+            "world_time": round(wt, 6),
+            "effective_local_time": round(step_idx * atom_step, 6),
+            "discrete_step": step_idx,
+            "atom_step": atom_step,
+            "atomic_recreation": True,
+            "time_rate": base_rate,
+            "time_offset": 0.0,
+            "delta_world_time": 0.0,
+            "temporal_shift": "discrete_atomic",
+            "ordering_enforced": True,
+            "pool_concurrent": False,
+            "matched_rule_key": None,
+            "derivation_note": (
+                f"discrete_atomic domain '{domain_id}': quantized at step={step_idx} (atom_step={atom_step})"
             ),
             "receipt": receipt.to_dict(),
         }
@@ -1710,4 +1746,119 @@ def build_temporal_field_projection(
         "law_override": copy.deepcopy(
             law_override if isinstance(law_override, dict) else {"mode": "none", "quantize_hz": 0.0, "strength": 0.0}
         ),
+    }
+
+
+def evaluate_partial_order(
+    events: list[dict[str, Any]],
+    order_edges: list[dict[str, Any]],
+    *,
+    query_pairs: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Evaluate relative partial-order temporal constraints (before/after/overlaps/incomparable).
+
+    Uses pure standard-library graph reachability so partial_order_pool domains can
+    represent relative ordering without fabricating scalar timestamps and honestly
+    report ``incomparable`` whenever no precedence chain exists.
+    """
+    nodes: set[str] = set()
+    for ev in events or []:
+        if isinstance(ev, dict):
+            eid = str(ev.get("event_id") or ev.get("id") or "")
+            if eid:
+                nodes.add(eid)
+
+    adj: dict[str, set[str]] = {}
+    same_pairs: set[tuple[str, str]] = set()
+    overlap_pairs: set[tuple[str, str]] = set()
+
+    for edge in order_edges or []:
+        if not isinstance(edge, dict):
+            continue
+        u = str(edge.get("from_id") or edge.get("source_id") or "")
+        v = str(edge.get("to_id") or edge.get("target_id") or "")
+        rel = str(edge.get("relation") or edge.get("relation_type") or edge.get("contract_id") or edge.get("kind") or "before").strip().lower()
+        if not u or not v:
+            continue
+        nodes.add(u)
+        nodes.add(v)
+        if rel in ("before", "causes", "precedes", "triggers", "causal_precedence"):
+            adj.setdefault(u, set()).add(v)
+        elif rel in ("after", "caused_by", "follows"):
+            adj.setdefault(v, set()).add(u)
+        elif rel in ("same_instant", "simultaneous"):
+            same_pairs.add((u, v))
+            same_pairs.add((v, u))
+        elif rel in ("overlaps", "during"):
+            overlap_pairs.add((u, v))
+            overlap_pairs.add((v, u))
+
+    # Detect cycles via DFS 3-coloring
+    color: dict[str, int] = {n: 0 for n in nodes}
+    stack: list[str] = []
+    cycles: list[list[str]] = []
+
+    def _dfs(u: str) -> None:
+        color[u] = 1
+        stack.append(u)
+        for nxt in sorted(adj.get(u, ())):
+            if color.get(nxt, 0) == 1:
+                idx = stack.index(nxt)
+                cycles.append(stack[idx:] + [nxt])
+            elif color.get(nxt, 0) == 0:
+                _dfs(nxt)
+        stack.pop()
+        color[u] = 2
+
+    for n in sorted(nodes):
+        if color[n] == 0:
+            _dfs(n)
+
+    # Transitive reachability map for precedence comparison
+    reachable: dict[str, set[str]] = {}
+    for start in sorted(nodes):
+        seen: set[str] = set()
+        queue = list(adj.get(start, ()))
+        while queue:
+            cur = queue.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            for nxt in adj.get(cur, ()):
+                if nxt not in seen:
+                    queue.append(nxt)
+        reachable[start] = seen
+
+    def _compare(a: str, b: str) -> str:
+        if a == b or (a, b) in same_pairs:
+            return "same_instant"
+        a_before_b = b in reachable.get(a, ())
+        b_before_a = a in reachable.get(b, ())
+        if a_before_b and b_before_a:
+            return "cyclic_conflict"
+        if a_before_b:
+            return "before"
+        if b_before_a:
+            return "after"
+        if (a, b) in overlap_pairs:
+            return "overlaps"
+        return "incomparable"
+
+    pair_results: dict[str, str] = {}
+    for a, b in (query_pairs or []):
+        pair_results[f"{a}::{b}"] = _compare(str(a), str(b))
+
+    status = "counterexample" if cycles else "verified"
+    receipt = EvaluationReceipt(
+        status=status,
+        details={
+            "node_count": len(nodes),
+            "cycle_count": len(cycles),
+        },
+    )
+    return {
+        "has_cycle": bool(cycles),
+        "cycles": cycles,
+        "relations": pair_results,
+        "receipt": receipt.to_dict(),
     }

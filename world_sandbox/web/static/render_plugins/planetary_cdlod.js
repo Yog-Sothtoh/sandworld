@@ -5091,10 +5091,36 @@ uniform float uRoadAltAlpha;`
     applyOrreryVisuals();
   }
 
+  let extendedSurfaceReady = false;
+  function ensureExtendedTerrainMaterial() {
+    if (extendedSurfaceReady) return terrainMaterial;
+    if (!terrainMaterial || typeof terrainMaterial.userData?.ensureExtendedMaterial !== "function") {
+      extendedSurfaceReady = true;
+      return terrainMaterial;
+    }
+    const ext = terrainMaterial.userData.ensureExtendedMaterial();
+    if (ext && ext !== terrainMaterial) {
+      terrainMaterial = trackMat(ext);
+      if (currentDebugMode === "normal") {
+        function swapMat(n) {
+          if (!n) return;
+          if (n.mesh) n.mesh.material = terrainMaterial;
+          if (n.children) {
+            for (let i = 0; i < 4; i++) swapMat(n.children[i]);
+          }
+        }
+        for (let f = 0; f < 6; f++) swapMat(faceRoots[f]);
+      }
+    }
+    extendedSurfaceReady = true;
+    return terrainMaterial;
+  }
+
   function setWPhase(w) {
     const num = Number(w);
     currentWPhase = Number.isFinite(num) ? clamp(num, -1.0, 1.0) : 0.0;
     sharedUniforms.uWPhase.value = currentWPhase;
+    if (Math.abs(currentWPhase) > 0.015) ensureExtendedTerrainMaterial();
   }
 
   function getWPhase() {
@@ -5114,6 +5140,9 @@ uniform float uRoadAltAlpha;`
       augurLensState.targetStrength = clamp(Number(opts.strength), 0.0, 1.0);
       if (opts.immediate) augurLensState.strength = augurLensState.targetStrength;
     }
+    if (augurLensState.targetStrength > 0.01 || augurLensState.strength > 0.01) {
+      ensureExtendedTerrainMaterial();
+    }
   }
 
   function setDimensionShift(opts = {}) {
@@ -5129,6 +5158,12 @@ uniform float uRoadAltAlpha;`
     if (Number.isFinite(Number(opts.towerCollapse))) {
       dimensionShiftState.targetTowerCollapse = clamp(Number(opts.towerCollapse), 0.0, 1.0);
       if (opts.immediate) dimensionShiftState.towerCollapse = dimensionShiftState.targetTowerCollapse;
+    }
+    if (
+      dimensionShiftState.targetShadowIntensity > 0.01 ||
+      dimensionShiftState.targetMirrorBlend > 0.01
+    ) {
+      ensureExtendedTerrainMaterial();
     }
   }
 
@@ -5664,8 +5699,10 @@ uniform float uRoadAltAlpha;`
     setTemporalField,
     setTemporalSimState,
     // Diagnostic: 1 = shelf/depth/liquid, 2 = memory/future/freeze, 3 = bathymetry heat.
+    ensureExtendedTerrainMaterial,
     setDebugView: (mode = 0) => {
       const v = Number(mode) || 0;
+      if (v > 0.5) ensureExtendedTerrainMaterial();
       const mats = [];
       if (typeof terrainMaterial !== "undefined" && terrainMaterial?.uniforms?.uDebugView) mats.push(terrainMaterial);
       if (typeof oceanMat !== "undefined" && oceanMat?.uniforms?.uDebugView) mats.push(oceanMat);

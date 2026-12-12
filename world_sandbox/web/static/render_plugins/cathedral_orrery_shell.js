@@ -30,6 +30,9 @@ import {
   createNonEuclideanCosmologyShell,
   updateNonEuclideanCosmologyShell,
 } from "./non_euclidean_cosmology_shell.js";
+import {
+  createCelestialConstellationField,
+} from "./celestial_constellation_field.js";
 
 export function createCathedralOrreryShell(options = {}) {
   const THREE = options?.THREE;
@@ -4450,16 +4453,33 @@ varying vec3 vCatWNorm;`)
   unfilteredGroup.name = "cosmology_model_unfiltered_planes";
   root.add(unfilteredGroup);
 
-  const nonEuclideanShell = createNonEuclideanCosmologyShell(THREE, {
-    model: cosmologyModel,
-    abstraction: 1.0,
-    towerState: cosmologyModel.topology.towerState,
-    inversionFactor: cosmologyModel.metric.inversionFactor,
-    assetBaseUrl: "",
-  });
+  // Lazy-mounted on first entry into unfiltered_planes mode to keep 14 heavy
+  // non-Euclidean ShaderMaterials + Hopf/Casson geometry off the W=0 boot path.
+  let nonEuclideanShell = null;
+  let celestialConstellationField = null;
   const neShellScale = (radius / 9.2) * 1.48;
-  nonEuclideanShell.root.scale.setScalar(neShellScale);
-  unfilteredGroup.add(nonEuclideanShell.root);
+  function ensureNonEuclideanShell() {
+    if (nonEuclideanShell || isDisposed) return nonEuclideanShell;
+    nonEuclideanShell = createNonEuclideanCosmologyShell(THREE, {
+      model: cosmologyModel,
+      abstraction: 1.0,
+      towerState: cosmologyModel.topology.towerState,
+      inversionFactor: cosmologyModel.metric.inversionFactor,
+      assetBaseUrl: "",
+    });
+    nonEuclideanShell.root.scale.setScalar(neShellScale);
+    unfilteredGroup.add(nonEuclideanShell.root);
+    if (!celestialConstellationField) {
+      celestialConstellationField = createCelestialConstellationField(THREE, {
+        sunDir: initialSunDir,
+        inversionFactor: cosmologyModel.metric.inversionFactor,
+        edgeOn: currentSideFactor,
+        constellationVisibility: 0.85,
+      });
+      unfilteredGroup.add(celestialConstellationField.root);
+    }
+    return nonEuclideanShell;
+  }
 
   // Non-invasive SO(4) 4D rotation interaction in unfiltered_planes mode:
   //   - Shift + Left-Drag rotates XW (horizontal) & YW (vertical) planes
@@ -4572,7 +4592,6 @@ varying vec3 vCatWNorm;`)
       bm.depthWrite = armDepthWrite;
       if (bm.transparent !== armNeedTrans) {
         bm.transparent = armNeedTrans;
-        bm.needsUpdate = true;
       }
     }
 
@@ -4587,7 +4606,6 @@ varying vec3 vCatWNorm;`)
         rm.depthWrite = armDepthWrite;
         if (rm.transparent !== armNeedTrans) {
           rm.transparent = armNeedTrans;
-          rm.needsUpdate = true;
         }
       }
     }
@@ -4632,7 +4650,6 @@ varying vec3 vCatWNorm;`)
       const pNeedTrans = planetOpacity < 0.992;
       if (op.mat.transparent !== pNeedTrans) {
         op.mat.transparent = pNeedTrans;
-        op.mat.needsUpdate = true;
       }
       op.mesh.visible = shellVisible && planetOpacity > 0.015;
       op.veil.visible = false;
@@ -4647,7 +4664,11 @@ varying vec3 vCatWNorm;`)
     // 4) Model-specific groups & depthWrite for translucent fades
     lunarGroup.visible = shellVisible && (wLun * fade) > 0.015;
     cyclicGroup.visible = shellVisible && (wCyc * fade) > 0.015;
-    unfilteredGroup.visible = shellVisible && (wUnf * fade) > 0.015;
+    const unfVisible = shellVisible && (wUnf * fade) > 0.015;
+    if (unfVisible && !nonEuclideanShell) {
+      ensureNonEuclideanShell();
+    }
+    unfilteredGroup.visible = unfVisible;
 
     const cycDepthWrite = (wCyc * fade) > 0.85;
     obsidianRibbonMat.depthWrite = cycDepthWrite;
@@ -4819,6 +4840,19 @@ varying vec3 vCatWNorm;`)
         camera: activeCam,
         syncFromModel: true,
       });
+      if (celestialConstellationField) {
+        const neState = nonEuclideanShell.state || {};
+        celestialConstellationField.update(
+          Number.isFinite(neState.time) ? neState.time : simTime,
+          activeCam,
+          {
+            inversionFactor: neState.inversionFactor ?? cosmologyModel.metric.inversionFactor ?? 0.0,
+            edgeOn: neState.edgeOnFactor ?? currentSideFactor ?? 0.0,
+            constellationVisibility: 0.18 + 0.72 * weights.unfiltered_planes,
+            opacity: Math.max(0.0, Math.min(1.0, weights.unfiltered_planes * descentFade)),
+          }
+        );
+      }
     }
 
     if (clampedDt > 0) {
@@ -4900,14 +4934,43 @@ varying vec3 vCatWNorm;`)
     mirrorMatrix.multiply(mirrorCam.projectionMatrix);
     mirrorMatrix.multiply(mirrorCam.matrixWorldInverse);
 
+    // Lengyel oblique near-plane clipping directly in mirrorCam.projectionMatrix:
+    // clips geometry below (floorY - 0.04) in hardware clip-space WITHOUT setting
+    // renderer.clippingPlanes, avoiding a full 2x NUM_CLIPPING_PLANES=1 shader
+    // recompile of every PBR and custom material in the scene.
+    if (!renderMirrorPass._clipVec4) renderMirrorPass._clipVec4 = new THREE.Vector4();
+    if (!renderMirrorPass._qVec4) renderMirrorPass._qVec4 = new THREE.Vector4();
+    if (!renderMirrorPass._upVec3) renderMirrorPass._upVec3 = new THREE.Vector3(0, 1, 0);
+    _mirrorClipPlane.set(renderMirrorPass._upVec3, -(floorY - 0.04));
+    _mirrorClipPlane.applyMatrix4(mirrorCam.matrixWorldInverse);
+    const clipVec = renderMirrorPass._clipVec4.set(
+      _mirrorClipPlane.normal.x,
+      _mirrorClipPlane.normal.y,
+      _mirrorClipPlane.normal.z,
+      _mirrorClipPlane.constant
+    );
+    const pm = mirrorCam.projectionMatrix.elements;
+    const qVec = renderMirrorPass._qVec4.set(
+      (Math.sign(clipVec.x) + pm[8]) / pm[0],
+      (Math.sign(clipVec.y) + pm[9]) / pm[5],
+      -1.0,
+      (1.0 + pm[10]) / pm[14]
+    );
+    const dotCQ = clipVec.dot(qVec);
+    if (Math.abs(dotCQ) > 1e-6) {
+      clipVec.multiplyScalar(2.0 / dotCQ);
+      pm[2] = clipVec.x;
+      pm[6] = clipVec.y;
+      pm[10] = clipVec.z + 1.0;
+      pm[14] = clipVec.w;
+    }
+
     const prevTarget = renderer.getRenderTarget();
     const prevXrEnabled = renderer.xr ? renderer.xr.enabled : false;
     const prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
-    const prevClipPlanes = renderer.clippingPlanes;
     const prevFloorVisible = rotundaFloorMesh.visible;
     const prevBackground = scene.background;
 
-    _mirrorClipPlane.set(new THREE.Vector3(0, 1, 0), -(floorY - 0.04));
     if (!renderMirrorPass._slateBg) renderMirrorPass._slateBg = new THREE.Color("#14222f");
 
     try {
@@ -4915,7 +4978,6 @@ varying vec3 vCatWNorm;`)
       scene.background = renderMirrorPass._slateBg;
       if (renderer.xr) renderer.xr.enabled = false;
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
-      renderer.clippingPlanes = [_mirrorClipPlane];
       renderer.setRenderTarget(mirrorRT);
       renderer.clear();
       renderer.render(scene, mirrorCam);
@@ -4925,7 +4987,6 @@ varying vec3 vCatWNorm;`)
     } finally {
       scene.background = prevBackground;
       rotundaFloorMesh.visible = prevFloorVisible;
-      renderer.clippingPlanes = prevClipPlanes;
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
       if (renderer.xr) renderer.xr.enabled = prevXrEnabled;
       renderer.setRenderTarget(prevTarget);
@@ -4945,6 +5006,10 @@ varying vec3 vCatWNorm;`)
     }
     if (nonEuclideanShell && typeof nonEuclideanShell.dispose === "function") {
       nonEuclideanShell.dispose();
+    }
+    if (celestialConstellationField && typeof celestialConstellationField.dispose === "function") {
+      celestialConstellationField.dispose();
+      celestialConstellationField = null;
     }
     if (_calibratedCompositeMat && _origCompositeFrag) {
       _calibratedCompositeMat.fragmentShader = _origCompositeFrag;
@@ -4977,7 +5042,7 @@ varying vec3 vCatWNorm;`)
     setTheme,
     setTimeFlow,
     getCosmologyModel: () => cosmologyModel,
-    getNonEuclideanShell: () => nonEuclideanShell,
+    getNonEuclideanShell: () => ensureNonEuclideanShell(),
     dispose,
   };
 }

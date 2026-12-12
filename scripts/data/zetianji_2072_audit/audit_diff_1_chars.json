@@ -1,0 +1,664 @@
+{
+  "missing_characters": [
+    {
+      "proposed_id": "char_vincent_bruno",
+      "name": "文森特·布鲁诺（Vincent Bruno）",
+      "entity_type": "character",
+      "faction": "fac_us_cia",
+      "role": "美国驻浦沪总领事秘书、CIA华东地区情报网主要联络人",
+      "summary": "40多岁，金丝眼镜、染金发；为新年行动提供10辆改装赃车与30吨货车并协助卸载EPR量子通讯装置，被九龙列入次日晚暗杀名单（拟用其天然水晶眼镜碎片割断气管）。",
+      "source_ref": "DAY OPEN L2207, L2339-L2363"
+    },
+    {
+      "proposed_id": "char_wilde",
+      "name": "王尔德（Wilde）",
+      "entity_type": "character",
+      "faction": "fac_chines_gov",
+      "role": "浦沪市公安局局长",
+      "summary": "家人遭九龙绑架胁迫赴滨江公园授权接入NICS主服务器；现场拔枪反抗，被九龙夺枪以内爆弹打断四肢并当众爆头击毙。",
+      "source_ref": "DAY OPEN L2527, L2607-L2715"
+    },
+    {
+      "proposed_id": "char_guagua",
+      "name": "呱呱（Guagua）",
+      "entity_type": "character",
+      "faction": "fac_chines_gov",
+      "role": "浦沪市委书记伯希莱之子",
+      "summary": "与母亲一同被九龙绑架作为人质，遭现场割肉并贴上“谷呱呱牌火腿肠”商标以胁迫伯希莱就范；12月25日被FBI突袭救出。",
+      "source_ref": "DAY OPEN L2483-L2523; DAY REST L736, L2164, L2208-L2212"
+    },
+    {
+      "proposed_id": "char_hoover",
+      "name": "胡佛（President Hoover）",
+      "entity_type": "character",
+      "faction": "fac_chines_gov",
+      "role": "查尼斯国家主席",
+      "summary": "查尼斯最高国家领导人，在金龙阁接见到访的挪威总理阿卜杜拉二世。",
+      "source_ref": "DAY OPEN L2007"
+    },
+    {
+      "proposed_id": "char_teddy_kennedy",
+      "name": "泰迪·肯尼迪（Teddy Kennedy）",
+      "entity_type": "character",
+      "faction": "fac_kennedy_family",
+      "role": "美国联邦大法官、传媒巨头、联合警务公司董事长",
+      "summary": "少数能挑战老奥兹的原装自然人巨头，约翰与里昂·肯尼迪之父；早期慧眼投资VJ助其10岁执掌奇美拉公司，作为回报VJ为其基因定制了两个儿子。",
+      "source_ref": "DAY REST L1248, L1516-L1548, L1624-L1628; DAY SET L1084-L1088"
+    },
+    {
+      "proposed_id": "char_frank_wesker",
+      "name": "弗兰克·威斯克博士（Dr. Frank Wesker）",
+      "entity_type": "character",
+      "faction": "fac_chimera",
+      "role": "奇美拉公司缔造者、VJ之父（已故）",
+      "summary": "VJ 10岁时在河边秘密实验室离奇爆炸淹水事故中身亡，外界普遍怀疑系VJ弑父夺权。",
+      "source_ref": "DAY REST L1420; DAY SET L1080"
+    },
+    {
+      "proposed_id": "char_martha_wesker",
+      "name": "玛莎·威斯克（Martha Wesker）",
+      "entity_type": "character",
+      "faction": "fac_chimera",
+      "role": "弗兰克·威斯克之妻、VJ之母",
+      "summary": "72岁（经基因翻新看似不到40岁），丈夫死后立即搬离并拒绝与VJ同住；出席劳伦斯夫人平安夜国王宴。",
+      "source_ref": "DAY REST L1420; DAY SET L1080"
+    },
+    {
+      "proposed_id": "char_lauren_hate",
+      "name": "罗伦·海特（Lauren Hate）",
+      "entity_type": "character",
+      "faction": "fac_us_cia",
+      "role": "美国中央情报局（CIA）局长",
+      "summary": "莱昂纳德岳父（现任副总统）的铁哥们，其母是莱昂纳德祖岳母几十年的闺蜜，其曾祖父与老奥兹在越战并肩作战。",
+      "source_ref": "DAY FALL L1732, L1744; DAY SET L2240"
+    },
+    {
+      "proposed_id": "char_robert_alberstein",
+      "name": "罗伯特·阿尔伯斯汀（Robert Alberstein）",
+      "entity_type": "character",
+      "faction": "fac_alberstein",
+      "role": "阿尔伯斯汀公司总裁（杂志封面人物）",
+      "summary": "与彭罗斯三杆形商标一同登上杂志封面，反映阿尔伯斯汀公司家族背景。",
+      "source_ref": "DAY FALL L1144"
+    },
+    {
+      "proposed_id": "char_abdullah_ii",
+      "name": "阿卜杜拉二世（Abdullah II）",
+      "entity_type": "character",
+      "faction": "fac_eu_norway",
+      "role": "挪威总理、下一任欧盟主席",
+      "summary": "圣诞期间访问查尼斯并获胡佛主席接见；其访华使九龙在建康杀害少数民族与黑人引发的外交风险骤增。",
+      "source_ref": "DAY OPEN L2007; DAY REST L2396"
+    },
+    {
+      "proposed_id": "char_tom_banks",
+      "name": "汤姆·班克斯（Tom Banks）",
+      "entity_type": "character",
+      "faction": "fac_us_gov",
+      "role": "国税局执行主席杰瑞·班克斯之子、驻日航母督战官",
+      "summary": "在日本一艘航空母舰上担任督战官，令杰瑞·班克斯担忧对SEERS开战时儿子打头阵。（注：DAY SET L908存在笔误，将杰瑞·班克斯误写为“国税局执行主席汤姆.班克斯”）。",
+      "source_ref": "DAY REST L1848 (DAY SET L908 typo)"
+    },
+    {
+      "proposed_id": "char_alexander_mellon",
+      "name": "亚历山大·梅隆（Alexander Mellon）",
+      "entity_type": "character",
+      "faction": "fac_mellon_family",
+      "role": "金融巨腕、梅隆家族掌门、史蒂文·梅隆之父",
+      "summary": "梅隆家族首脑，统治大半个美国金融界。",
+      "source_ref": "DAY REST L1452"
+    },
+    {
+      "proposed_id": "char_helen_hilton",
+      "name": "海伦·希尔顿（Helen Hilton）",
+      "entity_type": "character",
+      "faction": "fac_hilton_group",
+      "role": "希尔顿集团董事长千金",
+      "summary": "以在全球希尔顿酒店办乱交派对闻名，数日前入住建康希尔顿皇家套间导致套间被迫装修。",
+      "source_ref": "DAY REST L868-L872"
+    },
+    {
+      "proposed_id": "char_baxter",
+      "name": "巴克斯特（Baxter）",
+      "entity_type": "character",
+      "faction": "fac_us_gov",
+      "role": "美国财政部秘书长",
+      "summary": "与总统及杰瑞·班克斯共同敲定将电影业列为新免税行业的政策。",
+      "source_ref": "DAY REST L1700"
+    },
+    {
+      "proposed_id": "char_fatima_khomeini",
+      "name": "法蒂玛夫人（Lady Fatima）",
+      "entity_type": "character",
+      "faction": "fac_kennedy_family",
+      "role": "现任法国总统霍梅尼之女、里昂·肯尼迪之母",
+      "summary": "泰迪·肯尼迪之伴侣/妻，生下里昂·肯尼迪。",
+      "source_ref": "DAY REST L1624"
+    },
+    {
+      "proposed_id": "char_al_c_whitman",
+      "name": "阿尔·C·惠特曼（Al C. Whitman）",
+      "entity_type": "character",
+      "faction": "fac_rockefeller_family",
+      "role": "惠特曼淡水公司总裁",
+      "summary": "吉尔薇外祖父（莱昂纳德岳母之父），掌控出口日本七成以上淡水份额。",
+      "source_ref": "DAY FALL L1736"
+    },
+    {
+      "proposed_id": "char_antonio_cornilo",
+      "name": "安东尼奥·科尼洛（Antonio Cornilo）",
+      "entity_type": "character",
+      "faction": "fac_mafia",
+      "role": "著名黑手党教父（已故）",
+      "summary": "据传其与儿子的人头系被莱昂纳德大舅子（空军准将）亲手砍下。",
+      "source_ref": "DAY FALL L1724"
+    },
+    {
+      "proposed_id": "char_david_rockefeller",
+      "name": "戴维·洛克菲勒（David Rockefeller）",
+      "entity_type": "character",
+      "faction": "fac_rockefeller_family",
+      "role": "老奥兹生父（历史/家族人物）",
+      "summary": "1942年与波兰女仆生下私生子奥兹·J·洛克菲勒，1960年认回。",
+      "source_ref": "DAY SET L2220-L2228"
+    },
+    {
+      "proposed_id": "char_jiulong_father",
+      "name": "九龙之父（查尼斯十常委之一）",
+      "entity_type": "character",
+      "faction": "fac_chines_gov",
+      "role": "查尼斯最高层十常委之一（即将退位）",
+      "summary": "未具名但高度影响主线：派国安局史密斯拴住九龙；因即将退位，金龙阁政敌与伯希莱正借九龙惹事企图打击其派系。",
+      "source_ref": "DAY REST L2396, L2472-L2488"
+    },
+    {
+      "proposed_id": "char_wood_mother",
+      "name": "伍德之母（Wood's Mother）",
+      "entity_type": "character",
+      "faction": "unaffiliated",
+      "role": "伍德居住在建康的母亲",
+      "summary": "伍德潜逃前致电谎称遭毒贩追杀劝其离家避难；12月23日遭查尼斯国安局搜寻去向。",
+      "source_ref": "DAY OPEN L348-L368, L2271"
+    },
+    {
+      "proposed_id": "char_skynet",
+      "name": "天网（Skynet）",
+      "entity_type": "ai_entity",
+      "faction": "fac_us_gov",
+      "role": "美国战略军用AI指挥系统",
+      "summary": "2072年12月22日遭SEERS入侵并短暂失控引发向俄国发射导弹的“天网事件”。",
+      "source_ref": "引子与救赎 L298; DAY OPEN L292, L968, L992, L1032, L1767"
+    }
+  ],
+  "missing_factions": [
+    {
+      "proposed_id": "fac_13_ai_competitors",
+      "name": "13家秘密研发类SEERS项目的科技公司",
+      "category": "商业科研竞争集群",
+      "summary": "除阿尔伯斯汀外全美共13家秘密研发人工生命/自繁殖量子处理器的企业，已知包括IBM（HAL）、英特尔（Sophisteria）、AMD（WispER）、基因斯特朗（UQB）、麦克哈伦（QCC）；天网事件后全部冷冻样本，VJ正试图收购其成品样本对抗SEERS（仅基因斯特朗初步同意）。",
+      "source_ref": "DAY OPEN L3231-L3283; DAY FALL L1952-L1988; DAY SET L952, L1104"
+    },
+    {
+      "proposed_id": "fac_ibm",
+      "name": "IBM公司（HAL项目研发方）",
+      "category": "跨国科技巨头",
+      "summary": "总裁为劳伦斯夫人、大股东为史蒂文·梅隆（二者在现有快照中被误归入fac_us_gov）；旗下HAL项目采用结晶碳纤维结构供NASA无人太空开发。",
+      "source_ref": "DAY OPEN L3231-L3283; DAY FALL L1968; DAY REST L1232, L1412"
+    },
+    {
+      "proposed_id": "fac_boxilai_sword",
+      "name": "伯希莱之剑（浦沪市委直属秘密警察单位）",
+      "category": "地方秘密警察",
+      "summary": "伯希莱私设/直属的浦沪市委秘密警察单位，奉命赴建康向九龙寻仇，3名成员被九龙虐杀。",
+      "source_ref": "DAY SET L832-L840"
+    },
+    {
+      "proposed_id": "fac_dragon_group",
+      "name": "龙组（查尼斯军事委员会直属秘密特勤部门）",
+      "category": "国家级秘密特勤",
+      "summary": "查尼斯军委直属部门，专司暗杀与破坏等“湿活”，常被国安局或伯希莱等大贵族挖角/雇佣；派往建康狙击九龙的狙击手被利普清光。",
+      "source_ref": "DAY SET L584-L608"
+    },
+    {
+      "proposed_id": "fac_anti_ai_groups",
+      "name": "8家反人工智能/反技术激进民间组织",
+      "category": "激进民间抗议/恐怖组织群",
+      "summary": "天网事件内幕在124家新闻网站曝光后，8家反AI激进组织群情激奋宣称对阿尔伯斯汀公司采取过激行动，迫使阿尔伯斯汀兄弟恐慌求援。",
+      "source_ref": "DAY REST L1860, L1992-L2000"
+    },
+    {
+      "proposed_id": "fac_rockefeller_family",
+      "name": "洛克菲勒家族（老奥兹系）",
+      "category": "美国影子统治财阀家族",
+      "summary": "以130岁的老奥兹为核心，成员涵盖现任美国副总统（莱昂纳德岳父）、空军准将（大舅子）、联邦美孚能源董事长（祖岳父）、前驻英大使（祖岳母）及WWTO执行主席（岳母）。",
+      "source_ref": "DAY OPEN L772-L784; DAY FALL L1720-L1752; DAY REST L1336; DAY SET L2220-L2248"
+    },
+    {
+      "proposed_id": "fac_mellon_family",
+      "name": "梅隆家族",
+      "category": "美国顶级金融家族",
+      "summary": "亚历山大·梅隆与史蒂文·梅隆父子执掌，取代摩根家族统治大半个美国金融界，系少数能正面挑战老奥兹的名门望族，暗中与莱昂纳德作对。",
+      "source_ref": "DAY REST L1412, L1452-L1468"
+    },
+    {
+      "proposed_id": "fac_kennedy_family",
+      "name": "肯尼迪家族（含联合警务公司）",
+      "category": "美国政商传媒家族",
+      "summary": "由联邦大法官兼联合警务公司董事长泰迪·肯尼迪执掌，含约翰与里昂·肯尼迪，拥有强大传媒炒作与政界影响力。",
+      "source_ref": "DAY REST L1248, L1516-L1548, L1624-L1628"
+    },
+    {
+      "proposed_id": "fac_zi_military_services",
+      "name": "基军事服务公司（Zi Military Services）",
+      "category": "私营军事企业（艾佐斯前身）",
+      "summary": "九龙原有PMC，后由莱昂纳德、盖茨、VJ、约翰·肯尼迪与九龙五人以其为基础共同组建全球最大PMC艾佐斯公司。",
+      "source_ref": "DAY OPEN L1727; DAY SET L1088"
+    },
+    {
+      "proposed_id": "fac_us_cia",
+      "name": "美国中央情报局（CIA）",
+      "category": "美国情报机构",
+      "summary": "局长罗伦·海特，华东联络人文森特·布鲁诺；与FBI在搜捕伍德主导权上存在明争暗斗，负责在查尼斯暗中行动。（现有fac_us_gov仅标注白宫/NSA/FBI/IRS，漏掉CIA）。",
+      "source_ref": "DAY OPEN L2339; DAY FALL L1504, L1516, L1732; DAY REST L576"
+    },
+    {
+      "proposed_id": "fac_us_national_guard",
+      "name": "美国国民警卫队",
+      "category": "美国军事与应急武装",
+      "summary": "天网事件后在MARS驱动下于哈德逊河与上纽约湾启动IV级生物危害应对程序，动用60+架运输机与24+艘水体作业船封锁过滤。",
+      "source_ref": "DAY OPEN L488, L512, L976-L1108"
+    },
+    {
+      "proposed_id": "fac_chines_jiankang_military",
+      "name": "建康军区",
+      "category": "查尼斯战区武装",
+      "summary": "《救赎》时间线中于12月29日上午9时前在对抗SEERS的战斗中全军覆没。",
+      "source_ref": "引子与救赎 L1622"
+    },
+    {
+      "proposed_id": "fac_chines_religious_bureau",
+      "name": "查尼斯民宗局与宗教警察",
+      "category": "地方宗教事务执法机构",
+      "summary": "在建康负责维护宗教治安并配合市伊玛目主持死刑仪式。",
+      "source_ref": "DAY SET L708, L728"
+    },
+    {
+      "proposed_id": "fac_paramount",
+      "name": "派拉蒙电影公司（Paramount Pictures）",
+      "category": "好莱坞影业公司",
+      "summary": "被瑞典国王理查德·贝纳多特收购以复兴古典真人电影，因班克斯宣布电影业免税而股价暴涨。",
+      "source_ref": "DAY OPEN L3183; DAY REST L1232, L1708-L1712"
+    }
+  ],
+  "missing_edges": [
+    {
+      "source_id": "srt_karenin",
+      "target_id": "char_jiulong",
+      "contract_id": "blood_grudge",
+      "projection": "personal",
+      "summary": "第五次阿富汗战争死对头（卡列宁曾两次险些击毙九龙）；战后九龙利用经济压力及妻女胁迫其加入艾佐斯，卡列宁怀恨在心伺机杀之，但见识九龙在滨江公园虐杀王尔德后心生畏惧。",
+      "source_ref": "DAY OPEN L1767, L2455, L2679-L2699; DAY SET L1940"
+    },
+    {
+      "source_id": "char_vincent_bruno",
+      "target_id": "fac_us_cia",
+      "contract_id": "membership",
+      "projection": "faction",
+      "summary": "布鲁诺任美国驻浦沪总领事秘书，实为CIA华东地区情报网主要联络人。",
+      "source_ref": "DAY OPEN L2207, L2339"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "char_vincent_bruno",
+      "contract_id": "assassination_target",
+      "projection": "hostility",
+      "summary": "九龙认为布鲁诺两面三刀，将其列入次日晚暗杀名单（计划捏碎其天然水晶眼镜塞入嘴中割断气管）。",
+      "source_ref": "DAY OPEN L2339, L2359-L2363"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "char_wilde",
+      "contract_id": "killed",
+      "projection": "hostility",
+      "summary": "九龙绑架王尔德妻儿胁迫其赴约，在王尔德拔枪反抗后打断其四肢并当众爆头击毙。",
+      "source_ref": "DAY OPEN L2527, L2619-L2691"
+    },
+    {
+      "source_id": "char_boxilai",
+      "target_id": "char_guagua",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "父子关系。",
+      "source_ref": "DAY OPEN L2483-L2523; DAY REST L736"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "char_guagua",
+      "contract_id": "hostage_torture",
+      "projection": "hostility",
+      "summary": "九龙绑架呱呱及其母并直播割肉（贴“谷呱呱牌火腿肠”商标）以胁迫伯希莱。",
+      "source_ref": "DAY OPEN L2483-L2523; DAY REST L736"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "srt_xia_yulan",
+      "contract_id": "adopted_kinship",
+      "projection": "family",
+      "summary": "九龙在越南战争期间收养的双胞胎姐妹之一。",
+      "source_ref": "DAY SET L1936"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "srt_xia_yufang",
+      "contract_id": "adopted_kinship",
+      "projection": "family",
+      "summary": "九龙在越南战争期间收养的双胞胎姐妹之一。",
+      "source_ref": "DAY SET L1936"
+    },
+    {
+      "source_id": "srt_guan_bianbao",
+      "target_id": "char_jiulong",
+      "contract_id": "blood_oath_loyalty",
+      "projection": "personal",
+      "summary": "九龙最忠诚手下之一，当年宰杀原搭档作投名状投靠九龙。",
+      "source_ref": "DAY SET L1936"
+    },
+    {
+      "source_id": "srt_karenin",
+      "target_id": "srt_zaid",
+      "contract_id": "adopted_kinship",
+      "projection": "family",
+      "summary": "卡列宁在阿富汗战争期间收养的儿童士兵。",
+      "source_ref": "DAY SET L1940"
+    },
+    {
+      "source_id": "srt_karenin",
+      "target_id": "srt_qasim",
+      "contract_id": "adopted_kinship",
+      "projection": "family",
+      "summary": "卡列宁在阿富汗战争期间收养的儿童士兵（曾差点打爆九龙脑袋）。",
+      "source_ref": "DAY SET L1940"
+    },
+    {
+      "source_id": "srt_sena",
+      "target_id": "srt_kugayama_takuma",
+      "contract_id": "sworn_siblings",
+      "projection": "family",
+      "summary": "九我山琢磨系塞娜的义弟。",
+      "source_ref": "DAY SET L1940"
+    },
+    {
+      "source_id": "char_jiulong_father",
+      "target_id": "char_jiulong",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "查尼斯十常委之一（即将退位）系九龙之父，派史密斯看管九龙以免政敌借机发难。",
+      "source_ref": "DAY REST L2396, L2472-L2488"
+    },
+    {
+      "source_id": "char_smith_cn",
+      "target_id": "char_jiulong",
+      "contract_id": "handler_antagonism",
+      "projection": "politics",
+      "summary": "史密斯受九龙之父委派拴住九龙；会谈中九龙开枪打飞史密斯半只左耳，双方达成暂不互相找麻烦的脆弱休战。",
+      "source_ref": "DAY REST L2380-L2508"
+    },
+    {
+      "source_id": "char_jiulong",
+      "target_id": "char_diego",
+      "contract_id": "assassination_target",
+      "projection": "hostility",
+      "summary": "九龙厌恶FBI第三执行副局长迪亚哥，决定先杀迪亚哥。",
+      "source_ref": "DAY REST L2452-L2480, L2508"
+    },
+    {
+      "source_id": "char_boxilai",
+      "target_id": "fac_boxilai_sword",
+      "contract_id": "commands",
+      "projection": "command",
+      "summary": "伯希莱派遣浦沪市委直属秘密警察“伯希莱之剑”赴建康追杀九龙。",
+      "source_ref": "DAY SET L832-L840"
+    },
+    {
+      "source_id": "char_hoffman",
+      "target_id": "char_wood",
+      "contract_id": "strained_colleagues",
+      "projection": "personal",
+      "summary": "原阿尔伯斯汀同一实验室II级研究员，关系向来不融洽；伍德出逃后霍夫曼接手其项目并赴华协助围捕分析SEERS。",
+      "source_ref": "DAY REST L2544"
+    },
+    {
+      "source_id": "char_wood",
+      "target_id": "char_seers",
+      "contract_id": "creator",
+      "projection": "logistics",
+      "summary": "伍德系SEERS开发小组负责人，私自将其带出纽约实验室并携至查尼斯。",
+      "source_ref": "引子与救赎 L734-L742; DAY OPEN L40, L200-L212"
+    },
+    {
+      "source_id": "char_wood",
+      "target_id": "char_suigintou",
+      "contract_id": "owns_ai",
+      "projection": "logistics",
+      "summary": "水银灯是伍德的个人辅助AI。",
+      "source_ref": "DAY OPEN L316, L480-L512"
+    },
+    {
+      "source_id": "char_wood",
+      "target_id": "char_xavier",
+      "contract_id": "aided_by",
+      "projection": "personal",
+      "summary": "沙维尔修女在羔羊庇护所向伍德提供药品并暗中留意其动向。",
+      "source_ref": "DAY REST L76-L296"
+    },
+    {
+      "source_id": "char_teddy_kennedy",
+      "target_id": "char_john_kennedy",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "父子关系。",
+      "source_ref": "DAY REST L1248, L1516-L1536"
+    },
+    {
+      "source_id": "char_teddy_kennedy",
+      "target_id": "char_leon_kennedy",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "父子关系（老来得子，极为宠溺）。",
+      "source_ref": "DAY REST L1248, L1624-L1628"
+    },
+    {
+      "source_id": "char_teddy_kennedy",
+      "target_id": "char_vj",
+      "contract_id": "investor_ally",
+      "projection": "politics",
+      "summary": "泰迪·肯尼迪早期投资并力挺10岁VJ执掌奇美拉公司，双方为资深盟友。",
+      "source_ref": "DAY REST L1544; DAY SET L1084-L1088"
+    },
+    {
+      "source_id": "char_vj",
+      "target_id": "char_john_kennedy",
+      "contract_id": "genetic_creator",
+      "projection": "biology",
+      "summary": "VJ为回报泰迪·肯尼迪，用激进邪道技术基因定制约翰·肯尼迪（造就“活僵尸”体质）。",
+      "source_ref": "DAY REST L1544-L1556"
+    },
+    {
+      "source_id": "char_vj",
+      "target_id": "char_leon_kennedy",
+      "contract_id": "genetic_creator",
+      "projection": "biology",
+      "summary": "VJ负责里昂·肯尼迪的基因强化（采用与兄长不同的方案）。",
+      "source_ref": "DAY REST L1624"
+    },
+    {
+      "source_id": "char_vj",
+      "target_id": "char_frank_wesker",
+      "contract_id": "kinship_suspected_patricide",
+      "projection": "family",
+      "summary": "父子关系；外界普遍传闻VJ制造河边实验室爆炸淹死父亲以夺取奇美拉公司。",
+      "source_ref": "DAY SET L1080"
+    },
+    {
+      "source_id": "char_vj",
+      "target_id": "char_martha_wesker",
+      "contract_id": "kinship_estranged",
+      "projection": "family",
+      "summary": "母子关系；弗兰克死后玛莎立即搬离并拒绝与VJ同住。",
+      "source_ref": "DAY REST L1420; DAY SET L1080"
+    },
+    {
+      "source_id": "char_lady_lawrence",
+      "target_id": "char_modino",
+      "contract_id": "marriage",
+      "projection": "family",
+      "summary": "夫妻关系（宴会前两周新婚，莫丁诺被上流社会称作“劳伦斯先生”）。",
+      "source_ref": "DAY REST L1236, L1408, L1644-L1668"
+    },
+    {
+      "source_id": "char_gates_jr",
+      "target_id": "char_modino",
+      "contract_id": "assaulted",
+      "projection": "hostility",
+      "summary": "盖茨大闹国王宴，打断莫丁诺鼻梁与右臂并威胁事后算总账。",
+      "source_ref": "DAY REST L2044-L2100; DAY SET L908"
+    },
+    {
+      "source_id": "char_gates_jr",
+      "target_id": "char_jerry_banks",
+      "contract_id": "assaulted",
+      "projection": "hostility",
+      "summary": "盖茨在国王宴上将国税局执行主席杰瑞·班克斯打晕致轻微脑震荡。",
+      "source_ref": "DAY REST L2032, L2096; DAY SET L908"
+    },
+    {
+      "source_id": "char_john_kennedy",
+      "target_id": "char_jiulong",
+      "contract_id": "combat_deterrence",
+      "projection": "personal",
+      "summary": "某次宴会上九龙险些打死盖茨，约翰·肯尼迪一拳将同为改良者的九龙打倒。",
+      "source_ref": "DAY REST L1548"
+    },
+    {
+      "source_id": "char_leonard",
+      "target_id": "char_gates_jr",
+      "contract_id": "business_partner",
+      "projection": "faction",
+      "summary": "共同创建艾佐斯公司并同为执行董事。",
+      "source_ref": "DAY OPEN L776-L780, L1727"
+    },
+    {
+      "source_id": "char_leonard",
+      "target_id": "char_vj",
+      "contract_id": "business_partner",
+      "projection": "faction",
+      "summary": "艾佐斯公司执行董事合伙人；DAY SET中VJ亲访莱昂纳德请求老奥兹出面向13家公司索取类SEERS成品样本。",
+      "source_ref": "DAY OPEN L1727; DAY SET L952, L1076-L1112"
+    },
+    {
+      "source_id": "char_leonard",
+      "target_id": "char_baker_alberstein",
+      "contract_id": "extortion_negotiation",
+      "projection": "politics",
+      "summary": "莱昂纳德趁8家反AI组织威胁阿尔伯斯汀公司之机向阿尔伯斯汀兄弟施压索要SEERS技术资料。",
+      "source_ref": "DAY REST L1860-L2008"
+    },
+    {
+      "source_id": "char_seers",
+      "target_id": "char_mars",
+      "contract_id": "adversarial_ai",
+      "projection": "intelligence",
+      "summary": "两大战略级AI隔空博弈：MARS识别SEERS为天网元凶并驱动封锁与追踪。",
+      "source_ref": "DAY OPEN L992-L1032, L1707; DAY FALL L516-L524"
+    },
+    {
+      "source_id": "char_jerry_banks",
+      "target_id": "char_tom_banks",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "父子关系。",
+      "source_ref": "DAY REST L1848"
+    },
+    {
+      "source_id": "char_alexander_mellon",
+      "target_id": "char_steven_mellon",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "父子关系。",
+      "source_ref": "DAY REST L1452"
+    },
+    {
+      "source_id": "char_david_rockefeller",
+      "target_id": "char_oz",
+      "contract_id": "kinship",
+      "projection": "family",
+      "summary": "生父与私生子关系。",
+      "source_ref": "DAY SET L2220-L2228"
+    },
+    {
+      "source_id": "char_lady_lawrence",
+      "target_id": "fac_ibm",
+      "contract_id": "membership_correction",
+      "projection": "faction",
+      "summary": "劳伦斯夫人系IBM公司总裁（现有快照误将其归属为fac_us_gov）。",
+      "source_ref": "DAY OPEN L3231; DAY REST L1232"
+    },
+    {
+      "source_id": "char_steven_mellon",
+      "target_id": "fac_ibm",
+      "contract_id": "membership_correction",
+      "projection": "faction",
+      "summary": "史蒂文·梅隆系IBM大股东及梅隆家族继承人（现有快照误将其归属为fac_us_gov）。",
+      "source_ref": "DAY REST L1412, L1452"
+    }
+  ],
+  "existing_char_source_refs": {
+    "char_seers": "引子与救赎 L203, L474; DAY OPEN L24-L40; DAY FALL L40; DAY REST L76; DAY SET L64",
+    "char_suigintou": "DAY OPEN L316, L480-L512; DAY FALL L1268; DAY REST L160, L932; DAY SET L1468",
+    "char_mars": "DAY OPEN L800, L988-L1032, L1707; DAY FALL L516-L524; DAY REST L1468, L1708, L1860; DAY SET L912-L924",
+    "char_gaia_girl": "引子与救赎 L310-L342, L1306, L2094; DAY OPEN L2047; DAY REST L444-L460; DAY SET L876",
+    "char_wood": "引子与救赎 L734-L742; DAY OPEN L28-L40, L200-L368; DAY FALL L28-L48; DAY REST L20-L52; DAY SET L20-L32",
+    "char_jiulong": "DAY OPEN L1196-L1200, L1695-L1727, L2339-L2715; DAY FALL L468-L480; DAY REST L588-L596, L2380-L2508; DAY SET L208-L220, L1924-L1956",
+    "char_wesker": "DAY OPEN L1751-L1783, L2203-L2271; DAY FALL L476-L484, L772, L1768; DAY REST L584-L592, L2236-L2248; DAY SET L1088, L1772, L1932",
+    "char_leonard": "DAY OPEN L652-L884, L968-L1108, L3139-L3283; DAY FALL L1580-L1592, L1720-L1988; DAY REST L652-L664, L1248-L2148; DAY SET L900-L1112",
+    "char_vj": "DAY OPEN L1108, L1727, L1751; DAY FALL L1768, L1808; DAY REST L1420, L1544-L1548; DAY SET L948-L968, L1072-L1112",
+    "char_gates_jr": "DAY OPEN L776-L780, L1108, L2815-L2959; DAY FALL L1768, L1888; DAY REST L1264, L2020-L2148; DAY SET L908",
+    "char_john_kennedy": "DAY OPEN L1727, L1747, L3043; DAY FALL L1768, L1892; DAY REST L1136, L1248, L1516-L1580, L2128; DAY SET L380, L912",
+    "char_leon_kennedy": "DAY REST L1180, L1248, L1408, L1604-L1628, L1852",
+    "char_gilvie": "DAY OPEN L3139-L3247; DAY FALL L1704-L1720; DAY REST L1208, L1248, L1292-L1336; DAY SET L1000-L1072",
+    "char_rip": "DAY OPEN L1747, L1803, L1871, L2199, L2599, L2787; DAY FALL L472, L552-L572, L740; DAY REST L604, L796; DAY SET L308-L344, L584-L608, L1920-L1932",
+    "char_jobe": "DAY OPEN L1743, L1803, L1871, L2199, L2287, L2367; DAY FALL L500-L540, L1660; DAY REST L584-L628; DAY SET L584, L844, L916, L1932",
+    "char_smith_cn": "DAY REST L2240, L2296-L2504; DAY SET L220-L232, L516",
+    "char_boxilai": "DAY OPEN L2467-L2535, L2611-L2711; DAY REST L720-L736, L2164, L2208, L2472; DAY SET L380, L584-L588, L832-L844",
+    "char_diego": "DAY REST L2240, L2296-L2300, L2452-L2480, L2540; DAY SET L220, L516, L620",
+    "char_hoffman": "DAY REST L2544-L2548; DAY SET L244-L256, L560, L936, L1600, L1952",
+    "char_xavier": "DAY FALL L960, L1232; DAY REST L76-L292 (named 'Frau Xavier / 弗卢.沙维尔' at DAY REST L284-L288)",
+    "char_oz": "DAY OPEN L772-L784, L800, L3231; DAY FALL L1748-L1760, L1808-L1960; DAY REST L692, L1336, L1856; DAY SET L952-L956, L1092-L1108, L2220-L2248",
+    "char_jerry_banks": "DAY REST L1248, L1408, L1424-L1444, L1700, L1812, L1848, L2032; DAY SET L908 (typo as 汤姆.班克斯)",
+    "char_lady_lawrence": "DAY OPEN L3175, L3231-L3243; DAY FALL L2056; DAY REST L1172, L1232-L1252, L1408, L1784, L1844; DAY SET L904-L908",
+    "char_modino": "DAY REST L1236, L1248, L1408, L1644-L1668, L2044-L2128",
+    "char_king_richard": "DAY OPEN L3175-L3187; DAY REST L1232, L1248, L1344-L1408, L1680",
+    "char_steven_mellon": "DAY REST L1248, L1412, L1448-L1468, L1812; DAY SET L912",
+    "char_baker_alberstein": "DAY REST L1884, L1972-L2008",
+    "char_martin_alberstein": "DAY REST L1884, L1984-L2008",
+    "srt_xia_yulan": "DAY OPEN L980, L2387; DAY FALL L472, L572, L696; DAY REST L792; DAY SET L1936",
+    "srt_xia_yufang": "DAY OPEN L980, L2387; DAY FALL L472, L572, L696; DAY REST L792; DAY SET L1936",
+    "srt_danigan": "DAY OPEN L980 (alias '约翰', NOT a separate character); DAY FALL L472, L572, L696; DAY REST L792; DAY SET L1936 ('达尼甘，九龙喜欢叫他约翰')",
+    "srt_guan_bianbao": "DAY OPEN L980; DAY FALL L472, L572, L680; DAY REST L792; DAY SET L1936",
+    "srt_karenin": "DAY OPEN L1767, L1835, L1879, L2207-L2211, L2419-L2463, L2679-L2695; DAY FALL L472, L552-L572; DAY REST L792; DAY SET L1940, L2020",
+    "srt_sena": "DAY SET L1940",
+    "srt_kugayama_takuma": "DAY SET L1940",
+    "srt_zaid": "DAY SET L1940",
+    "srt_qasim": "DAY SET L1940",
+    "srt_kramadi": "DAY OPEN L1859; DAY FALL L1420; DAY SET L1944, L2020",
+    "srt_wilhelm": "DAY SET L1944",
+    "srt_harris": "DAY REST L792; DAY SET L1944",
+    "srt_fowler": "DAY SET L1944",
+    "srt_sabina": "DAY SET L1944",
+    "srt_brian": "DAY OPEN L1795; DAY SET L1948, L2020",
+    "srt_andy": "DAY SET L1948",
+    "srt_jackson": "DAY SET L1948",
+    "srt_baptiste": "DAY SET L1948",
+    "srt_gray": "DAY SET L1948"
+  }
+}

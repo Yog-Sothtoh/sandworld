@@ -875,6 +875,16 @@ def project_scene(
         )
         if not ev_vis:
             continue
+        if observer_id != "omniscient" and str(ev.get("plane_id", "objective")) != "objective":
+            ev_owner = ev.get("observer_id") or ev.get("owner_observer_id")
+            ev_vis_obs = ev.get("visible_to_observers")
+            if ev_owner is not None or isinstance(ev_vis_obs, (list, tuple, set)):
+                allowed_ev = (
+                    (ev_owner is not None and str(ev_owner) == observer_id)
+                    or (isinstance(ev_vis_obs, (list, tuple, set)) and observer_id in {str(x) for x in ev_vis_obs})
+                )
+                if not allowed_ev:
+                    continue
         ev_id = str(ev.get("event_id", ""))
         p_ids = [str(pid) for pid in (ev.get("participant_ids") or [])]
         top_entry = {
@@ -1101,6 +1111,16 @@ def project_scene(
     for eid, ent in entities_by_id.items():
         domain_id = str(ent.get("domain_id", "default"))
         plane_id = str(ent.get("plane_id", "objective"))
+        if observer_id != "omniscient" and plane_id != "objective":
+            ent_owner = ent.get("observer_id") or ent.get("owner_observer_id")
+            ent_vis_obs = ent.get("visible_to_observers")
+            if ent_owner is not None or isinstance(ent_vis_obs, (list, tuple, set)):
+                allowed_ent = (
+                    (ent_owner is not None and str(ent_owner) == observer_id)
+                    or (isinstance(ent_vis_obs, (list, tuple, set)) and observer_id in {str(x) for x in ent_vis_obs})
+                )
+                if not allowed_ent:
+                    continue
         caps = caps_by_entity.get(eid, [])
         has_conceptual_cap = any(c["capability_type"] == "Conceptual" for c in caps)
         raw_anchor = anchors_by_entity.get(eid)
@@ -1649,12 +1669,54 @@ def project_scene(
     if backdrop_out is None and isinstance(sandbox_meta.get("backdrop_spec"), dict):
         backdrop_out = copy.deepcopy(sandbox_meta["backdrop_spec"])
 
+    # Observer-driven backdrop override via Morphism (e.g., observer cosmology/perspective lens)
+    if observer_id != "omniscient":
+        best_bd_morph: tuple[int, Morphism, dict[str, Any]] | None = None
+        for morph in active_morphisms:
+            payload = morph.payload if isinstance(morph.payload, dict) else {}
+            bd_ov = payload.get("backdrop_override") or payload.get("backdrop_spec")
+            if not isinstance(bd_ov, dict):
+                continue
+            score = 0
+            if morph.target_id == observer_id:
+                score = 3
+            elif (
+                morph.target_observer_class is not None
+                and current_observer_class is not None
+                and morph.target_observer_class == current_observer_class
+            ):
+                score = 2
+            elif (
+                morph.target_id is None
+                and morph.target_observer_class is None
+                and morph.kind in ("perceptual_compression", "perspective_filter", "backdrop_lens")
+            ):
+                score = 1
+            else:
+                continue
+            if best_bd_morph is None or score > best_bd_morph[0]:
+                best_bd_morph = (score, morph, bd_ov)
+        if best_bd_morph is not None:
+            _, bd_morph, bd_ov = best_bd_morph
+            merged_bd = copy.deepcopy(backdrop_out) if isinstance(backdrop_out, dict) else {}
+            for k, v in bd_ov.items():
+                if k == "params" and isinstance(v, dict) and isinstance(merged_bd.get("params"), dict):
+                    merged_bd["params"].update(copy.deepcopy(v))
+                else:
+                    merged_bd[k] = copy.deepcopy(v)
+            merged_bd["applied_observer_morphism_id"] = bd_morph.morphism_id
+            merged_bd["fidelity"] = bd_morph.fidelity
+            backdrop_out = merged_bd
+            receipt = receipt.merge(bd_morph.to_receipt())
+
     raw_presets = sandbox_meta.get("camera_presets")
     camera_presets_out = copy.deepcopy(raw_presets) if isinstance(raw_presets, list) else []
     raw_init_root = sandbox_meta.get("initial_root_id")
     initial_root_id_out = str(raw_init_root) if raw_init_root else None
     derived_domains_out = copy.deepcopy(_records(snapshot, "derived_domains"))
     temporal_regimes_out = copy.deepcopy(_records(snapshot, "temporal_regimes"))
+    narrative_arcs_out = copy.deepcopy(_records(snapshot, "narrative_arcs"))
+    scene_transitions_out = copy.deepcopy(_records(snapshot, "scene_transitions"))
 
     # Ghost nodes when comparing against compare_revision_id
     ghost_nodes: list[dict[str, Any]] = []
@@ -1824,6 +1886,8 @@ def project_scene(
         "cycle_links": cycle_links,
         "active_scars": active_scars,
         "active_events": active_events_top,
+        "narrative_arcs": narrative_arcs_out,
+        "scene_transitions": scene_transitions_out,
         "active_laws": active_laws,
         "active_math_structures": active_math_structures_out,
         "symbolic_collection_measures": symbolic_collection_measures_out,

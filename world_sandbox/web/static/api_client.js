@@ -229,6 +229,14 @@ export class SandboxApiClient {
     });
   }
 
+  async getScenes(sandboxId, params = {}) {
+    return this._request("GET", `/api/sandboxes/${encodeURIComponent(sandboxId)}/scenes`, { params });
+  }
+
+  async getEventDetail(sandboxId, eventId, params = {}) {
+    return this._request("GET", `/api/sandboxes/${encodeURIComponent(sandboxId)}/events/${encodeURIComponent(eventId)}`, { params });
+  }
+
   async exportSandbox(sandboxId) {
     return this._request("GET", `/api/sandboxes/${encodeURIComponent(sandboxId)}/export`);
   }

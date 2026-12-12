@@ -13,6 +13,10 @@ import {
   FALLBACK_SHADOW_TEX,
   FALLBACK_SPLAT_ALBEDO_TEX,
   FALLBACK_SPLAT_RH_TEX,
+  FALLBACK_REGION_ALBEDO_ARRAY_TEX,
+  FALLBACK_REGION_NORMAL_ARRAY_TEX,
+  MAX_REGION_SLOTS,
+  disposeRegionArrays,
   _applyRegionSlotsToUniforms,
   _prepareRegionSlots,
   _resolveVec3,
@@ -150,8 +154,61 @@ TemporalFieldSample evalTemporalField(vec3 dir, float baseTime) {
 }
 `;
 
-const SURFACE_FRAGMENT_SHADER = /* glsl */ `
+function buildSurfaceFragmentShader({ enableTemporalOcean = true, enableShadowMirror = true } = {}) {
+  const oceanTimeLibBlock = enableTemporalOcean ? GLSL_OCEAN_TIME_LIB : "";
+  const shadowMirrorLibBlock = enableShadowMirror ? GLSL_SHADOW_MIRROR_LIB : "";
+  const waveTimeBlock = enableTemporalOcean
+    ? `  TemporalFieldSample tfWave = evalTemporalField(sphereDir, uTime);
+  vec2 waveMod = evalOceanWaveTimeMod(sphereDir, tfWave, uTemporalAnchor);
+  float wTime = tfWave.effectiveTime * waveMod.x;`
+    : `  vec2 waveMod = vec2(1.0, 1.0);
+  float wTime = uTime;`;
+  const oceanCompositeBlock = enableTemporalOcean
+    ? `  if (uTemporalGlobal.x > 0.5) {
+    TemporalFieldSample tfSurf = evalTemporalField(sphereDir, uTime);
+    finalColor = evalOceanTimeComposite(
+      finalColor,
+      sphereDir,
+      V,
+      oceanNormal,
+      NdotV,
+      dayMask,
+      oceanMask,
+      inlandLakeMask,
+      foamMask,
+      fbmMeso,
+      ridgedCliff,
+      tfSurf,
+      uTemporalAnchor,
+      uTime,
+      uCameraAlt
+    );
+  }`
+    : "";
+  const shadowMirrorBlock = enableShadowMirror
+    ? `  finalColor = evalShadowAndMirrorWorld(
+    finalColor,
+    sphereDir,
+    sunDir,
+    V,
+    NdotV,
+    sunElev,
+    terrainSelfShadow,
+    cloudShadowFactor,
+    terminatorBand,
+    oceanMask,
+    vElevNorm,
+    slope,
+    fbmMeso,
+    ridgedCliff,
+    T,
+    B
+  );`
+    : "";
+
+  return /* glsl */ `
 precision highp float;
+precision highp sampler2DArray;
 
 #include <packing>
 
@@ -166,38 +223,12 @@ uniform float uHasRoughnessMap;
 uniform float uHasBiomeMaskMap;
 
 // Multi-Region 4K Albedo & Normal Virtual Tile Relay (4 priority-sorted slots)
-uniform sampler2D uRegionAlbedo0;
-uniform sampler2D uRegionAlbedo1;
-uniform sampler2D uRegionAlbedo2;
-
-uniform sampler2D uRegionNormal0;
-uniform sampler2D uRegionNormal1;
-uniform sampler2D uRegionNormal2;
-
-uniform vec4 uRegionBounds0; // vec4(latMin, latMax, lonMin, lonMax) in degrees
-uniform vec4 uRegionBounds1;
-uniform vec4 uRegionBounds2;
-uniform vec4 uRegionBounds3;
-
-uniform float uRegionFeather0;
-uniform float uRegionFeather1;
-uniform float uRegionFeather2;
-uniform float uRegionFeather3;
-
-uniform float uRegionWeight0;
-uniform float uRegionWeight1;
-uniform float uRegionWeight2;
-
-uniform float uRegionHasAlbedo0;
-uniform float uRegionHasAlbedo1;
-uniform float uRegionHasAlbedo2;
-uniform float uRegionHasAlbedo3;
-
-uniform float uRegionHasNormal0;
-uniform float uRegionHasNormal1;
-uniform float uRegionHasNormal2;
-uniform float uRegionHasNormal3;
-
+// Packed WebGL2 DataArrayTexture regional layers (collapses 6 sampler2D -> 2 sampler2DArray,
+// freeing 4 hardware texture units under the 16-sampler WebGL2 floor)
+uniform sampler2DArray uRegionAlbedoArray;
+uniform sampler2DArray uRegionNormalArray;
+uniform vec4 uRegionBounds[3]; // vec4(latMin, latMax, lonMin, lonMax) in degrees
+uniform vec4 uRegionMeta[3];   // vec4(feather, weight, albedoLayer, normalLayer)
 uniform float uRegionCount;
 
 uniform vec3 uSunDir;
@@ -250,8 +281,8 @@ varying vec2 vUv;
 
 ${GLSL_NOISE_LIB}
 ${GLSL_TEMPORAL_FIELD_LIB}
-${GLSL_OCEAN_TIME_LIB}
-${GLSL_SHADOW_MIRROR_LIB}
+${oceanTimeLibBlock}
+${shadowMirrorLibBlock}
 
 // Evaluate regional UV & C2 quintic Hermite feather weight for a bounding box (latMin, latMax, lonMin, lonMax)
 // Enforces a generous border feather (>= 0.24) so nested detail tiles blend invisibly into base terrain.
@@ -338,8 +369,43 @@ vec3 blendRegionNormal(vec3 baseN, vec3 tileN, float w) {
 // Painted regional plates carry an alpha channel that marks where the plate is authoritative.
 // Water bodies and their painted shallows are suppressed in the asset (their coastline never
 // matches the real mesh), so alpha doubles as the "do not paint here" mask.
-float plateCoverage(sampler2D tex, vec2 uv) {
-  return clamp(texture2D(tex, uv).a, 0.0, 1.0);
+float plateCoverageArray(sampler2DArray texArr, vec2 uv, float layer) {
+  return clamp(texture(texArr, vec3(uv, layer)).a, 0.0, 1.0);
+}
+
+vec3 sampleSmoothTextureArrayRGB(sampler2DArray texArr, vec2 uv, float layer, vec3 sphereDir, float closeFactor, float texelRadius) {
+  if (closeFactor <= 0.02) {
+    return texture(texArr, vec3(uv, layer)).rgb;
+  }
+  vec2 warp = vec2(
+    psNoise3D(sphereDir * 240.0 + vec3(3.1, 7.4, 2.2)) - 0.5,
+    psNoise3D(sphereDir * 240.0 + vec3(8.7, 1.9, 5.6)) - 0.5
+  ) * (texelRadius * 0.85 * closeFactor);
+  vec2 cUv = clamp(uv + warp, vec2(0.0005), vec2(0.9995));
+  float r = texelRadius * closeFactor;
+  vec3 s0 = texture(texArr, vec3(clamp(cUv + vec2( r * 0.72,  r * 0.28), vec2(0.0005), vec2(0.9995)), layer)).rgb;
+  vec3 s1 = texture(texArr, vec3(clamp(cUv + vec2(-r * 0.28,  r * 0.72), vec2(0.0005), vec2(0.9995)), layer)).rgb;
+  vec3 s2 = texture(texArr, vec3(clamp(cUv + vec2(-r * 0.72, -r * 0.28), vec2(0.0005), vec2(0.9995)), layer)).rgb;
+  vec3 s3 = texture(texArr, vec3(clamp(cUv + vec2( r * 0.28, -r * 0.72), vec2(0.0005), vec2(0.9995)), layer)).rgb;
+  vec3 smoothCol = (s0 + s1 + s2 + s3) * 0.25;
+  vec3 centerCol = texture(texArr, vec3(cUv, layer)).rgb;
+  return mix(centerCol, smoothCol, closeFactor * 0.16);
+}
+
+vec3 sampleSmoothNormalArrayTS(sampler2DArray texArr, vec2 uv, float layer, vec3 sphereDir, float closeFactor, float texelRadius) {
+  vec3 centerN = texture(texArr, vec3(uv, layer)).xyz * 2.0 - 1.0;
+  if (closeFactor <= 0.02) {
+    return centerN;
+  }
+  float r = texelRadius * closeFactor;
+  vec3 n0 = texture(texArr, vec3(clamp(uv + vec2( r * 0.72,  r * 0.28), vec2(0.0005), vec2(0.9995)), layer)).xyz * 2.0 - 1.0;
+  vec3 n1 = texture(texArr, vec3(clamp(uv + vec2(-r * 0.28,  r * 0.72), vec2(0.0005), vec2(0.9995)), layer)).xyz * 2.0 - 1.0;
+  vec3 n2 = texture(texArr, vec3(clamp(uv + vec2(-r * 0.72, -r * 0.28), vec2(0.0005), vec2(0.9995)), layer)).xyz * 2.0 - 1.0;
+  vec3 n3 = texture(texArr, vec3(clamp(uv + vec2( r * 0.28, -r * 0.72), vec2(0.0005), vec2(0.9995)), layer)).xyz * 2.0 - 1.0;
+  vec3 avgN = (n0 + n1 + n2 + n3) * 0.25;
+  vec3 blended = mix(centerN, avgN, closeFactor * 0.18);
+  vec3 detailDelta = (centerN - avgN) * (0.42 * closeFactor);
+  return normalize(vec3(blended.xy + detailDelta.xy, max(blended.z, 0.12)));
 }
 
 // Close-up 4-tap rotated-grid smooth filter with sub-texel organic micro-warp to eliminate blocky pixelation
@@ -731,55 +797,25 @@ void main() {
   float regionNormalBlend = 0.0;
   float roadMask = 0.0;
 
-  // Composite priority-sorted 4K regional tiles (0 = broadest, 3 = finest detail)
-  if (uRegionCount > 0.5) {
-    vec3 r0 = evalRegionUVWeight(latDeg, lonDeg, sphereDir, uRegionBounds0, uRegionFeather0); r0.z *= uRegionWeight0;
-    if (r0.z > 0.001) {
-      if (uRegionHasAlbedo0 > 0.5) {
-        vec3 ra0 = sampleSmoothTextureRGB(uRegionAlbedo0, r0.xy, sphereDir, closeDetailFade, 0.00028);
-        float c0 = r0.z * plateCoverage(uRegionAlbedo0, r0.xy);
-        macroAlbedo = blendRegionAlbedo(macroAlbedo, ra0, c0);
-        regionAlbedoBlend = max(regionAlbedoBlend, c0);
+  // Composite priority-sorted regional tiles via packed DataArrayTexture layers
+  for (int ri = 0; ri < 3; ri++) {
+    if (float(ri) >= uRegionCount - 0.5) break;
+    vec4 rMeta = uRegionMeta[ri];
+    vec3 rUvW = evalRegionUVWeight(latDeg, lonDeg, sphereDir, uRegionBounds[ri], rMeta.x);
+    rUvW.z *= rMeta.y;
+    if (rUvW.z > 0.001) {
+      float rRad = 0.00028 - float(ri) * 0.00002;
+      if (rMeta.z >= 0.0) {
+        vec3 ra = sampleSmoothTextureArrayRGB(uRegionAlbedoArray, rUvW.xy, rMeta.z, sphereDir, closeDetailFade, rRad);
+        float cov = rUvW.z * plateCoverageArray(uRegionAlbedoArray, rUvW.xy, rMeta.z);
+        macroAlbedo = blendRegionAlbedo(macroAlbedo, ra, cov);
+        regionAlbedoBlend = max(regionAlbedoBlend, cov);
       }
-      if (uRegionHasNormal0 > 0.5) {
-        vec3 rn = sampleSmoothNormalTS(uRegionNormal0, r0.xy, sphereDir, closeDetailFade, 0.00028);
-        macroNormalTS = blendRegionNormal(macroNormalTS, rn, r0.z);
-        macroNormalActive = max(macroNormalActive, r0.z);
-        regionNormalBlend = max(regionNormalBlend, r0.z);
-      }
-    }
-  }
-  if (uRegionCount > 1.5) {
-    vec3 r1 = evalRegionUVWeight(latDeg, lonDeg, sphereDir, uRegionBounds1, uRegionFeather1); r1.z *= uRegionWeight1;
-    if (r1.z > 0.001) {
-      if (uRegionHasAlbedo1 > 0.5) {
-        vec3 ra1 = sampleSmoothTextureRGB(uRegionAlbedo1, r1.xy, sphereDir, closeDetailFade, 0.00026);
-        float c1 = r1.z * plateCoverage(uRegionAlbedo1, r1.xy);
-        macroAlbedo = blendRegionAlbedo(macroAlbedo, ra1, c1);
-        regionAlbedoBlend = max(regionAlbedoBlend, c1);
-      }
-      if (uRegionHasNormal1 > 0.5) {
-        vec3 rn = sampleSmoothNormalTS(uRegionNormal1, r1.xy, sphereDir, closeDetailFade, 0.00026);
-        macroNormalTS = blendRegionNormal(macroNormalTS, rn, r1.z);
-        macroNormalActive = max(macroNormalActive, r1.z);
-        regionNormalBlend = max(regionNormalBlend, r1.z);
-      }
-    }
-  }
-  if (uRegionCount > 2.5) {
-    vec3 r2 = evalRegionUVWeight(latDeg, lonDeg, sphereDir, uRegionBounds2, uRegionFeather2); r2.z *= uRegionWeight2;
-    if (r2.z > 0.001) {
-      if (uRegionHasAlbedo2 > 0.5) {
-        vec3 ra2 = sampleSmoothTextureRGB(uRegionAlbedo2, r2.xy, sphereDir, closeDetailFade, 0.00024);
-        float c2 = r2.z * plateCoverage(uRegionAlbedo2, r2.xy);
-        macroAlbedo = blendRegionAlbedo(macroAlbedo, ra2, c2);
-        regionAlbedoBlend = max(regionAlbedoBlend, c2);
-      }
-      if (uRegionHasNormal2 > 0.5) {
-        vec3 rn = sampleSmoothNormalTS(uRegionNormal2, r2.xy, sphereDir, closeDetailFade, 0.00024);
-        macroNormalTS = blendRegionNormal(macroNormalTS, rn, r2.z);
-        macroNormalActive = max(macroNormalActive, r2.z);
-        regionNormalBlend = max(regionNormalBlend, r2.z);
+      if (rMeta.w >= 0.0) {
+        vec3 rn = sampleSmoothNormalArrayTS(uRegionNormalArray, rUvW.xy, rMeta.w, sphereDir, closeDetailFade, rRad);
+        macroNormalTS = blendRegionNormal(macroNormalTS, rn, rUvW.z);
+        macroNormalActive = max(macroNormalActive, rUvW.z);
+        regionNormalBlend = max(regionNormalBlend, rUvW.z);
       }
     }
   }
@@ -1514,9 +1550,7 @@ void main() {
     oceanBase = mix(oceanBase, bedAlb * vec3(0.14, 0.34, 0.38), bedVis);
   }
 
-  TemporalFieldSample tfWave = evalTemporalField(sphereDir, uTime);
-  vec2 waveMod = evalOceanWaveTimeMod(sphereDir, tfWave, uTemporalAnchor);
-  float wTime = tfWave.effectiveTime * waveMod.x;
+${waveTimeBlock}
   // Fine multi-scale animated 3D wave normal perturbation: crisp ripples without blobby white patches
   float scaleFactor = uPlanetRadius * max(uDetailScale, 0.2);
   float closeWaveFreqBoost = mix(1.0, 1.85, ultraCloseSharp);
@@ -1761,49 +1795,9 @@ void main() {
   // 5b) Transliminal Ocean of Time, Temporal Phase-Field & Cascade FX
   // Strictly identity fast-path on linear_present land with zero anomalies!
   // -------------------------------------------------------------------------
-  if (uTemporalGlobal.x > 0.5) {
-    TemporalFieldSample tfSurf = evalTemporalField(sphereDir, uTime);
-    finalColor = evalOceanTimeComposite(
-      finalColor,
-      sphereDir,
-      V,
-      oceanNormal,
-      NdotV,
-      dayMask,
-      oceanMask,
-      inlandLakeMask,
-      foamMask,
-      fbmMeso,
-      ridgedCliff,
-      tfSurf,
-      uTemporalAnchor,
-      uTime,
-      uCameraAlt
-    );
-  }
+${oceanCompositeBlock}
 
-  // -------------------------------------------------------------------------
-  // 5c) Shadow Possibility Rifts, Organic Coffee-Stain Fold, Inverted Mirror World & Optical Lens
-  // Zero overhead when W==0, lens inactive, and mirror/shadow drives are zero.
-  // -------------------------------------------------------------------------
-  finalColor = evalShadowAndMirrorWorld(
-    finalColor,
-    sphereDir,
-    sunDir,
-    V,
-    NdotV,
-    sunElev,
-    terrainSelfShadow,
-    cloudShadowFactor,
-    terminatorBand,
-    oceanMask,
-    vElevNorm,
-    slope,
-    fbmMeso,
-    ridgedCliff,
-    T,
-    B
-  );
+${shadowMirrorBlock}
 
   // Filmic cinema color-grading: clean shadow toe, subtle cool-shadow/warm-highlight split & natural vibrance
   float luma = dot(finalColor, vec3(0.2126, 0.7152, 0.0722));
@@ -1821,6 +1815,16 @@ void main() {
   #include <colorspace_fragment>
 }
 `;
+}
+
+export const SURFACE_BASE_FRAGMENT_SHADER = buildSurfaceFragmentShader({
+  enableTemporalOcean: false,
+  enableShadowMirror: false,
+});
+export const SURFACE_FRAGMENT_SHADER = buildSurfaceFragmentShader({
+  enableTemporalOcean: true,
+  enableShadowMirror: true,
+});
 
 export function createPlanetSurfaceMaterial(options = {}) {
   const {
@@ -1875,38 +1879,10 @@ export function createPlanetSurfaceMaterial(options = {}) {
     uHasBiomeMaskMap: { value: biomeMaskMap ? 1.0 : 0.0 },
 
     // Multi-region 4K virtual tile-relay uniforms
-    uRegionAlbedo0: { value: FALLBACK_ALBEDO_TEX },
-    uRegionAlbedo1: { value: FALLBACK_ALBEDO_TEX },
-    uRegionAlbedo2: { value: FALLBACK_ALBEDO_TEX },
-
-    uRegionNormal0: { value: FALLBACK_NORMAL_TEX },
-    uRegionNormal1: { value: FALLBACK_NORMAL_TEX },
-    uRegionNormal2: { value: FALLBACK_NORMAL_TEX },
-
-    uRegionBounds0: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uRegionBounds1: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uRegionBounds2: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uRegionBounds3: { value: new THREE.Vector4(0, 0, 0, 0) },
-
-    uRegionFeather0: { value: 0.08 },
-    uRegionFeather1: { value: 0.08 },
-    uRegionFeather2: { value: 0.08 },
-    uRegionFeather3: { value: 0.08 },
-
-    uRegionWeight0: { value: 1.0 },
-    uRegionWeight1: { value: 1.0 },
-    uRegionWeight2: { value: 1.0 },
-
-    uRegionHasAlbedo0: { value: 0.0 },
-    uRegionHasAlbedo1: { value: 0.0 },
-    uRegionHasAlbedo2: { value: 0.0 },
-    uRegionHasAlbedo3: { value: 0.0 },
-
-    uRegionHasNormal0: { value: 0.0 },
-    uRegionHasNormal1: { value: 0.0 },
-    uRegionHasNormal2: { value: 0.0 },
-    uRegionHasNormal3: { value: 0.0 },
-
+    uRegionAlbedoArray: { value: FALLBACK_REGION_ALBEDO_ARRAY_TEX },
+    uRegionNormalArray: { value: FALLBACK_REGION_NORMAL_ARRAY_TEX },
+    uRegionBounds: { value: Array.from({ length: MAX_REGION_SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    uRegionMeta: { value: Array.from({ length: MAX_REGION_SLOTS }, () => new THREE.Vector4(0.08, 0.0, -1.0, -1.0)) },
     uRegionCount: { value: 0.0 },
 
     uSunDir: { value: resolvedSun },
@@ -1957,18 +1933,43 @@ export function createPlanetSurfaceMaterial(options = {}) {
     _applyRegionSlotsToUniforms(uniforms, detailRegionTextures);
   }
 
+  const startExtended = options.lazySurreal === false;
   const material = new THREE.ShaderMaterial({
-    name: "PlanetarySurfaceMaterial",
+    name: startExtended ? "PlanetarySurfaceMaterialExtended" : "PlanetarySurfaceMaterialBase",
     uniforms,
     vertexShader: SURFACE_VERTEX_SHADER,
-    fragmentShader: SURFACE_FRAGMENT_SHADER,
+    fragmentShader: startExtended ? SURFACE_FRAGMENT_SHADER : SURFACE_BASE_FRAGMENT_SHADER,
     side: THREE.FrontSide,
     depthWrite: true,
     depthTest: true,
     toneMapped: true,
   });
+  material.customProgramCacheKey = () =>
+    startExtended ? "planetary_surface_extended_v5" : "planetary_surface_base_v5";
 
+  let extendedMaterial = startExtended ? material : null;
   material.userData.isPlanetarySurfaceMaterial = true;
+  material.userData.isBaseSurfaceVariant = !startExtended;
+  material.userData.ensureExtendedMaterial = () => {
+    if (extendedMaterial) return extendedMaterial;
+    extendedMaterial = new THREE.ShaderMaterial({
+      name: "PlanetarySurfaceMaterialExtended",
+      uniforms, // Shared uniform references: zero copy, zero re-upload
+      vertexShader: SURFACE_VERTEX_SHADER,
+      fragmentShader: SURFACE_FRAGMENT_SHADER,
+      side: THREE.FrontSide,
+      depthWrite: true,
+      depthTest: true,
+      toneMapped: true,
+    });
+    extendedMaterial.customProgramCacheKey = () => "planetary_surface_extended_v5";
+    extendedMaterial.userData = {
+      ...material.userData,
+      isBaseSurfaceVariant: false,
+      ensureExtendedMaterial: () => extendedMaterial,
+    };
+    return extendedMaterial;
+  };
   material.userData.setKeyShadow = (texture, matrix, strength = 0.0, mapSize = 2048, worldPerTexel = 0.04, depthRange = 320.0) => {
     const u = material.uniforms;
     if (texture && matrix) {
@@ -1990,6 +1991,19 @@ export function createPlanetSurfaceMaterial(options = {}) {
   };
   material.userData.setDetailRegionTextures = (regions) => {
     _applyRegionSlotsToUniforms(material.uniforms, regions);
+  };
+  material.userData.disposeRegionArrays = () => {
+    disposeRegionArrays(material.uniforms);
+  };
+  material.userData.getRegionArrayStats = () => {
+    const arrs = material.uniforms._regionArrays;
+    if (!arrs) return { allocated: false, albedo: null, normal: null };
+    return { allocated: true, albedo: arrs.albedoArr.getStats(), normal: arrs.normalArr.getStats() };
+  };
+  const _origDispose = material.dispose.bind(material);
+  material.dispose = () => {
+    disposeRegionArrays(material.uniforms);
+    _origDispose();
   };
   material.userData.setSplatAtlas = ({ albedoAtlas, normalAtlas, roughHeightAtlas } = {}) => {
     if (albedoAtlas) material.uniforms.uSplatAlbedoAtlas.value = albedoAtlas;

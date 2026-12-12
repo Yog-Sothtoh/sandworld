@@ -1,0 +1,1313 @@
+{
+  "label_polish_overrides": {
+    "scene_wh24_assembly": {
+      "structures": {
+        "wh24_wall_w": "西侧隔墙·近妇幼医院"
+      },
+      "props": {
+        "prop_gear_truck": "树皮装与间谍蛛装备车"
+      },
+      "fields": {}
+    },
+    "scene_zhuque_lake_heli_jump": {
+      "structures": {
+        "zq_lake_surface": "朱雀湖30米低空湖面",
+        "zq_rooftop_garden": "顶层屋顶花园草坪",
+        "zq_penthouse_room": "顶层住户客厅",
+        "zq_community_garage": "住宅社区车库出口"
+      },
+      "props": {
+        "prop_mil_heli_west": "联合行动西飞直升机",
+        "prop_heli_autopilot": "转北自动驾驶直升机",
+        "prop_owner_sedan": "屋主民用轿车"
+      },
+      "fields": {
+        "field_low_alt_corridor": "朱雀湖低空劫机空域"
+      }
+    },
+    "scene_xiayan_red30_rip_intel": {
+      "structures": {
+        "red30_building_base": "下燕路赭红色楼房",
+        "red30_apt_living": "30楼观察窗客厅",
+        "red30_kitchen_bath": "30楼厨卫焚图点",
+        "red30_street_alley": "背街安全潜行通道",
+        "red30_xiayan_hq_ref": "临江停车场临时指挥部"
+      },
+      "props": {
+        "prop_dining_table": "中央餐桌与标注地图",
+        "prop_peanut_and_chip": "花生壳样本与293芯片",
+        "prop_sniper_window": "30楼原龙组狙击窗",
+        "prop_hq_command_tent": "停车场后勤帐篷区"
+      },
+      "fields": {
+        "field_sniper_overwatch": "7点钟狙击监控扇区",
+        "field_radio_silence": "物理离线防监听区"
+      }
+    },
+    "scene_hilton_top_floor_parley": {
+      "structures": {
+        "hilton_tower_shaft": "400米建康希尔顿塔",
+        "hilton_presidential_suite": "顶层总统套间宴会厅",
+        "hilton_helipad_deck": "高空室外停机坪",
+        "hilton_west_ascension_silhouette": "1013米升华之塔远景"
+      },
+      "props": {
+        "prop_gilded_dinner_table": "镀金餐具三人西餐桌",
+        "prop_vrd_secret_treaty": "中美密约VRD投影",
+        "prop_med_sewing_kit": "便携医用缝纫急救包"
+      },
+      "fields": {
+        "field_helipad_wind": "高空停机坪夜风射击区",
+        "field_parley_tension": "三方无监听高压对峙区"
+      }
+    },
+    "scene_zhuque_christmas_eve_redemption": {
+      "structures": {
+        "ce_zhuque_lake_basin": "寒夜朱雀湖金色湖面",
+        "ce_park_promenade": "朱雀湖滨湖步行广场",
+        "ce_christmas_tree_50m": "50米金色巨型圣诞树",
+        "ce_ziguang_tower_400m": "400米紫光塔光柱",
+        "ce_downtown_boulevard": "建康灯火商业街区"
+      },
+      "props": {
+        "prop_festive_crowd_a": "滨湖冬装漫步市民",
+        "prop_festive_crowd_b": "街头平安夜欢庆人群",
+        "prop_suburb_truck_contrast": "市郊末班垃圾车远景"
+      },
+      "fields": {
+        "field_tree_golden_glow": "圣诞树金色光芒场",
+        "field_ziguang_beacon": "紫光塔温暖明亮光柱"
+      }
+    }
+  },
+  "pov_overrides": {
+    "scene_hilton_top_floor_parley": {
+      "actors": {
+        "char_diego": {
+          "hidden_from_observers": [
+            "char_wood",
+            "char_hoffman"
+          ]
+        }
+      },
+      "props": {
+        "prop_helipad_barrier": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        },
+        "prop_vrd_secret_treaty": {
+          "hidden_from_observers": [
+            "char_wood",
+            "char_hoffman"
+          ]
+        }
+      }
+    },
+    "scene_xiayan_red30_rip_intel": {
+      "actors": {
+        "char_rip": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "f_longzu_snipers": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        }
+      },
+      "props": {
+        "prop_peanut_and_chip": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "prop_dining_table": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        }
+      }
+    },
+    "scene_wh24_assembly": {
+      "actors": {
+        "char_wesker": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "char_jiulong": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "char_hoffman": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        }
+      },
+      "props": {
+        "prop_jobe_epr_truck": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "prop_gear_truck": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        }
+      }
+    },
+    "scene_qilin_slum_lockdown": {
+      "actors": {
+        "char_wood": {
+          "hidden_from_observers": [
+            "char_jiulong",
+            "char_smith_cn",
+            "char_diego",
+            "char_wesker",
+            "fac_chines_jiankang_military"
+          ]
+        }
+      },
+      "props": {
+        "prop_mil_truck_3": {
+          "hidden_from_observers": [
+            "char_wood"
+          ]
+        }
+      }
+    },
+    "scene_qilin_landfill_escape": {
+      "actors": {
+        "char_wood": {
+          "hidden_from_observers": [
+            "char_jiulong",
+            "char_smith_cn",
+            "char_diego",
+            "char_wesker",
+            "fac_chines_jiankang_military"
+          ]
+        }
+      },
+      "props": {
+        "prop_capsule_target": {
+          "hidden_from_observers": [
+            "char_wood"
+          ]
+        }
+      }
+    },
+    "scene_zhuque_lake_heli_jump": {
+      "actors": {
+        "f_penthouse_owner": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        }
+      },
+      "props": {
+        "prop_owner_sedan": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood",
+            "fac_chines_gov"
+          ]
+        },
+        "prop_candy_key_pack": {
+          "hidden_from_observers": [
+            "char_smith_cn",
+            "char_diego",
+            "char_wood"
+          ]
+        }
+      }
+    },
+    "scene_qilin_landfill_redemption": {
+      "actors": {
+        "char_gaia_girl": {
+          "hidden_from_observers": [
+            "char_wood",
+            "fac_chines_gov",
+            "fac_us_gov",
+            "fac_alberstein"
+          ]
+        },
+        "ent_seers": {
+          "hidden_from_observers": [
+            "char_wood",
+            "fac_chines_gov",
+            "fac_us_gov",
+            "fac_alberstein"
+          ]
+        }
+      },
+      "props": {
+        "prop_broken_seers_vial": {
+          "hidden_from_observers": [
+            "fac_chines_gov",
+            "fac_us_gov",
+            "fac_alberstein"
+          ]
+        }
+      }
+    }
+  },
+  "new_redemption_scenes": [
+    {
+      "scene_id": "scene_redemption_nuclear_intercept",
+      "branch_id": "redemption_apocalypse",
+      "label": "12/29 全球核打击 · 粒子束天空拦截",
+      "label_en": "Dec 29 Global Nuclear Strike · Bio-Particle Beam Sky Intercept",
+      "tone": "crimson",
+      "source_ref": "引子与新年：救赎 · L1674–1774",
+      "event_ids": [
+        "ev_apoc_east_china_pacific"
+      ],
+      "location_id": "loc_jiankang",
+      "t_start": 7.2,
+      "t_end": 8.2,
+      "anchor_geo": {
+        "lat": 32.0603,
+        "lon": 118.7969,
+        "elevation_m": 42.0,
+        "heading_deg": 0.0
+      },
+      "lod_radius_m": 2400.0,
+      "beacon_height_m": 96.0,
+      "bounds_m": {
+        "width": 180.0,
+        "depth": 180.0,
+        "height": 140.0
+      },
+      "camera_preset": {
+        "lat": 32.0582,
+        "lon": 118.7982,
+        "height_m": 260.0,
+        "heading_deg": 335.0,
+        "pitch_deg": -24.0,
+        "duration_s": 1.4,
+        "prefer_3d": true
+      },
+      "structures": [
+        {
+          "id": "nuc_jiankang_biomass",
+          "label": "建康废墟血肉母体层",
+          "kind": "pad",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            136,
+            136,
+            2.2
+          ],
+          "color": "#5E2433",
+          "edge_color": "#D94B6A",
+          "alpha": 0.88
+        },
+        {
+          "id": "nuc_particle_cone_w",
+          "label": "西侧生物超导粒子炮",
+          "kind": "perimeter",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            -38,
+            -16,
+            2.2
+          ],
+          "size": [
+            16,
+            16,
+            46.0
+          ],
+          "color": "#7A3045",
+          "edge_color": "#5CE1E6",
+          "alpha": 0.9
+        },
+        {
+          "id": "nuc_particle_cone_e",
+          "label": "东侧生物超导粒子炮",
+          "kind": "perimeter",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            36,
+            14,
+            2.2
+          ],
+          "size": [
+            16,
+            16,
+            48.0
+          ],
+          "color": "#7A3045",
+          "edge_color": "#5CE1E6",
+          "alpha": 0.9
+        },
+        {
+          "id": "nuc_xray_laser_spire",
+          "label": "X射线激光花蕾巨塔",
+          "kind": "floor_slab",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            -10,
+            34,
+            2.2
+          ],
+          "size": [
+            18,
+            18,
+            62.0
+          ],
+          "color": "#8E3454",
+          "edge_color": "#FFB74D",
+          "alpha": 0.9
+        },
+        {
+          "id": "nuc_coilgun_helix",
+          "label": "金属螺旋电磁加速炮",
+          "kind": "floor_slab",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            22,
+            -32,
+            2.2
+          ],
+          "size": [
+            14,
+            14,
+            56.0
+          ],
+          "color": "#566375",
+          "edge_color": "#7AD7F0",
+          "alpha": 0.9
+        },
+        {
+          "id": "nuc_mantle_root_core",
+          "label": "地幔深层根须锚点",
+          "kind": "pad",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            -1.0
+          ],
+          "size": [
+            42,
+            42,
+            3.6
+          ],
+          "color": "#3B1320",
+          "edge_color": "#FF6B6B",
+          "alpha": 0.92
+        }
+      ],
+      "props": [
+        {
+          "id": "prop_sky_balloon_1",
+          "label": "高空监视预警气球 #1",
+          "kind": "terminal",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            -44,
+            26,
+            88.0
+          ],
+          "size": [
+            10,
+            10,
+            12
+          ],
+          "color": "#D8C3D0"
+        },
+        {
+          "id": "prop_sky_balloon_2",
+          "label": "高空监视预警气球 #2",
+          "kind": "terminal",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            42,
+            -22,
+            94.0
+          ],
+          "size": [
+            10,
+            10,
+            12
+          ],
+          "color": "#D8C3D0"
+        },
+        {
+          "id": "prop_icbm_wave_1",
+          "label": "来袭核弹头群·第一波",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            -18,
+            -46,
+            118.0
+          ],
+          "size": [
+            6,
+            6,
+            14
+          ],
+          "color": "#FF5252"
+        },
+        {
+          "id": "prop_icbm_wave_2",
+          "label": "中美核弹与反物质弹群",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            30,
+            40,
+            126.0
+          ],
+          "size": [
+            8,
+            8,
+            16
+          ],
+          "color": "#FF9800"
+        },
+        {
+          "id": "prop_bio_carrier_pod",
+          "label": "生体运载孢子扩散囊",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            58,
+            -4,
+            42.0
+          ],
+          "size": [
+            7,
+            7,
+            11
+          ],
+          "color": "#F06292"
+        }
+      ],
+      "fields": [
+        {
+          "id": "field_particle_storm",
+          "label": "近半光速粒子风暴层",
+          "kind": "bio_bloom",
+          "enu": [
+            0,
+            0,
+            74.0
+          ],
+          "radius_m": 78,
+          "height_m": 46.0,
+          "color": "#5CE1E6",
+          "alpha": 0.22
+        },
+        {
+          "id": "field_intercept_fireball",
+          "label": "高空核弹拦截火球场",
+          "kind": "gas_plume",
+          "enu": [
+            6,
+            -4,
+            116.0
+          ],
+          "radius_m": 64,
+          "height_m": 28.0,
+          "color": "#FF6E40",
+          "alpha": 0.26
+        },
+        {
+          "id": "field_air_defense_dome",
+          "label": "600公里高空防空网",
+          "kind": "cordon_ring",
+          "enu": [
+            0,
+            0,
+            48.0
+          ],
+          "radius_m": 86,
+          "height_m": 68.0,
+          "color": "#E040FB",
+          "alpha": 0.16
+        }
+      ],
+      "beats": [
+        {
+          "beat_id": "nuc_b1",
+          "t": 7.3,
+          "time_label": "12/29 午后 · 救赎 L1682–1706",
+          "title": "第一波 3648 目标 · 近半光速粒子射流同秒全歼",
+          "title_en": "Wave 1 (3,648 Targets) · Half-Light-Speed Particle Beams",
+          "summary": "查尼斯首先向建康故地发射数十枚携带百万吨级氢弹与原子弹的核导弹。提前部署的高空气球状监视预警器官瞬间锁定3648个目标，地面数万平方公里躯体升起无数圆锥状生物超导粒子炮，数千道近半光速重金属粒子射流洞穿长空、掀起斑斓风暴，同一秒内将第一波来袭核弹全部击毁。",
+          "summary_en": "Chines launches the first nuclear volley at former Jiankang. Pre-deployed high-altitude balloon sensors lock 3,648 targets while bio-superconducting particle cannons fire thousands of near-half-c heavy-metal beams, destroying every missile in a single second.",
+          "active_fields": [
+            "field_particle_storm",
+            "field_intercept_fireball"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅母体 (地面粒子炮阵列)",
+              "role": "host",
+              "enu": [
+                0,
+                0,
+                2.5
+              ],
+              "heading_deg": 0,
+              "color": "#D94B6A"
+            },
+            {
+              "entity_id": "char_seers",
+              "label": "SEERS (火控锁定3648目标)",
+              "role": "symbiont",
+              "enu": [
+                -14,
+                10,
+                16.0
+              ],
+              "heading_deg": 45,
+              "color": "#5CE1E6"
+            },
+            {
+              "entity_id": "fac_chines_gov",
+              "label": "查尼斯核反击指挥部 (第一波)",
+              "role": "commander",
+              "enu": [
+                -62,
+                -62,
+                120.0
+              ],
+              "heading_deg": 45,
+              "color": "#FF5252"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                -38,
+                -16,
+                48.0
+              ],
+              "to_enu": [
+                -18,
+                -46,
+                118.0
+              ],
+              "kind": "trajectory",
+              "color": "#5CE1E6",
+              "label": "西侧重金属粒子射流拦截"
+            },
+            {
+              "from_enu": [
+                36,
+                14,
+                50.0
+              ],
+              "to_enu": [
+                -18,
+                -46,
+                118.0
+              ],
+              "kind": "trajectory",
+              "color": "#7AD7F0",
+              "label": "东侧重金属粒子射流交叉拦截"
+            },
+            {
+              "from_enu": [
+                -44,
+                26,
+                88.0
+              ],
+              "to_enu": [
+                -38,
+                -16,
+                48.0
+              ],
+              "kind": "comms",
+              "color": "#E040FB",
+              "label": "预警气球实时回传再入弹道"
+            }
+          ]
+        },
+        {
+          "beat_id": "nuc_b2",
+          "t": 7.65,
+          "time_label": "12/29 傍晚 · 救赎 L1710–1738",
+          "title": "防空升级与第二波 35412 枚核弹/反物质弹全毁",
+          "title_en": "Defense Escalation & Wave 2 (35,412 Warheads) Intercepted",
+          "summary": "防空高度与火力同步飙升，更多触手顶端如花蕾绽放，展开射程超600公里的X射线激光炮、磁场耐高温黏膜定向等离子炮与巨型金属螺旋电磁加速炮。数分钟后中美倾力发动第二波含反物质弹的35412枚打击，尚未释放再入弹头即被同时击毁。",
+          "summary_en": "Bio-defense escalates with 600km-range X-ray laser buds, magnetically sheathed plasma weapons, and helical coilguns. Minutes later, a joint Chines-US second wave of 35,412 nuclear and antimatter missiles is annihilated before warhead separation.",
+          "active_fields": [
+            "field_particle_storm",
+            "field_intercept_fireball",
+            "field_air_defense_dome"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅母体 (三联高空防空阵列)",
+              "role": "host",
+              "enu": [
+                0,
+                0,
+                2.5
+              ],
+              "heading_deg": 30,
+              "color": "#D94B6A"
+            },
+            {
+              "entity_id": "char_seers",
+              "label": "SEERS (火控锁定35412目标)",
+              "role": "symbiont",
+              "enu": [
+                10,
+                14,
+                22.0
+              ],
+              "heading_deg": 110,
+              "color": "#5CE1E6"
+            },
+            {
+              "entity_id": "fac_us_gov",
+              "label": "美方战略打击集群 (含反物质弹)",
+              "role": "commander",
+              "enu": [
+                64,
+                60,
+                128.0
+              ],
+              "heading_deg": 225,
+              "color": "#FF9800"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                -10,
+                34,
+                64.0
+              ],
+              "to_enu": [
+                30,
+                40,
+                126.0
+              ],
+              "kind": "trajectory",
+              "color": "#FFB74D",
+              "label": "600公里级X射线激光拦截"
+            },
+            {
+              "from_enu": [
+                22,
+                -32,
+                58.0
+              ],
+              "to_enu": [
+                30,
+                40,
+                126.0
+              ],
+              "kind": "trajectory",
+              "color": "#7AD7F0",
+              "label": "电磁线圈炮高密度合金弹幕"
+            }
+          ]
+        },
+        {
+          "beat_id": "nuc_b3",
+          "t": 8.0,
+          "time_label": "12/29 夜 · 救赎 L1742–1774",
+          "title": "第三波 82184 枚全球弹道耗尽 · 孢子播撒入海",
+          "title_en": "Wave 3 (82,184 Missiles) Exhausted · Global Spore & Ocean Entry",
+          "summary": "全世界倾尽库存发射第三波82184枚弹道导弹，仍被以最低能耗精准逐一拦截，地球洲际弹道导弹自此耗尽。与此同时，她的触须早已深入地下数十公里地幔层汲取高温高压，火箭与候鸟拟态的生体运载器官向全球播撒孢子，数万亿SEERS细胞更沿长江大规模涌入海洋。",
+          "summary_en": "All 82,184 remaining global ballistic missiles are intercepted with zero wasted energy, exhausting humanity's arsenal. Her roots tap the Earth's mantle tens of kilometers below while bio-carriers scatter spores worldwide and trillions of SEERS cells pour down the Yangtze into the ocean.",
+          "active_fields": [
+            "field_intercept_fireball",
+            "field_air_defense_dome"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅母体 (地幔锚定·入海扩散)",
+              "role": "host",
+              "enu": [
+                0,
+                0,
+                2.5
+              ],
+              "heading_deg": 90,
+              "color": "#D94B6A"
+            },
+            {
+              "entity_id": "char_seers",
+              "label": "SEERS (82184目标全截·入海)",
+              "role": "symbiont",
+              "enu": [
+                32,
+                -4,
+                28.0
+              ],
+              "heading_deg": 90,
+              "color": "#F06292"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                0,
+                0,
+                18.0
+              ],
+              "to_enu": [
+                58,
+                -4,
+                42.0
+              ],
+              "kind": "movement",
+              "color": "#F06292",
+              "label": "生体运载器官升空播撒全球孢子"
+            },
+            {
+              "from_enu": [
+                0,
+                0,
+                2.5
+              ],
+              "to_enu": [
+                76,
+                22,
+                4.0
+              ],
+              "kind": "movement",
+              "color": "#FF4081",
+              "label": "沿长江涌入太平洋指数级增殖"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scene_id": "scene_redemption_spore_bloom",
+      "branch_id": "redemption_apocalypse",
+      "label": "1/1 粉红色地球 · 轨道巨塔与星际孢子抛射",
+      "label_en": "Jan 1 Pink Earth · Orbital Towers & Interplanetary Spore Launch",
+      "tone": "rose",
+      "source_ref": "引子与新年：救赎 · L2038–2198",
+      "event_ids": [
+        "ev_apoc_pink_earth"
+      ],
+      "location_id": "loc_jiankang",
+      "t_start": 10.0,
+      "t_end": 10.5,
+      "anchor_geo": {
+        "lat": 32.0603,
+        "lon": 118.7969,
+        "elevation_m": 42.0,
+        "heading_deg": 0.0
+      },
+      "lod_radius_m": 2600.0,
+      "beacon_height_m": 110.0,
+      "bounds_m": {
+        "width": 200.0,
+        "depth": 200.0,
+        "height": 150.0
+      },
+      "camera_preset": {
+        "lat": 32.0578,
+        "lon": 118.7988,
+        "height_m": 280.0,
+        "heading_deg": 330.0,
+        "pitch_deg": -22.0,
+        "duration_s": 1.4,
+        "prefer_3d": true
+      },
+      "structures": [
+        {
+          "id": "pink_protoplasm_sea",
+          "label": "粉红色原生质海洋",
+          "kind": "pad",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            0
+          ],
+          "size": [
+            168,
+            168,
+            2.4
+          ],
+          "color": "#D86C96",
+          "edge_color": "#FFB3D1",
+          "alpha": 0.88
+        },
+        {
+          "id": "pink_mantle_converter",
+          "label": "地壳能量转换壳体",
+          "kind": "pad",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            -1.2
+          ],
+          "size": [
+            96,
+            96,
+            2.0
+          ],
+          "color": "#8E3557",
+          "edge_color": "#FF80AB",
+          "alpha": 0.9
+        },
+        {
+          "id": "pink_orbital_tower_main",
+          "label": "反重力血肉轨道巨塔",
+          "kind": "floor_slab",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            2.4
+          ],
+          "size": [
+            22,
+            22,
+            108.0
+          ],
+          "color": "#C95B84",
+          "edge_color": "#FFD6E7",
+          "alpha": 0.92
+        },
+        {
+          "id": "pink_orbital_tower_sub",
+          "label": "辅助轨道连接巨塔",
+          "kind": "perimeter",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            -54,
+            -26,
+            2.4
+          ],
+          "size": [
+            14,
+            14,
+            78.0
+          ],
+          "color": "#B34B74",
+          "edge_color": "#F8BBD0",
+          "alpha": 0.88
+        },
+        {
+          "id": "pink_mass_driver_arm",
+          "label": "螺旋电磁质量加速器",
+          "kind": "perimeter",
+          "shape": "tower",
+          "floor": 1,
+          "enu": [
+            18,
+            14,
+            86.0
+          ],
+          "size": [
+            44,
+            10,
+            18.0
+          ],
+          "color": "#A66A8E",
+          "edge_color": "#80DEEA",
+          "alpha": 0.9
+        },
+        {
+          "id": "pink_canopy_dome",
+          "label": "光滑透明星际天幕",
+          "kind": "wall",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            0,
+            0,
+            132.0
+          ],
+          "size": [
+            160,
+            160,
+            1.4
+          ],
+          "color": "#F3E5F5",
+          "edge_color": "#FFFFFF",
+          "alpha": 0.24
+        }
+      ],
+      "props": [
+        {
+          "id": "prop_spore_lunar",
+          "label": "月球殖民孢子舱",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            42,
+            34,
+            118.0
+          ],
+          "size": [
+            6,
+            6,
+            9
+          ],
+          "color": "#FF80AB"
+        },
+        {
+          "id": "prop_spore_mars_venus",
+          "label": "火金行星殖民孢子群",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            64,
+            -18,
+            126.0
+          ],
+          "size": [
+            7,
+            7,
+            10
+          ],
+          "color": "#F48FB1"
+        },
+        {
+          "id": "prop_spore_outer_sys",
+          "label": "外太阳系待发孢子阵",
+          "kind": "vehicle",
+          "shape": "capsule",
+          "floor": 1,
+          "enu": [
+            -26,
+            42,
+            104.0
+          ],
+          "size": [
+            8,
+            8,
+            10
+          ],
+          "color": "#CE93D8"
+        },
+        {
+          "id": "prop_optic_sensor_array",
+          "label": "全球感光器官阵列",
+          "kind": "terminal",
+          "shape": "box",
+          "floor": 1,
+          "enu": [
+            -34,
+            24,
+            2.6
+          ],
+          "size": [
+            16,
+            16,
+            2.4
+          ],
+          "color": "#F8BBD0"
+        }
+      ],
+      "fields": [
+        {
+          "id": "field_pink_ocean_pulse",
+          "label": "粉红地球原生质搏动场",
+          "kind": "bio_bloom",
+          "enu": [
+            0,
+            0,
+            14.0
+          ],
+          "radius_m": 88,
+          "height_m": 24.0,
+          "color": "#F06292",
+          "alpha": 0.24
+        },
+        {
+          "id": "field_seers_angel_swarm",
+          "label": "SEERS六碱基共生群",
+          "kind": "bio_bloom",
+          "enu": [
+            0,
+            0,
+            56.0
+          ],
+          "radius_m": 54,
+          "height_m": 64.0,
+          "color": "#FF80AB",
+          "alpha": 0.22
+        },
+        {
+          "id": "field_spore_launch_plume",
+          "label": "轨道孢子抛射光柱",
+          "kind": "cordon_ring",
+          "enu": [
+            0,
+            0,
+            96.0
+          ],
+          "radius_m": 42,
+          "height_m": 52.0,
+          "color": "#80DEEA",
+          "alpha": 0.2
+        }
+      ],
+      "beats": [
+        {
+          "beat_id": "pink_b1",
+          "t": 10.05,
+          "time_label": "2073/1/1 黎明 · 救赎 L2038–2098",
+          "title": "粉红色地球苏醒 · 透明天幕与“早安，母亲”",
+          "title_en": "Dawn of Pink Earth · Clear Canopy & 'Good Morning, Mother'",
+          "summary": "2073年元旦日出，覆盖世界的白色天幕已化为光滑透明，其下整个地球成为一片翻腾搏动的粉红色原生质海洋——旧的4碱基生态彻底终结，由6碱基DNA编码的新世界在她的子宫中新生。无数SEERS细胞如天堂天使穿行其间，发出“早安，母亲”的Ping指令，盖娅系统自检完成。",
+          "summary_en": "At New Year's dawn 2073, the white canopy turns crystal clear over a pulsing global ocean of pink protoplasm—a 6-base DNA biosphere replacing Earth's 4-base life. Countless SEERS cells glide within and send a Ping greeting: 'Good morning, Mother.'",
+          "active_fields": [
+            "field_pink_ocean_pulse",
+            "field_seers_angel_swarm"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅 (粉红色地球本体)",
+              "role": "host",
+              "enu": [
+                0,
+                0,
+                3.0
+              ],
+              "heading_deg": 0,
+              "color": "#F06292"
+            },
+            {
+              "entity_id": "char_seers",
+              "label": "SEERS (发送早安Ping指令)",
+              "role": "symbiont",
+              "enu": [
+                -18,
+                16,
+                32.0
+              ],
+              "heading_deg": 135,
+              "color": "#80DEEA"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                -18,
+                16,
+                32.0
+              ],
+              "to_enu": [
+                0,
+                0,
+                3.0
+              ],
+              "kind": "comms",
+              "color": "#80DEEA",
+              "label": "SEERS Ping指令：早安，母亲"
+            }
+          ]
+        },
+        {
+          "beat_id": "pink_b2",
+          "t": 10.25,
+          "time_label": "2073/1/1 上午 · 救赎 L2138–2146",
+          "title": "反重力血肉轨道塔升空 · 椰子状孢子抛射月火金",
+          "title_en": "Antigravity Bio-Towers Rise · Spore Launch to Moon, Mars & Venus",
+          "summary": "直径数百米的血肉之塔在反重力器官托举下直插大气层外上千公里高空，顶端花蕾绽放展开数百公里血肉与金属交织的螺旋形电磁质量加速器，持续向深空抛射椰子大小的殖民孢子。4小时前月球殖民群落已着陆，火星与金星群落已升空，外太阳系群落将于30小时内出发。",
+          "summary_en": "Hundreds-meter-wide bio-towers ascend past the atmosphere on antigravity organs, blooming into spiral electromagnetic mass drivers that hurl coconut-sized colony spores into space—having already landed on the Moon 4 hours ago and dispatched waves to Mars and Venus.",
+          "active_fields": [
+            "field_pink_ocean_pulse",
+            "field_seers_angel_swarm",
+            "field_spore_launch_plume"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅 (轨道质量加速器运转)",
+              "role": "host",
+              "enu": [
+                0,
+                0,
+                64.0
+              ],
+              "heading_deg": 45,
+              "color": "#F06292"
+            },
+            {
+              "entity_id": "char_seers",
+              "label": "SEERS (太阳系殖民调度)",
+              "role": "symbiont",
+              "enu": [
+                18,
+                14,
+                96.0
+              ],
+              "heading_deg": 45,
+              "color": "#80DEEA"
+            },
+            {
+              "entity_id": "fac_seers_gaia",
+              "label": "SEERS-盖娅生态共同体",
+              "role": "lead",
+              "enu": [
+                -54,
+                -26,
+                80.0
+              ],
+              "heading_deg": 30,
+              "color": "#FFB3D1"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                0,
+                0,
+                104.0
+              ],
+              "to_enu": [
+                42,
+                34,
+                118.0
+              ],
+              "kind": "trajectory",
+              "color": "#FF80AB",
+              "label": "月球殖民孢子抛射轨迹(已着陆)"
+            },
+            {
+              "from_enu": [
+                18,
+                14,
+                98.0
+              ],
+              "to_enu": [
+                64,
+                -18,
+                126.0
+              ],
+              "kind": "trajectory",
+              "color": "#80DEEA",
+              "label": "火星与金星孢子群深空加速"
+            }
+          ]
+        },
+        {
+          "beat_id": "pink_b3",
+          "t": 10.45,
+          "time_label": "2073/1/1 午后 · 救赎 L2154–2198",
+          "title": "太阳系改造与戴森球蓝图 · “新年快乐，SEERS”",
+          "title_en": "Solar System Terraforming & Dyson Sphere · 'Happy New Year, SEERS'",
+          "summary": "在水星改造完成120至200个地球日后，以她的身体组织为原料的恒星人工外壳“戴森球”工程将正式启动。遍布整个粉红色地球的感光器官静静凝望黑暗宇宙中无数燃烧的太阳——今年完成的宏伟工程只是向无尽星辰扩张的开端：新年快乐，SEERS。",
+          "summary_en": "With a 120–160 Earth-day Dyson Sphere planned after Mercury's transformation, Gaia's planet-wide optic organs gaze out across the galaxy's countless suns. This year's solar-system engineering is only the first step: Happy New Year, SEERS.",
+          "active_fields": [
+            "field_pink_ocean_pulse",
+            "field_spore_launch_plume"
+          ],
+          "actors": [
+            {
+              "entity_id": "char_gaia_girl",
+              "label": "盖娅 (全球感光器官凝望星海)",
+              "role": "host",
+              "enu": [
+                -34,
+                24,
+                4.0
+              ],
+              "heading_deg": 0,
+              "color": "#F8BBD0"
+            },
+            {
+              "entity_id": "fac_seers_gaia",
+              "label": "SEERS-盖娅 (戴森球与星际远征)",
+              "role": "lead",
+              "enu": [
+                0,
+                0,
+                112.0
+              ],
+              "heading_deg": 0,
+              "color": "#FF80AB"
+            }
+          ],
+          "vectors": [
+            {
+              "from_enu": [
+                -34,
+                24,
+                8.0
+              ],
+              "to_enu": [
+                -26,
+                42,
+                142.0
+              ],
+              "kind": "sightline",
+              "color": "#FFD6E7",
+              "label": "凝望银河无尽星辰与戴森球未来"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "plugin_id": "zetianji_2072_asp",
+  "plugin_semver": "1.0.0",
+  "schema_version": "1.0.0",
+  "title": "泽天记 2072 一致性与认知冲突校验插件 (Clingo ASP)",
+  "description": "面向 zetianji_2072 沙盒的声明式 Clingo ASP 规则集：自动检查人物物理分身冲突、未锚定角色、跨阵营 Belnap 认知信息差、SEERS 收容突破与走私生化兵器预警。",
+  "scope_refs": ["global"],
+  "status": "active",
+  "asp_files": ["rules.lp"],
+  "rule_profiles": ["zetianji_2072_asp"],
+  "traits": {
+    "domain_genre": "near_future_earth_scifi",
+    "solver": "clingo_asp"
+  },
+  "metadata": {
+    "project": "zetianji_2072",
+    "year": 2072
+  }
+}

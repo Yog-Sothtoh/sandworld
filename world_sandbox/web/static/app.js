@@ -18,6 +18,13 @@ import { TonalAudioEngine } from "./tonal_audio.js";
 import { WorkbenchUI, fmtNum } from "./ui_workbench.js";
 import { getLang, toggleLang, t, tReceipt, tRegime, applyStaticTranslations } from "./i18n.js";
 
+function stripParentheticalAlias(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "";
+  const cleaned = raw.replace(/\s*[（(][^）)]*[）)]\s*$/g, "").trim();
+  return cleaned || raw;
+}
+
 function escHtml(val) {
   if (val === null || val === undefined) return "";
   return String(val)
@@ -114,6 +121,126 @@ export function resolveObserverPerspectiveMode(observerObj) {
   return "mortal";
 }
 
+export function resolveTimelineClockConfig(scene, sandboxMetadata = null, branchId = null) {
+  const candidates = [
+    scene?.backdrop_spec?.params?.timeline_clock,
+    scene?.metadata?.timeline_clock,
+    scene?.timeline_clock,
+    sandboxMetadata?.timeline_clock,
+  ];
+  if (Array.isArray(scene?.nodes)) {
+    for (const node of scene.nodes) {
+      const tc = node?.attrs?.backdrop_spec?.params?.timeline_clock;
+      if (tc && typeof tc === "object") {
+        candidates.push(tc);
+        break;
+      }
+    }
+  }
+  for (const cand of candidates) {
+    if (cand && typeof cand === "object" && (cand.mode || Array.isArray(cand.anchors) || Array.isArray(cand.phases) || Array.isArray(cand.display_range))) {
+      const overrides = branchId && cand.branch_overrides && typeof cand.branch_overrides === "object"
+        ? cand.branch_overrides[branchId]
+        : null;
+      if (overrides && typeof overrides === "object") {
+        return { ...cand, ...overrides };
+      }
+      return cand;
+    }
+  }
+  return null;
+}
+
+export function formatStoryClock(tVal, clockConfig, lang = "zh") {
+  if (!clockConfig || typeof clockConfig !== "object") return null;
+  const numT = Number(tVal);
+  if (!Number.isFinite(numT)) return null;
+
+  const isEn = lang === "en";
+  let matchedPhase = null;
+  const phases = Array.isArray(clockConfig.phases) ? clockConfig.phases : [];
+  for (let i = 0; i < phases.length; i++) {
+    const p = phases[i];
+    if (!p || typeof p !== "object") continue;
+    const pStart = Number(p.t_start);
+    const pEnd = Number(p.t_end);
+    if (!Number.isFinite(pStart) || !Number.isFinite(pEnd)) continue;
+    const isLast = i === phases.length - 1;
+    if (numT >= pStart - 1e-6 && (numT < pEnd || (isLast && numT <= pEnd + 1e-6))) {
+      matchedPhase = p;
+      break;
+    }
+  }
+
+  let mainText = `t = ${fmtNum(numT)}`;
+  const rawAnchors = Array.isArray(clockConfig.anchors) ? clockConfig.anchors : [];
+  const anchors = rawAnchors
+    .map((a) => ({ t: Number(a?.t), ms: Date.parse(String(a?.iso || "")) }))
+    .filter((a) => Number.isFinite(a.t) && Number.isFinite(a.ms))
+    .sort((a, b) => a.t - b.t);
+
+  if (clockConfig.mode === "piecewise_datetime" && anchors.length > 0) {
+    let interpMs = anchors[0].ms;
+    if (anchors.length === 1) {
+      interpMs = anchors[0].ms;
+    } else if (numT <= anchors[0].t) {
+      const a0 = anchors[0];
+      const a1 = anchors[1];
+      const dt = a1.t - a0.t;
+      interpMs = Math.abs(dt) > 1e-9 ? a0.ms + ((numT - a0.t) / dt) * (a1.ms - a0.ms) : a0.ms;
+    } else if (numT >= anchors[anchors.length - 1].t) {
+      const a0 = anchors[anchors.length - 2];
+      const a1 = anchors[anchors.length - 1];
+      const dt = a1.t - a0.t;
+      interpMs = Math.abs(dt) > 1e-9 ? a1.ms + ((numT - a1.t) / dt) * (a1.ms - a0.ms) : a1.ms;
+    } else {
+      for (let i = 0; i < anchors.length - 1; i++) {
+        const a0 = anchors[i];
+        const a1 = anchors[i + 1];
+        if (numT >= a0.t && numT <= a1.t) {
+          const dt = a1.t - a0.t;
+          interpMs = Math.abs(dt) > 1e-9 ? a0.ms + ((numT - a0.t) / dt) * (a1.ms - a0.ms) : a0.ms;
+          break;
+        }
+      }
+    }
+
+    const offsetMin = Number.isFinite(Number(clockConfig.utc_offset_minutes))
+      ? Number(clockConfig.utc_offset_minutes)
+      : 0;
+    const d = new Date(interpMs + offsetMin * 60000);
+    if (Number.isFinite(d.getTime())) {
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const yyyy = d.getUTCFullYear();
+      const mm = pad2(d.getUTCMonth() + 1);
+      const dd = pad2(d.getUTCDate());
+      const hh = pad2(d.getUTCHours());
+      const mi = pad2(d.getUTCMinutes());
+      mainText = `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+    }
+  }
+
+  const tzLabel = typeof clockConfig.timezone_label === "string" && clockConfig.timezone_label.trim()
+    ? clockConfig.timezone_label.trim()
+    : "";
+  const showRawT = clockConfig.show_raw_t !== false;
+  const rawParts = [];
+  if (showRawT) rawParts.push(`t = ${fmtNum(numT)}`);
+  if (tzLabel) rawParts.push(tzLabel);
+
+  const phaseLabel = matchedPhase
+    ? (isEn ? matchedPhase.label_en || matchedPhase.label : matchedPhase.label || matchedPhase.label_en) || ""
+    : "";
+
+  return {
+    mainText,
+    rawSub: rawParts.join(" · "),
+    phaseLabel,
+    phaseTone: matchedPhase?.tone || "neutral",
+    phaseId: matchedPhase?.id || null,
+  };
+}
+
 class WorldSandboxApp {
   constructor() {
     this.api = new SandboxApiClient("");
@@ -151,7 +278,25 @@ class WorldSandboxApp {
       autoZoomEnabled: true,
       showTrajectories: false,
       playing: false,
+      playSpeed: 1,
       theme: "light",
+      minimalHud: false,
+      storyBeats: [],
+      activeStoryBeatIndex: 0,
+      storySidecarCollapsed: false,
+      backdropImageryMode: "offline",
+      theaters: [],
+      swimlanesCollapsed: false,
+      geoMapMode: "2d",
+      tilesets3DVisible: true,
+      _cityDivePreset: null,
+      _swimlaneBounds: [0, 10],
+      _storySidecarSandboxId: null,
+      _basemapInitializedForSandbox: null,
+      tacticalLayers: {},
+      lastNonOmniscientObserverId: null,
+      selectedEvent: null,
+      _timelineEvents: [],
       cinemaMode: false,
       activePresetId: null,
       workbenchCollapsed: true,
@@ -247,6 +392,67 @@ class WorldSandboxApp {
       breadcrumbBar: document.getElementById("breadcrumb-bar"),
       btnHudLayersPopover: document.getElementById("btn-hud-layers-popover"),
       hudLayersPopover: document.getElementById("hud-layers-popover"),
+      hudTacticalLayersSection: document.getElementById("hud-tactical-layers-section"),
+      tacticalLayersBar: document.getElementById("tactical-layers-bar"),
+      hudBasemapSection: document.getElementById("hud-basemap-section"),
+      basemapSegmented: document.getElementById("basemap-segmented"),
+      basemapButtons: Array.from(document.querySelectorAll("#basemap-segmented .basemap-seg-btn")),
+      hudDisplayLayersSection: document.getElementById("hud-display-layers-section"),
+      hudNavToolsSection: document.getElementById("hud-nav-tools-section"),
+      hudSceneStatusSection: document.getElementById("hud-scene-status-section"),
+      storySidecar: document.getElementById("story-sidecar"),
+      storySidecarCard: document.getElementById("story-sidecar-card"),
+      btnStorySidecarExpand: document.getElementById("btn-story-sidecar-expand"),
+      btnStorySidecarCollapse: document.getElementById("btn-story-sidecar-collapse"),
+      storyChapterTag: document.getElementById("story-chapter-tag"),
+      storyBeatCounter: document.getElementById("story-beat-counter"),
+      storyPhaseKicker: document.getElementById("story-phase-kicker"),
+      storyBeatTitle: document.getElementById("story-beat-title"),
+      storyBeatBrief: document.getElementById("story-beat-brief"),
+      storyEntityChips: document.getElementById("story-entity-chips"),
+      btnStoryPrev: document.getElementById("btn-story-prev"),
+      btnStoryNext: document.getElementById("btn-story-next"),
+      storyBeatDots: document.getElementById("story-beat-dots"),
+      topbarBranchSwitch: document.getElementById("topbar-branch-switch"),
+      sceneStageBar: document.getElementById("scene-stage-bar"),
+      sceneStageCard: document.getElementById("scene-stage-card"),
+      sceneCardBadge: document.getElementById("scene-card-badge"),
+      sceneCardTitle: document.getElementById("scene-card-title"),
+      btnSceneExit: document.getElementById("btn-scene-exit"),
+      sceneCardFloors: document.getElementById("scene-card-floors"),
+      sceneBeatTime: document.getElementById("scene-beat-time"),
+      sceneBeatStep: document.getElementById("scene-beat-step"),
+      sceneBeatTitle: document.getElementById("scene-beat-title"),
+      sceneBeatSummary: document.getElementById("scene-beat-summary"),
+      scenePovBadge: document.getElementById("scene-pov-badge"),
+      scenePovText: document.getElementById("scene-pov-text"),
+      btnSceneBeatPrev: document.getElementById("btn-scene-beat-prev"),
+      btnSceneBeatNext: document.getElementById("btn-scene-beat-next"),
+      sceneBeatPills: document.getElementById("scene-beat-pills"),
+      sceneCausalNav: document.getElementById("scene-causal-nav"),
+      btnScenePrevCausal: document.getElementById("btn-scene-prev-causal"),
+      btnSceneNextCausal: document.getElementById("btn-scene-next-causal"),
+      scenePrevCausalDir: document.getElementById("scene-prev-causal-dir"),
+      sceneNextCausalDir: document.getElementById("scene-next-causal-dir"),
+      scenePrevCausalLabel: document.getElementById("scene-prev-causal-label"),
+      sceneNextCausalLabel: document.getElementById("scene-next-causal-label"),
+      topbarPhaseRail: document.getElementById("topbar-phase-rail"),
+      geoMapModeSwitch: document.getElementById("geo-map-mode-switch"),
+      geoModeButtons: Array.from(document.querySelectorAll("#geo-map-mode-switch .geo-mode-btn")),
+      btnGeoModeCity: document.getElementById("btn-geo-mode-city"),
+      hudTilesets3DSection: document.getElementById("hud-tilesets-3d-section"),
+      chkTilesets3D: document.getElementById("chk-tilesets-3d"),
+      timelineDock: document.getElementById("timeline-dock"),
+      dockActiveEvent: document.getElementById("dock-active-event"),
+      btnToggleSwimlanes: document.getElementById("btn-toggle-swimlanes"),
+      swimlanePanel: document.getElementById("swimlane-panel"),
+      swimlaneRows: document.getElementById("swimlane-rows"),
+      swimlanePlayhead: document.getElementById("swimlane-playhead"),
+      swimlaneTooltip: document.getElementById("swimlane-tooltip"),
+      hudPovPill: document.getElementById("hud-pov-pill"),
+      hudPovLabel: document.getElementById("hud-pov-label"),
+      hudPovMetrics: document.getElementById("hud-pov-metrics"),
+      btnPovCompareToggle: document.getElementById("btn-pov-compare-toggle"),
       btnToggleStratumRuler: document.getElementById("btn-toggle-stratum-ruler"),
       btnResetCamera: document.getElementById("btn-reset-camera"),
       btnFollowFocus: document.getElementById("btn-follow-focus"),
@@ -280,17 +486,25 @@ class WorldSandboxApp {
       timelineEventTicks: document.getElementById("timeline-event-ticks"),
       auditPanel: document.getElementById("panel-audit"),
 
+      btnStepPrev: document.getElementById("btn-step-prev"),
       btnPlay: document.getElementById("btn-play"),
+      btnStepNext: document.getElementById("btn-step-next"),
+      btnPlaySpeed: document.getElementById("btn-play-speed"),
       iconPlay: document.querySelector("#btn-play .icon-play"),
       iconPause: document.querySelector("#btn-play .icon-pause"),
       axisButtons: Array.from(document.querySelectorAll("#axis-mode-toggle .axis-btn")),
+      timelinePhaseRibbon: document.getElementById("timeline-phase-ribbon"),
       timeScrubber: document.getElementById("time-scrubber"),
       revisionMarkers: document.getElementById("revision-markers"),
       timeReadout: document.getElementById("time-readout"),
+      timePhaseBadge: document.getElementById("time-phase-badge"),
+      timeClockMain: document.getElementById("time-clock-main"),
+      timeRawSub: document.getElementById("time-raw-sub"),
       btnWorldlineExtrusion: document.getElementById("btn-worldline-extrusion"),
       wPhaseGroup: document.getElementById("w-phase-group"),
       wPhaseSlider: document.getElementById("w-phase-slider"),
       wPhaseReadout: document.getElementById("w-phase-readout"),
+      sunAngleGroup: document.getElementById("sun-angle-group"),
       sunAngleSlider: document.getElementById("sun-angle-slider"),
       btnAugurLens: document.getElementById("btn-augur-lens"),
       btnAugurView: document.getElementById("btn-augur-view"),
@@ -347,6 +561,13 @@ class WorldSandboxApp {
       onUploadAsset: (file, bindEid) => this.uploadAsset(file, bindEid),
       onExportSandbox: () => this.exportSandbox(),
       onImportSandbox: (file) => this.importSandbox(file),
+      onOpenAudit: () => {
+        if (this.state.workbenchCollapsed) this.setWorkbenchCollapsed(false);
+        this.workbench.setActiveTab("audit");
+      },
+      onSelectEvent: (ev) => {
+        if (ev) this.selectEvent(ev);
+      },
       onTabChange: (tab) => {
         if (tab === "audit") this.refreshAuditData();
       },
@@ -364,12 +585,164 @@ class WorldSandboxApp {
 
     // Observer Lens selector
     this.dom.observerSelect.addEventListener("change", () => {
-      this.state.observerId = this.dom.observerSelect.value || "omniscient";
+      const nextObs = this.dom.observerSelect.value || "omniscient";
+      this.state.observerId = nextObs;
+      if (nextObs !== "omniscient") {
+        this.state.lastNonOmniscientObserverId = nextObs;
+      } else {
+        this.state.lastNonOmniscientObserverId = null;
+      }
       this.engine.setSimulationContext({ observerId: this.state.observerId });
+      this.engine.setObserver?.(this.state.observerId);
       this._syncObserverPerspective({ showToast: true });
       this.refreshCurrentView({ fitCamera: false });
       if (this.state.selectedEntityId) this.loadEntityDetail(this.state.selectedEntityId);
     });
+
+    // POV Omniscient Compare Round-Trip Toggle
+    this.dom.btnPovCompareToggle?.addEventListener("click", () => {
+      const cur = this.state.observerId || "omniscient";
+      let targetObs = "omniscient";
+      if (cur !== "omniscient") {
+        this.state.lastNonOmniscientObserverId = cur;
+        targetObs = "omniscient";
+      } else if (this.state.lastNonOmniscientObserverId) {
+        targetObs = this.state.lastNonOmniscientObserverId;
+      } else {
+        return;
+      }
+      this.state.observerId = targetObs;
+      if (this.dom.observerSelect) {
+        this.dom.observerSelect.value = targetObs;
+      }
+      this.engine.setSimulationContext({ observerId: targetObs });
+      this.engine.setObserver?.(targetObs);
+      this._syncObserverPerspective({ showToast: true });
+      this.refreshCurrentView({ fitCamera: false });
+      if (this.state.selectedEntityId) this.loadEntityDetail(this.state.selectedEntityId);
+    });
+
+    // Story Sidecar collapse/expand & beat navigation
+    this.dom.btnStorySidecarCollapse?.addEventListener("click", () => {
+      this.setStorySidecarCollapsed(true);
+    });
+    this.dom.btnStorySidecarExpand?.addEventListener("click", () => {
+      this.setStorySidecarCollapsed(false);
+    });
+    this.dom.btnStoryPrev?.addEventListener("click", () => {
+      if (this.state.activeStoryBeatIndex > 0) {
+        this._activateStoryBeat(this.state.activeStoryBeatIndex - 1, { fly: true });
+      }
+    });
+    this.dom.btnStoryNext?.addEventListener("click", () => {
+      if (this.state.activeStoryBeatIndex < this.state.storyBeats.length - 1) {
+        this._activateStoryBeat(this.state.activeStoryBeatIndex + 1, { fly: true });
+      }
+    });
+
+    // Seamless in-world 3D scene stepper controls
+    this.dom.btnSceneExit?.addEventListener("click", () => this.exitActiveScene());
+    this.dom.btnSceneBeatPrev?.addEventListener("click", () => {
+      if (this.state.activeSceneId && this.state.activeSceneBeatIndex > 0) {
+        this.setActiveSceneBeat(this.state.activeSceneBeatIndex - 1);
+      }
+    });
+    this.dom.btnSceneBeatNext?.addEventListener("click", () => {
+      const sc = (this.state.scenes || []).find((s) => s.scene_id === this.state.activeSceneId);
+      const total = Array.isArray(sc?.beats) ? sc.beats.length : 0;
+      if (sc && this.state.activeSceneBeatIndex < total - 1) {
+        this.setActiveSceneBeat(this.state.activeSceneBeatIndex + 1);
+      }
+    });
+    this.dom.btnScenePrevCausal?.addEventListener("click", () => {
+      const targetId = this.dom.btnScenePrevCausal?.dataset?.sceneId;
+      if (targetId) this.enterSeamlessScene(targetId, { beatIndex: 0 });
+    });
+    this.dom.btnSceneNextCausal?.addEventListener("click", () => {
+      const targetId = this.dom.btnSceneNextCausal?.dataset?.sceneId;
+      if (targetId) this.enterSeamlessScene(targetId, { beatIndex: 0 });
+    });
+    this.dom.sceneStageBar?.addEventListener("wheel", (e) => {
+      const bar = this.dom.sceneStageBar;
+      if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        bar.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+    window.addEventListener("ws-select-scene", (evt) => {
+      const sid = evt?.detail?.sceneId;
+      if (sid) this.enterSeamlessScene(sid, { beatIndex: 0 });
+    });
+
+    // 2D / 3D / 3D City Geo Map Projection Mode switch
+    for (const btn of this.dom.geoModeButtons || []) {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.mapMode;
+        if (!mode) return;
+        this.state.geoMapMode = mode;
+        this._syncGeoMapModeButtonsUI();
+        if (mode === "city") {
+          const preset = this.state._cityDivePreset;
+          if (preset && typeof preset === "object") {
+            this.engine.flyToGeoPreset(preset);
+          }
+        } else {
+          this.engine.setGeoMapMode?.(mode);
+        }
+      });
+    }
+
+    // Sync segmented map-mode pill whenever backdrop programmatically morphs between 2D / 3D / 3D City
+    if (this._onGeoModeChanged) {
+      window.removeEventListener("ws-geo-mode-changed", this._onGeoModeChanged);
+    }
+    this._onGeoModeChanged = (evt) => {
+      const detail = evt?.detail || {};
+      const rawMode = String(detail.mode || "").toLowerCase();
+      const isCity = Boolean(detail.isCity);
+      const hasCityPill = Boolean(
+        this.dom.btnGeoModeCity &&
+        (!this.dom.btnGeoModeCity.classList.contains("hidden") || this.state._cityDivePreset)
+      );
+      const nextMode = isCity && hasCityPill
+        ? "city"
+        : rawMode === "2d" || rawMode === "3d"
+        ? rawMode
+        : null;
+      if (!nextMode) return;
+      this.state.geoMapMode = nextMode;
+      this._syncGeoMapModeButtonsUI();
+    };
+    window.addEventListener("ws-geo-mode-changed", this._onGeoModeChanged);
+
+    // 3D Buildings (tilesets_3d) visibility checkbox inside unified Layers popover
+    this.dom.chkTilesets3D?.addEventListener("change", () => {
+      const checked = Boolean(this.dom.chkTilesets3D.checked);
+      this.state.tilesets3DVisible = checked;
+      this.engine.setTilesets3DVisible?.(checked);
+    });
+
+    // Multi-Theater Swimlane collapse/expand toggle
+    this.dom.btnToggleSwimlanes?.addEventListener("click", () => {
+      this.setSwimlanesCollapsed(!this.state.swimlanesCollapsed);
+    });
+    window.addEventListener("resize", () => {
+      if (Array.isArray(this.state.theaters) && this.state.theaters.length > 0 && !this.state.swimlanesCollapsed) {
+        this._updateSwimlanePlayhead();
+      }
+    });
+
+    // Basemap segmented mode switch inside unified Layers popover
+    for (const btn of this.dom.basemapButtons || []) {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.imageryMode;
+        if (!mode) return;
+        this.state.backdropImageryMode = mode;
+        this._syncBasemapButtonsUI();
+        this.engine.setBackdropImageryMode?.(mode);
+      });
+    }
 
     // Branch Loom expand/collapse & actions
     this.dom.btnBranchLoom?.addEventListener("click", () => {
@@ -484,9 +857,7 @@ class WorldSandboxApp {
         this.engine.fitCameraToContent(false);
         this.showToast(t("toast.resetView"), "info");
       } else if (e.key >= "1" && e.key <= "9") {
-        const presets = Array.isArray(this.state.sceneData?.camera_presets)
-          ? this.state.sceneData.camera_presets
-          : [];
+        const presets = this._resolveCameraPresets(this.state.sceneData);
         const idx = Number(e.key) - 1;
         if (idx >= 0 && idx < presets.length) {
           e.preventDefault();
@@ -625,6 +996,27 @@ class WorldSandboxApp {
       this.setPlaying(!this.state.playing);
     });
 
+    this.dom.btnStepPrev?.addEventListener("click", () => {
+      this.stepEvent(-1);
+    });
+
+    this.dom.btnStepNext?.addEventListener("click", () => {
+      this.stepEvent(1);
+    });
+
+    this.dom.btnPlaySpeed?.addEventListener("click", () => {
+      const speeds = [0.5, 1, 2];
+      const curIdx = speeds.indexOf(Number(this.state.playSpeed) || 1);
+      const nextSpeed = speeds[(curIdx + 1) % speeds.length];
+      this.state.playSpeed = nextSpeed;
+      if (this.dom.btnPlaySpeed) {
+        this.dom.btnPlaySpeed.textContent = `${nextSpeed}x`;
+      }
+      if (this.state.playing) {
+        this.setPlaying(true);
+      }
+    });
+
     for (const btn of this.dom.axisButtons) {
       btn.addEventListener("click", () => {
         const mode = btn.dataset.axisMode;
@@ -723,7 +1115,7 @@ class WorldSandboxApp {
       this.state.sandboxes = sandboxes;
       this._renderSandboxSelect();
 
-      const urlSb = new URLSearchParams(window.location.search).get("sandbox_id");
+      const _qs = new URLSearchParams(window.location.search); const urlSb = _qs.get("sandbox_id") || _qs.get("sandbox");
       const hasUrlSb = urlSb && sandboxes.some((s) => (s.id || s.sandbox_id) === urlSb);
       const chosenId = (hasUrlSb ? urlSb : null) || active_id || sandboxes[0]?.id || null;
       if (chosenId) {
@@ -789,6 +1181,43 @@ class WorldSandboxApp {
     this.state.compareRevisionId = null;
     this.state.revisions = [];
     this.state.observerId = "omniscient";
+    this.state.lastNonOmniscientObserverId = null;
+    this.state.minimalHud = false;
+    this.state.storyBeats = [];
+    this.state.activeStoryBeatIndex = 0;
+    this.state.storySidecarCollapsed = false;
+    this.state.backdropImageryMode = "offline";
+    this.state._storySidecarSandboxId = null;
+    this.state._basemapInitializedForSandbox = null;
+    this.state.tacticalLayers = {};
+    this.state.selectedEvent = null;
+    this.state._timelineEvents = [];
+    this.state.theaters = [];
+    this.state.swimlanesCollapsed = false;
+    this.state.geoMapMode = "2d";
+    this.state.tilesets3DVisible = true;
+    this.state._cityDivePreset = null;
+    this.state._swimlaneBounds = [0, 10];
+    this.dom.btnGeoModeCity?.classList.add("hidden");
+    this.dom.hudTilesets3DSection?.classList.add("hidden");
+    if (this.dom.chkTilesets3D) this.dom.chkTilesets3D.checked = true;
+    delete document.documentElement.dataset.uiSkin;
+    delete document.documentElement.dataset.minimalHud;
+    delete document.documentElement.dataset.hasTheaters;
+    this.dom.storySidecar?.classList.add("hidden");
+    this.dom.topbarBranchSwitch?.classList.add("hidden");
+    this.dom.sceneStageBar?.classList.add("hidden");
+    this.dom.sceneStageCard?.classList.add("hidden");
+    this.state.scenes = [];
+    this.state.activeSceneId = null;
+    this.state.activeSceneBeatIndex = 0;
+    this.state.activeSceneMaxFloor = null;
+    this.dom.topbarPhaseRail?.classList.add("hidden");
+    this.dom.geoMapModeSwitch?.classList.add("hidden");
+    this.dom.swimlanePanel?.classList.add("hidden");
+    this.dom.dockActiveEvent?.classList.add("hidden");
+    this.dom.btnToggleSwimlanes?.classList.add("hidden");
+    this.dom.timelineDock?.classList.remove("is-swimlanes-collapsed");
     this.state.rootId = null;
     this.state.activePresetId = null;
     this._initialRootApplied = false;
@@ -877,6 +1306,9 @@ class WorldSandboxApp {
       sandboxRec?.metadata?.default_observer_id;
     if (typeof defaultObsId === "string" && defaultObsId.trim()) {
       this.state.observerId = defaultObsId.trim();
+      if (this.state.observerId !== "omniscient") {
+        this.state.lastNonOmniscientObserverId = this.state.observerId;
+      }
       this.engine.setSimulationContext({ observerId: this.state.observerId });
     }
 
@@ -1011,8 +1443,18 @@ class WorldSandboxApp {
           this.state.timeBounds = [Number(scene.time_bounds[0]) || 0, Number(scene.time_bounds[1]) || 10];
         }
         if (useDefaultTime && scene.query && scene.query.t !== undefined && scene.query.t !== null) {
-          this.state.t = Number(scene.query.t) || 0;
-          this.state.prevT = this.state.t;
+          let initT = Number(scene.query.t) || 0;
+          const _clockCfg = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, this.state.branchId);
+          if (_clockCfg && Number.isFinite(Number(_clockCfg.default_t))) {
+            initT = Number(_clockCfg.default_t);
+          } else if (_clockCfg && Array.isArray(_clockCfg.display_range) && _clockCfg.display_range.length === 2) {
+            const [dMin, dMax] = _clockCfg.display_range.map(Number);
+            if (Number.isFinite(dMin) && Number.isFinite(dMax) && dMax > dMin) {
+              initT = Math.min(dMax, Math.max(dMin, initT));
+            }
+          }
+          this.state.t = initT;
+          this.state.prevT = initT;
         }
         if (scene.query?.revision_id && !this.state.revisionId) {
           this.state.revisionId = scene.query.revision_id;
@@ -1025,6 +1467,7 @@ class WorldSandboxApp {
           t: this.state.t,
           wSlice: this.state.wSlice,
           observerId: this.state.observerId,
+          branchId: this.state.branchId || "main",
           revisionId: this.state.revisionId || "rev_0",
           effectiveTemporalRegimes: scene.effective_temporal_regimes || {},
           groundingSummary: scene.grounding_summary || null,
@@ -1126,6 +1569,9 @@ class WorldSandboxApp {
       backdrop.setOverlayVisibility("vegetation", Boolean(this.state.layers.vegetation));
       backdrop.setOverlayVisibility("dynamics", Boolean(this.state.layers.dynamics));
       backdrop.setOverlayVisibility("towers", Boolean(this.state.layers.towers));
+      for (const [tKey, tOn] of Object.entries(this.state.tacticalLayers || {})) {
+        backdrop.setOverlayVisibility(tKey, Boolean(tOn));
+      }
     }
     this.engine.setLabelsVisible?.(Boolean(this.state.layers.labels));
   }
@@ -1805,13 +2251,38 @@ class WorldSandboxApp {
       this._syncBranchLoomUI();
       return;
     }
+    if (this.state.playing) this.setPlaying(false);
     this.state.branchId = nextId;
     this.state.revisionId = null;
     this.state.compareRevisionId = null;
+    const nextClock = resolveTimelineClockConfig(this.state.sceneData, this.state.sandboxMetadata, nextId);
+    if (nextClock && Number.isFinite(Number(nextClock.default_t))) {
+      this.state.prevT = this.state.t;
+      this.state.t = Number(nextClock.default_t);
+    } else if (nextClock && Array.isArray(nextClock.display_range) && nextClock.display_range.length === 2) {
+      const [dMin, dMax] = nextClock.display_range.map(Number);
+      if (Number.isFinite(dMin) && Number.isFinite(dMax) && dMax > dMin) {
+        if (this.state.t < dMin || this.state.t > dMax) {
+          this.state.prevT = this.state.t;
+          this.state.t = Math.min(dMax, Math.max(dMin, this.state.t));
+        }
+      }
+    }
+    this.engine.setSimulationContext({ t: this.state.t, branchId: nextId, observerId: this.state.observerId || "omniscient" });
+    this.engine.setObserver?.(this.state.observerId || "omniscient");
     const branchObj = (this.state.branches || []).find((b) => b.branch_id === nextId);
+    const isEn = getLang() === "en";
+    const labelCfg = nextClock?.branch_labels?.[nextId];
+    const displayName = (typeof labelCfg === "string" ? labelCfg : (isEn ? labelCfg?.en || labelCfg?.zh : labelCfg?.zh || labelCfg?.en)) || branchObj?.label || nextId;
     this._syncBranchLoomUI();
+    this._syncTopbarBranchSwitch(this.state.sceneData, nextClock);
+    this._syncTopbarPhaseRail(this.state.sceneData, nextClock);
+    this._loadSeamlessScenes();
     this.refreshCurrentView({ fitCamera: false });
-    this.showToast(t("toast.branchSwitched", { name: branchObj?.label || nextId }), "info");
+    if (nextClock?.default_camera && typeof nextClock.default_camera === "object") {
+      this.engine.flyToGeoPreset?.(nextClock.default_camera);
+    }
+    this.showToast(t("toast.branchSwitched", { name: displayName }), "info");
   }
 
   setBranchShadows(enabled) {
@@ -2073,6 +2544,9 @@ class WorldSandboxApp {
 
     if (preset.observer_id) {
       this.state.observerId = String(preset.observer_id);
+      if (this.state.observerId !== "omniscient") {
+        this.state.lastNonOmniscientObserverId = this.state.observerId;
+      }
       if (this.dom.observerSelect) {
         this.dom.observerSelect.value = this.state.observerId;
       }
@@ -2106,17 +2580,96 @@ class WorldSandboxApp {
     this._syncRevisionCompareUI();
     await this.refreshCurrentView({ fitCamera: false });
 
-    if (Array.isArray(preset.position) && Array.isArray(preset.target)) {
+    const geoCamera =
+      preset.geo_camera && typeof preset.geo_camera === "object"
+        ? preset.geo_camera
+        : Number.isFinite(Number(preset.lat)) && Number.isFinite(Number(preset.lon))
+        ? {
+            lat: Number(preset.lat),
+            lon: Number(preset.lon),
+            height_m: Number(preset.height_m ?? 25000),
+            heading_deg: Number(preset.heading_deg ?? 0),
+            pitch_deg: Number(preset.pitch_deg ?? -45),
+            duration_s: Number(preset.duration_s ?? 1.2),
+          }
+        : null;
+
+    if (geoCamera) {
+      const duration = Number.isFinite(Number(geoCamera.duration_s)) ? Number(geoCamera.duration_s) : 1.15;
+      if (typeof this.engine._backdropInstance?.flyToGeoPreset === "function") {
+        this.engine._backdropInstance.flyToGeoPreset(geoCamera, duration);
+      } else {
+        this.engine.flyCameraTo(preset.position || null, preset.target || null, duration, "quintInOut", {
+          geo_camera: geoCamera,
+          preset,
+        });
+      }
+    } else if (Array.isArray(preset.position) && Array.isArray(preset.target)) {
       this.engine.flyCameraTo(preset.position, preset.target, 1.05, "quintInOut");
     } else {
       this.engine.fitCameraToContent(false);
     }
   }
 
+  _resolveSceneMetaParam(scene, key) {
+    if (!key) return undefined;
+    const direct = [
+      scene?.backdrop_spec?.params?.[key],
+      scene?.metadata?.[key],
+      scene?.[key],
+      this.state.sandboxMetadata?.[key],
+    ];
+    for (const v of direct) {
+      if (v !== undefined && v !== null) return v;
+    }
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    if (this.state.rootId) {
+      const rootNode = nodes.find((n) => n.id === this.state.rootId);
+      const fromRoot = rootNode?.attrs?.backdrop_spec?.params?.[key] ?? this.state.entityAttrsById?.get(this.state.rootId)?.backdrop_spec?.params?.[key];
+      if (fromRoot !== undefined && fromRoot !== null) return fromRoot;
+    }
+    for (const n of nodes) {
+      const fromNode = n?.attrs?.backdrop_spec?.params?.[key];
+      if (fromNode !== undefined && fromNode !== null) return fromNode;
+    }
+    return undefined;
+  }
+
+  _resolveCameraPresets(scene) {
+    if (Array.isArray(scene?.backdrop_spec?.params?.camera_presets) && scene.backdrop_spec.params.camera_presets.length > 0) {
+      return scene.backdrop_spec.params.camera_presets;
+    }
+    if (Array.isArray(scene?.camera_presets) && scene.camera_presets.length > 0) {
+      return scene.camera_presets;
+    }
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    if (this.state.rootId) {
+      const rootNode = nodes.find((n) => n.id === this.state.rootId);
+      const rootPresets =
+        rootNode?.attrs?.backdrop_spec?.params?.camera_presets ||
+        this.state.entityAttrsById?.get(this.state.rootId)?.backdrop_spec?.params?.camera_presets;
+      if (Array.isArray(rootPresets) && rootPresets.length > 0) return rootPresets;
+    }
+    for (const n of nodes) {
+      const nodePresets = n?.attrs?.backdrop_spec?.params?.camera_presets;
+      if (Array.isArray(nodePresets) && nodePresets.length > 0) return nodePresets;
+    }
+    if (Array.isArray(this.state.sandboxMetadata?.camera_presets) && this.state.sandboxMetadata.camera_presets.length > 0) {
+      return this.state.sandboxMetadata.camera_presets;
+    }
+    return [];
+  }
+
   _syncCameraPresetsUI(scene) {
     const bar = this.dom.cameraPresetsBar;
     if (!bar) return;
-    const presets = Array.isArray(scene?.camera_presets) ? scene.camera_presets : [];
+    if (Array.isArray(this.state.storyBeats) && this.state.storyBeats.length > 0) {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+      this.engine.setHasPresetsBar(false);
+      return;
+    }
+    const presets = this._resolveCameraPresets(scene);
     const hasPresets = presets.length > 0;
     bar.classList.toggle("hidden", !hasPresets);
     this.engine.setHasPresetsBar(hasPresets);
@@ -2132,7 +2685,7 @@ class WorldSandboxApp {
     kicker.textContent = t("hud.viewpoints");
     bar.appendChild(kicker);
 
-    for (const preset of presets) {
+    presets.forEach((preset, idx) => {
       const pid = preset.id || preset.label || "";
       const label =
         lang === "en"
@@ -2142,13 +2695,22 @@ class WorldSandboxApp {
       btn.type = "button";
       btn.className = `preset-pill-btn ${this.state.activePresetId === pid ? "active" : ""}`;
       btn.dataset.presetId = pid;
-      btn.textContent = label;
+      if (idx < 9) {
+        const kbd = document.createElement("kbd");
+        kbd.className = "preset-hotkey";
+        kbd.textContent = String(idx + 1);
+        btn.appendChild(kbd);
+      }
+      const lblSpan = document.createElement("span");
+      lblSpan.className = "preset-label";
+      lblSpan.textContent = label;
+      btn.appendChild(lblSpan);
       btn.title = preset.description || label;
       btn.addEventListener("click", () => {
         this.applyCameraPreset(preset);
       });
       bar.appendChild(btn);
-    }
+    });
 
     const activeBtn = bar.querySelector(".preset-pill-btn.active");
     if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
@@ -2195,9 +2757,11 @@ class WorldSandboxApp {
     }
 
     if (this.state.playing) {
+      const speed = Number(this.state.playSpeed) || 1;
+      const intervalMs = Math.max(120, Math.round(420 / speed));
       this._playTimer = setInterval(() => {
-        const [minT, maxT] = this.state.timeBounds;
-        const span = Math.max(1, maxT - minT);
+        const [minT, maxT] = this._getEffectiveTimeBounds(this.state.sceneData);
+        const span = Math.max(0.01, maxT - minT);
         const step = span / 40;
         let next = this.state.t + step;
         if (next > maxT + 0.0001) next = minT;
@@ -2205,10 +2769,10 @@ class WorldSandboxApp {
         this.state.t = Number(next.toFixed(3));
         this.dom.timeScrubber.value = String(this.state.t);
         this._updateTimeReadout();
-        this.engine.setTimeFlow?.(step / 0.42, this.state.t);
+        this.engine.setTimeFlow?.(step / (intervalMs / 1000), this.state.t);
         this._updateLoomPlayhead();
         this.refreshCurrentView({ fitCamera: false });
-      }, 420);
+      }, intervalMs);
     } else {
       this.engine.setTimeFlow?.(0, this.state.t);
     }
@@ -2268,10 +2832,10 @@ class WorldSandboxApp {
     // 2. Observer select
     const observers = Array.isArray(scene.observers) && scene.observers.length > 0
       ? scene.observers
-      : [{ id: "omniscient", name: "Omniscient Audit" }];
+      : [{ id: "omniscient", name: t("hud.pov.omniscientName") }];
     const currentObs = this.state.observerId;
     this.dom.observerSelect.innerHTML = observers
-      .map((o) => `<option value="${o.id}">${o.name || o.id}</option>`)
+      .map((o) => `<option value="${escHtml(o.id)}">${escHtml(this._formatObserverLabel(o))}</option>`)
       .join("");
     if (observers.some((o) => o.id === currentObs)) {
       this.dom.observerSelect.value = currentObs;
@@ -2294,20 +2858,1534 @@ class WorldSandboxApp {
     // 5. Keep in-place Stratum Ruler & W-Phase always available in primary world
     this._syncTopologyUI();
 
-    // 6. Scrubber bounds & revision markers
-    const [minT, maxT] = this.state.timeBounds;
+    // 5b. Data-driven UI skin, dock capabilities, tactical layers & POV capsule
+    this._syncUiSkin(scene);
+    this._syncDockCapabilitiesUI(scene);
+    this._syncTacticalLayersUI(scene);
+    this._syncPovPillUI(scene);
+
+    // 6. Scrubber bounds (honoring timeline_clock.display_range), phase ribbon & markers
+    const clockConfig = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, this.state.branchId);
+    const [minT, maxT] = this._getEffectiveTimeBounds(scene);
     const effectiveMax = maxT > minT ? maxT : minT + 1;
     this.dom.timeScrubber.min = String(minT);
     this.dom.timeScrubber.max = String(effectiveMax);
     this.dom.timeScrubber.step = String(Math.max(0.01, (effectiveMax - minT) / 100));
     this.dom.timeScrubber.value = String(Math.min(effectiveMax, Math.max(minT, this.state.t)));
-    this._updateTimeReadout();
+    this._renderPhaseRibbon(clockConfig, minT, effectiveMax);
+    this._syncTopbarBranchSwitch(scene, clockConfig);
+    this._syncTopbarPhaseRail(scene, clockConfig);
+    this._syncGeoMapModeUI(scene);
 
     this._renderEventTicks(scene, minT, effectiveMax);
+    this._syncSwimlanesUI(scene, minT, effectiveMax);
+    this._updateTimeReadout();
     this._renderRevisionMarkers(minT, effectiveMax);
     this._syncRevisionCompareUI();
+    this._syncStorySidecar(scene);
     this._syncCameraPresetsUI(scene);
+    this._loadSeamlessScenes();
     this.dom.dockRevLabel.textContent = this.state.revisionId || "rev_0";
+  }
+
+  _getEffectiveTimeBounds(scene) {
+    const fallback = Array.isArray(this.state.timeBounds) && this.state.timeBounds.length === 2
+      ? [Number(this.state.timeBounds[0]) || 0, Number(this.state.timeBounds[1]) || 10]
+      : [0, 10];
+    if (this.state.axisMode !== "world_time") return fallback;
+    const clockConfig = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, this.state.branchId);
+    const dr = clockConfig?.display_range;
+    if (Array.isArray(dr) && dr.length === 2) {
+      const dMin = Number(dr[0]);
+      const dMax = Number(dr[1]);
+      if (Number.isFinite(dMin) && Number.isFinite(dMax) && dMax > dMin) {
+        return [dMin, dMax];
+      }
+    }
+    return fallback;
+  }
+
+  _formatObserverLabel(obs) {
+    if (!obs || typeof obs !== "object") return t("hud.pov.omniscientName");
+    const oid = String(obs.id || obs.observer_id || "").trim();
+    const rawName = String(obs.name || "").trim();
+    if (oid === "omniscient" || rawName.toLowerCase() === "omniscient audit" || rawName.toLowerCase() === "omniscient") {
+      return t("hud.pov.omniscientName");
+    }
+    return rawName || oid;
+  }
+
+  _syncUiSkin(scene) {
+    const skin = this._resolveSceneMetaParam(scene, "ui_skin");
+    const trimmedSkin = typeof skin === "string" ? skin.trim() : "";
+    if (trimmedSkin) {
+      document.documentElement.dataset.uiSkin = trimmedSkin;
+    } else {
+      delete document.documentElement.dataset.uiSkin;
+    }
+    const minimalParam = this._resolveSceneMetaParam(scene, "minimal_hud");
+    const isMinimal = minimalParam === true || trimmedSkin === "tactical_crisis";
+    this.state.minimalHud = isMinimal;
+    if (isMinimal) {
+      document.documentElement.dataset.minimalHud = "true";
+      this.dom.cognitiveHud?.classList.add("hidden");
+    } else {
+      delete document.documentElement.dataset.minimalHud;
+    }
+  }
+
+  _syncBasemapButtonsUI() {
+    const mode = this.state.backdropImageryMode || "offline";
+    for (const btn of this.dom.basemapButtons || []) {
+      const isMatch = btn.dataset.imageryMode === mode;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+  }
+
+  setStorySidecarCollapsed(collapsed) {
+    this.state.storySidecarCollapsed = Boolean(collapsed);
+    if (!this.dom.storySidecar) return;
+    this.dom.storySidecar.classList.toggle("is-collapsed", this.state.storySidecarCollapsed);
+    this.dom.btnStorySidecarExpand?.setAttribute("aria-expanded", this.state.storySidecarCollapsed ? "false" : "true");
+    this.dom.btnStorySidecarCollapse?.setAttribute("aria-expanded", this.state.storySidecarCollapsed ? "false" : "true");
+  }
+
+  _syncStorySidecar(scene) {
+    const sidecar = this.dom.storySidecar;
+    if (!sidecar) return;
+    const rawBeats = this._resolveSceneMetaParam(scene, "story_beats");
+    const beats = Array.isArray(rawBeats) ? rawBeats.filter((b) => b && typeof b === "object") : [];
+    this.state.storyBeats = beats;
+
+    if (beats.length === 0) {
+      sidecar.classList.add("hidden");
+      return;
+    }
+
+    sidecar.classList.remove("hidden");
+    sidecar.classList.toggle("is-collapsed", Boolean(this.state.storySidecarCollapsed));
+
+    // On first load for this sandbox, collapse sidecar when multi-theater strategic mode is active
+    // so 80%+ of the viewport is immediately dedicated to the unobstructed global map.
+    if (this.state._storySidecarSandboxId !== this.state.sandboxId) {
+      this.state._storySidecarSandboxId = this.state.sandboxId;
+      const theaters = this._resolveSceneMetaParam(scene, "theaters");
+      if (Array.isArray(theaters) && theaters.length > 0) {
+        this.state.storySidecarCollapsed = true;
+        sidecar.classList.add("is-collapsed");
+        this.dom.btnStorySidecarExpand?.setAttribute("aria-expanded", "false");
+        this.dom.btnStorySidecarCollapse?.setAttribute("aria-expanded", "false");
+      }
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      const curT = Number(this.state.t) || 0;
+      beats.forEach((b, idx) => {
+        const bt = Number(b.t);
+        if (Number.isFinite(bt)) {
+          const d = Math.abs(bt - curT);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        }
+      });
+      this.state.activeStoryBeatIndex = bestIdx;
+    } else {
+      this.state.activeStoryBeatIndex = Math.max(0, Math.min(beats.length - 1, this.state.activeStoryBeatIndex || 0));
+    }
+
+    this._renderStorySidecarBeat(scene);
+  }
+
+  _renderStorySidecarBeat(scene) {
+    const beats = this.state.storyBeats || [];
+    if (beats.length === 0) return;
+    const idx = Math.max(0, Math.min(beats.length - 1, this.state.activeStoryBeatIndex || 0));
+    const beat = beats[idx];
+    const isEn = getLang() === "en";
+
+    const chapterText = (isEn ? beat.chapter_en || beat.chapter : beat.chapter || beat.chapter_en) || "";
+    const clockConfig = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, beat.branch_id || this.state.branchId);
+    const beatT = Number(beat.t);
+    const clockFmt = clockConfig && Number.isFinite(beatT)
+      ? formatStoryClock(beatT, clockConfig, getLang())
+      : null;
+    const phaseText =
+      clockFmt?.phaseLabel ||
+      (isEn ? beat.phase_en || beat.phase : beat.phase_zh || beat.phase || beat.phase_en) ||
+      "";
+    const titleText = (isEn ? beat.title_en || beat.title : beat.title || beat.title_en) || beat.id || "";
+    const briefText = (isEn ? beat.brief_en || beat.brief : beat.brief || beat.brief_en) || "";
+    const counterText = beat.index_label ? `${beat.index_label} · ${idx + 1} / ${beats.length}` : `${idx + 1} / ${beats.length}`;
+
+    if (this.dom.storyChapterTag) {
+      this.dom.storyChapterTag.textContent = chapterText || t("story.title");
+    }
+    if (this.dom.storyBeatCounter) {
+      this.dom.storyBeatCounter.textContent = counterText;
+    }
+    if (this.dom.storyPhaseKicker) {
+      this.dom.storyPhaseKicker.textContent = phaseText;
+      this.dom.storyPhaseKicker.classList.toggle("hidden", !phaseText);
+    }
+    if (this.dom.storyBeatTitle) {
+      this.dom.storyBeatTitle.textContent = titleText;
+    }
+    if (this.dom.storyBeatBrief) {
+      this.dom.storyBeatBrief.textContent = briefText;
+    }
+
+    // Focus entities / character chips
+    const chipsWrap = this.dom.storyEntityChips;
+    if (chipsWrap) {
+      chipsWrap.innerHTML = "";
+      const focusList = Array.isArray(beat.focus_entities) ? beat.focus_entities : [];
+      const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+      const observers = Array.isArray(scene?.observers) ? scene.observers : [];
+      const nodeById = new Map(nodes.map((n) => [String(n.id), n]));
+      const obsById = new Map(observers.map((o) => [String(o.id || o.observer_id), o]));
+
+      if (focusList.length === 0) {
+        chipsWrap.classList.add("hidden");
+      } else {
+        chipsWrap.classList.remove("hidden");
+        for (const item of focusList) {
+          const eid = typeof item === "string" ? item : String(item?.id || item?.entity_id || "");
+          if (!eid) continue;
+          const obsRec = obsById.get(eid) || null;
+          const nodeRec = nodeById.get(eid) || null;
+          const fullLabel =
+            (typeof item === "object" && (isEn ? item.label_en || item.label || item.name : item.label || item.name)) ||
+            (obsRec ? this._formatObserverLabel(obsRec) : null) ||
+            nodeRec?.observed_form?.label_override ||
+            nodeRec?.name ||
+            eid;
+          const shortLabel = stripParentheticalAlias(fullLabel);
+
+          const chip = document.createElement("button");
+          chip.type = "button";
+          const isObs = Boolean(obsRec);
+          const isActive =
+            (isObs && this.state.observerId === eid) ||
+            (!isObs && this.state.selectedEntityId === eid);
+          chip.className = `story-entity-chip ${isObs ? "is-pov-chip" : ""} ${isActive ? "active" : ""}`;
+          chip.textContent = shortLabel;
+          const actionHint = isObs ? t("story.switchPovHint") : t("story.focusEntityHint");
+          chip.title = fullLabel && fullLabel !== shortLabel ? `${fullLabel} · ${actionHint}` : actionHint;
+          chip.addEventListener("click", async () => {
+            if (isObs) {
+              this.state.observerId = eid;
+              if (eid !== "omniscient") {
+                this.state.lastNonOmniscientObserverId = eid;
+              }
+              if (this.dom.observerSelect) {
+                this.dom.observerSelect.value = eid;
+              }
+              this.engine.setSimulationContext({ observerId: eid });
+              this.engine.setObserver?.(eid);
+              this._syncObserverPerspective({ showToast: true });
+              await this.refreshCurrentView({ fitCamera: false });
+              if (nodeRec) {
+                this.engine.focusEntity(eid);
+              }
+            } else {
+              await this.selectEntity(eid, { focus: true });
+              this._renderStorySidecarBeat(this.state.sceneData);
+            }
+          });
+          chipsWrap.appendChild(chip);
+        }
+      }
+    }
+
+    // Footer prev / next buttons
+    if (this.dom.btnStoryPrev) {
+      this.dom.btnStoryPrev.disabled = idx <= 0;
+    }
+    if (this.dom.btnStoryNext) {
+      this.dom.btnStoryNext.disabled = idx >= beats.length - 1;
+    }
+
+    // Subtle clickable dot indicators
+    const dotsWrap = this.dom.storyBeatDots;
+    if (dotsWrap) {
+      dotsWrap.innerHTML = "";
+      beats.forEach((b, bIdx) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `story-dot ${bIdx === idx ? "active" : ""}`;
+        dot.setAttribute("role", "tab");
+        dot.setAttribute("aria-selected", bIdx === idx ? "true" : "false");
+        const dotTitle = (isEn ? b.title_en || b.title : b.title || b.title_en) || `${bIdx + 1}`;
+        dot.title = `${bIdx + 1}. ${dotTitle}`;
+        dot.setAttribute("aria-label", dot.title);
+        dot.addEventListener("click", () => {
+          this._activateStoryBeat(bIdx, { fly: true });
+        });
+        dotsWrap.appendChild(dot);
+      });
+    }
+  }
+
+  async _activateStoryBeat(index, { fly = true } = {}) {
+    const beats = this.state.storyBeats || [];
+    if (beats.length === 0) return;
+    const idx = Math.max(0, Math.min(beats.length - 1, Number(index) || 0));
+    const beat = beats[idx];
+    if (!beat) return;
+
+    if (this.state.playing) {
+      this.setPlaying(false);
+    }
+
+    this.state.activeStoryBeatIndex = idx;
+    const targetBranch = beat.branch_id ? String(beat.branch_id) : "main";
+    if (targetBranch !== (this.state.branchId || "main")) {
+      this.state.branchId = targetBranch;
+      this.state.revisionId = null;
+      this._syncBranchLoomUI();
+    }
+    this._renderStorySidecarBeat(this.state.sceneData);
+
+    const nextT = Number(beat.t);
+    if (Number.isFinite(nextT)) {
+      this.state.prevT = this.state.t;
+      this.state.t = nextT;
+      const [minT, maxT] = this._getEffectiveTimeBounds(this.state.sceneData);
+      if (this.dom.timeScrubber) {
+        this.dom.timeScrubber.value = String(Math.min(maxT, Math.max(minT, nextT)));
+      }
+      this._updateTimeReadout();
+      this._updateLoomPlayhead();
+    }
+
+    this.engine.setSimulationContext({
+      t: this.state.t,
+      wSlice: this.state.wSlice,
+      observerId: this.state.observerId,
+      branchId: this.state.branchId || "main",
+      revisionId: this.state.revisionId || "rev_0",
+    });
+
+    await this.refreshCurrentView({ fitCamera: false });
+
+    if (fly && beat.geo_camera && typeof beat.geo_camera === "object") {
+      this.engine.flyToGeoPreset(beat.geo_camera);
+    }
+  }
+
+  _syncGeoMapModeButtonsUI() {
+    const mode = String(this.state.geoMapMode || "2d").toLowerCase();
+    for (const btn of this.dom.geoModeButtons || []) {
+      const isMatch = String(btn.dataset.mapMode || "").toLowerCase() === mode;
+      btn.classList.toggle("active", isMatch);
+      btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+    }
+  }
+
+  _resolveCityDivePreset(scene, theaters) {
+    const presets = this._resolveCameraPresets(scene);
+    const matched = presets.find((p) => p && typeof p === "object" && p.prefer_3d === true);
+    if (matched) {
+      if (matched.geo_camera && typeof matched.geo_camera === "object") {
+        return { ...matched.geo_camera, prefer_3d: true };
+      }
+      return matched;
+    }
+    const detailCam = Array.isArray(theaters) ? theaters[0]?.detail_camera : null;
+    if (detailCam && typeof detailCam === "object") {
+      return { ...detailCam, prefer_3d: true };
+    }
+    return null;
+  }
+
+  _syncGeoMapModeUI(scene) {
+    const tilesets3d = this._resolveSceneMetaParam(scene, "tilesets_3d");
+    const hasTilesets3D = Array.isArray(tilesets3d) && tilesets3d.length > 0;
+
+    // 3D Buildings checkbox inside #hud-layers-popover (gated strictly on non-empty tilesets_3d)
+    if (this.dom.hudTilesets3DSection) {
+      this.dom.hudTilesets3DSection.classList.toggle("hidden", !hasTilesets3D);
+    }
+    if (this.dom.chkTilesets3D) {
+      this.dom.chkTilesets3D.checked = Boolean(this.state.tilesets3DVisible);
+    }
+
+    const wrap = this.dom.geoMapModeSwitch;
+    if (!wrap) return;
+    const theaters = this._resolveSceneMetaParam(scene, "theaters");
+    const hasTheaters = Array.isArray(theaters) && theaters.length > 0;
+    const cityPreset = hasTilesets3D ? this._resolveCityDivePreset(scene, theaters) : null;
+    this.state._cityDivePreset = cityPreset;
+
+    if (this.dom.btnGeoModeCity) {
+      this.dom.btnGeoModeCity.classList.toggle("hidden", !(hasTilesets3D && Boolean(cityPreset)));
+    }
+
+    const liveMode = this.engine.getGeoMapMode?.();
+    const shouldShow = Boolean(this.state.minimalHud && (hasTheaters || liveMode || hasTilesets3D));
+    wrap.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow) return;
+
+    if (this.state.geoMapMode !== "city") {
+      if (liveMode === "2d" || liveMode === "3d") {
+        this.state.geoMapMode = liveMode;
+      } else {
+        const defMode = this._resolveSceneMetaParam(scene, "default_map_mode");
+        if (defMode === "2d" || defMode === "3d") {
+          this.state.geoMapMode = defMode;
+        }
+      }
+    }
+    this._syncGeoMapModeButtonsUI();
+  }
+
+  async _loadSeamlessScenes() {
+    const sid = this.state.sandboxId;
+    if (!sid) return;
+    const obsId = this.state.observerId || "omniscient";
+    const reqKey = `${sid}|${this.state.branchId || "main"}|${obsId}`;
+    if (this._lastScenesReqKey === reqKey && Array.isArray(this.state.scenes)) {
+      this.engine.setObserver?.(obsId);
+      this._renderSceneStageBar();
+      if (this.state.activeSceneId) this._renderActiveSceneCard();
+      return;
+    }
+    this._lastScenesReqKey = reqKey;
+    try {
+      const res = await this.api.getScenes(sid, {
+        branch_id: this.state.branchId || "main",
+        observer_id: obsId,
+      });
+      const list = Array.isArray(res?.scenes) ? res.scenes : [];
+      this.state.scenes = list;
+      this.engine.setScenes?.(list);
+      this.engine.setObserver?.(obsId);
+      if (this.state.activeSceneId && !list.some((s) => s.scene_id === this.state.activeSceneId)) {
+        this.state.activeSceneId = null;
+        this.dom.sceneStageCard?.classList.add("hidden");
+      }
+      this._renderSceneStageBar();
+      if (this.state.activeSceneId) this._renderActiveSceneCard();
+    } catch {
+      this.state.scenes = [];
+      this._renderSceneStageBar();
+    }
+  }
+
+  _renderSceneStageBar() {
+    const bar = this.dom.sceneStageBar;
+    if (!bar) return;
+    const list = Array.isArray(this.state.scenes) ? this.state.scenes : [];
+    const show = Boolean(this.state.minimalHud && list.length > 0);
+    bar.classList.toggle("hidden", !show);
+    if (!show) {
+      bar.innerHTML = "";
+      return;
+    }
+    const isEn = getLang() === "en";
+    bar.innerHTML = "";
+    let activeBtn = null;
+    for (const sc of list) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isActive = sc.scene_id === this.state.activeSceneId;
+      btn.className = `scene-stage-chip ${isActive ? "is-active" : ""}`;
+      btn.dataset.sceneId = sc.scene_id;
+      btn.dataset.tone = sc.tone || "neutral";
+      const label = (isEn ? sc.label_en || sc.label : sc.label || sc.label_en) || sc.scene_id;
+      btn.title = label;
+      btn.innerHTML = `<span class="scene-chip-diamond" aria-hidden="true">◈</span><span>${escHtml(label)}</span>`;
+      btn.addEventListener("click", () => this.enterSeamlessScene(sc.scene_id, { beatIndex: 0 }));
+      bar.appendChild(btn);
+      if (isActive) activeBtn = btn;
+    }
+    if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+      activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    }
+  }
+
+  _collectSceneEventIds(sc) {
+    const ids = new Set();
+    if (!sc || typeof sc !== "object") return ids;
+    if (Array.isArray(sc.event_ids)) {
+      for (const eid of sc.event_ids) {
+        if (eid !== null && eid !== undefined && String(eid).trim()) ids.add(String(eid).trim());
+      }
+    }
+    if (Array.isArray(sc.beats)) {
+      for (const b of sc.beats) {
+        if (b?.event_id !== null && b?.event_id !== undefined && String(b.event_id).trim()) {
+          ids.add(String(b.event_id).trim());
+        }
+        if (Array.isArray(b?.event_ids)) {
+          for (const eid of b.event_ids) {
+            if (eid !== null && eid !== undefined && String(eid).trim()) ids.add(String(eid).trim());
+          }
+        }
+      }
+    }
+    return ids;
+  }
+
+  _resolveAdjacentCausalScenes(currentScene) {
+    const list = Array.isArray(this.state.scenes) ? this.state.scenes : [];
+    if (!currentScene || list.length < 2) return { prev: null, next: null };
+
+    const toTime = (val, fallback) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const ordered = [...list].sort((a, b) => {
+      const ta = toTime(a?.t_start, Number.POSITIVE_INFINITY);
+      const tb = toTime(b?.t_start, Number.POSITIVE_INFINITY);
+      if (ta !== tb) return ta - tb;
+      const ea = toTime(a?.t_end, ta);
+      const eb = toTime(b?.t_end, tb);
+      if (ea !== eb) return ea - eb;
+      return String(a?.scene_id || "").localeCompare(String(b?.scene_id || ""));
+    });
+
+    const curIdx = ordered.findIndex((s) => s.scene_id === currentScene.scene_id);
+    if (curIdx < 0) return { prev: null, next: null };
+
+    const curEvents = this._collectSceneEventIds(currentScene);
+    const prevCauseIds = new Set();
+    const nextEffectIds = new Set();
+
+    // Build optional causal link lookup from sceneData events / causal edges if present
+    const rawEvents = Array.isArray(this.state.sceneData?.events)
+      ? this.state.sceneData.events
+      : (Array.isArray(this.state.sceneData?.timeline_events) ? this.state.sceneData.timeline_events : []);
+    if (curEvents.size > 0 && rawEvents.length > 0) {
+      const eventOrder = rawEvents
+        .map((ev) => String(ev?.event_id || ev?.id || "").trim())
+        .filter(Boolean);
+      const orderIdx = new Map();
+      eventOrder.forEach((id, i) => orderIdx.set(id, i));
+
+      for (const ev of rawEvents) {
+        const eid = String(ev?.event_id || ev?.id || "").trim();
+        if (!eid) continue;
+        const causes = []
+          .concat(ev?.caused_by || [])
+          .concat(ev?.cause_ids || [])
+          .concat(ev?.parent_event_ids || [])
+          .map((x) => String(x || "").trim())
+          .filter(Boolean);
+        const effects = []
+          .concat(ev?.causes || [])
+          .concat(ev?.effect_ids || [])
+          .map((x) => String(x || "").trim())
+          .filter(Boolean);
+        if (curEvents.has(eid)) {
+          causes.forEach((c) => prevCauseIds.add(c));
+          effects.forEach((e) => nextEffectIds.add(e));
+        }
+        if (causes.some((c) => curEvents.has(c))) {
+          nextEffectIds.add(eid);
+        }
+        if (effects.some((e) => curEvents.has(e))) {
+          prevCauseIds.add(eid);
+        }
+      }
+
+      // Also treat immediately adjacent event_ids in timeline order as causal/temporal neighbors
+      for (const eid of curEvents) {
+        const idx = orderIdx.get(eid);
+        if (idx === undefined) continue;
+        if (idx > 0) prevCauseIds.add(eventOrder[idx - 1]);
+        if (idx + 1 < eventOrder.length) nextEffectIds.add(eventOrder[idx + 1]);
+      }
+    }
+
+    const matchesEventSet = (sc, targetSet) => {
+      if (!targetSet || targetSet.size === 0) return false;
+      const evs = this._collectSceneEventIds(sc);
+      for (const id of evs) {
+        if (targetSet.has(id)) return true;
+      }
+      return false;
+    };
+
+    // Prefer nearest causal / event-adjacent predecessor before curIdx; fallback to immediate t_start predecessor
+    let prev = null;
+    if (curIdx > 0) {
+      for (let i = curIdx - 1; i >= 0; i--) {
+        if (matchesEventSet(ordered[i], prevCauseIds) || matchesEventSet(ordered[i], curEvents)) {
+          prev = ordered[i];
+          break;
+        }
+      }
+      if (!prev) prev = ordered[curIdx - 1];
+    }
+
+    // Prefer nearest causal / event-adjacent successor after curIdx; fallback to immediate t_start successor
+    let next = null;
+    if (curIdx < ordered.length - 1) {
+      for (let i = curIdx + 1; i < ordered.length; i++) {
+        if (matchesEventSet(ordered[i], nextEffectIds) || matchesEventSet(ordered[i], curEvents)) {
+          next = ordered[i];
+          break;
+        }
+      }
+      if (!next) next = ordered[curIdx + 1];
+    }
+
+    return { prev, next };
+  }
+
+  _syncScenePovBadge() {
+    const badge = this.dom.scenePovBadge;
+    if (!badge) return;
+    const obsId = this.state.observerId || "omniscient";
+    const isOmniscient = !obsId || obsId === "omniscient";
+    badge.classList.toggle("hidden", isOmniscient);
+    if (isOmniscient) return;
+    const isEn = getLang() === "en";
+    const activeObs = this._resolveActiveObserverRecord();
+    const obsName = activeObs?.name || activeObs?.label || obsId;
+    if (this.dom.scenePovText) {
+      this.dom.scenePovText.textContent = isEn
+        ? "POV Mode · Known Intel Only"
+        : "角色视角 · 仅见已知态势";
+    }
+    badge.title = isEn
+      ? `Observer: ${obsName} — showing only knowledge visible to this character`
+      : `当前视角：${obsName} — 3D 舞台已进入角色认知盲区模式`;
+  }
+
+  enterSeamlessScene(sceneId, { beatIndex = 0 } = {}) {
+    const sc = (this.state.scenes || []).find((s) => s.scene_id === sceneId);
+    if (!sc) return;
+    if (this.state.playing) this.setPlaying(false);
+    this.state.activeSceneId = sc.scene_id;
+    this.state.activeSceneBeatIndex = Math.max(0, Number(beatIndex) || 0);
+    this.state.activeSceneMaxFloor = null;
+    const beats = Array.isArray(sc.beats) ? sc.beats : [];
+    const activeBeat = beats[this.state.activeSceneBeatIndex] || null;
+    const targetT = Number.isFinite(Number(activeBeat?.t)) ? Number(activeBeat.t) : Number(sc.t_start);
+    if (Number.isFinite(targetT)) {
+      this._jumpToTimelineT(targetT, { debounce: false });
+    }
+    this.state.geoMapMode = "city";
+    this._syncGeoMapModeButtonsUI();
+    this.engine.focusScene?.(sc.scene_id, { beatIndex: this.state.activeSceneBeatIndex, maxFloor: null, fly: true });
+    this._renderSceneStageBar();
+    this._renderActiveSceneCard();
+  }
+
+  setActiveSceneBeat(beatIndex) {
+    const sc = (this.state.scenes || []).find((s) => s.scene_id === this.state.activeSceneId);
+    if (!sc) return;
+    const beats = Array.isArray(sc.beats) ? sc.beats : [];
+    if (beats.length === 0) return;
+    const idx = Math.max(0, Math.min(beats.length - 1, Number(beatIndex) || 0));
+    this.state.activeSceneBeatIndex = idx;
+    const beat = this.engine.setSceneBeat?.(sc.scene_id, idx, { fly: true }) || beats[idx];
+    if (Number.isFinite(Number(beat?.t))) {
+      this._jumpToTimelineT(Number(beat.t), { debounce: false });
+    }
+    this._renderActiveSceneCard();
+  }
+
+  exitActiveScene() {
+    this.state.activeSceneId = null;
+    this.state.activeSceneBeatIndex = 0;
+    this.state.activeSceneMaxFloor = null;
+    this.engine.focusScene?.(null, { fly: false });
+    this.dom.sceneStageCard?.classList.add("hidden");
+    this._renderSceneStageBar();
+    const preset = this.state._cityDivePreset;
+    if (preset) {
+      this.engine.flyToGeoPreset?.(preset);
+    }
+  }
+
+  _renderActiveSceneCard() {
+    const card = this.dom.sceneStageCard;
+    const sc = (this.state.scenes || []).find((s) => s.scene_id === this.state.activeSceneId);
+    if (!card || !sc) {
+      card?.classList.add("hidden");
+      return;
+    }
+    card.classList.remove("hidden");
+    const isEn = getLang() === "en";
+    if (this.dom.sceneCardBadge) {
+      this.dom.sceneCardBadge.textContent = isEn ? "3D LIVE STAGE" : "3D 实景舞台";
+    }
+    if (this.dom.btnSceneExit) {
+      this.dom.btnSceneExit.textContent = isEn ? "Macro View" : "退回宏观";
+      this.dom.btnSceneExit.title = isEn ? "Return to city / macro view" : "退回城市 / 全局视角";
+    }
+    if (this.dom.btnSceneBeatPrev) {
+      this.dom.btnSceneBeatPrev.textContent = isEn ? "← Prev" : "← 上一拍";
+    }
+    if (this.dom.btnSceneBeatNext) {
+      this.dom.btnSceneBeatNext.textContent = isEn ? "Next →" : "下一拍 →";
+    }
+    if (this.dom.sceneCardTitle) {
+      this.dom.sceneCardTitle.textContent = (isEn ? sc.label_en || sc.label : sc.label || sc.label_en) || sc.scene_id;
+    }
+    this._syncScenePovBadge();
+    // Floor cutaway controls for multi-story buildings
+    const floors = Array.from(new Set((sc.structures || []).map((st) => st.floor).filter((f) => Number.isFinite(Number(f))).map(Number))).sort((a, b) => a - b);
+    if (this.dom.sceneCardFloors) {
+      if (floors.length > 1) {
+        this.dom.sceneCardFloors.classList.remove("hidden");
+        this.dom.sceneCardFloors.innerHTML = "";
+        const addFloorBtn = (val, text) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `scene-floor-btn ${this.state.activeSceneMaxFloor === val ? "is-active" : ""}`;
+          b.textContent = text;
+          b.addEventListener("click", () => {
+            this.state.activeSceneMaxFloor = val;
+            this.engine.setSceneMaxFloor?.(sc.scene_id, val);
+            this._renderActiveSceneCard();
+          });
+          this.dom.sceneCardFloors.appendChild(b);
+        };
+        addFloorBtn(null, isEn ? "All Floors" : "全部楼层");
+        floors.forEach((fl) => addFloorBtn(fl, `${fl}F`));
+      } else {
+        this.dom.sceneCardFloors.classList.add("hidden");
+        this.dom.sceneCardFloors.innerHTML = "";
+      }
+    }
+    const beats = Array.isArray(sc.beats) ? sc.beats : [];
+    const idx = Math.max(0, Math.min(beats.length - 1, this.state.activeSceneBeatIndex || 0));
+    const beat = beats[idx] || null;
+    if (this.dom.sceneBeatTime) this.dom.sceneBeatTime.textContent = beat?.time_label || "";
+    if (this.dom.sceneBeatStep) this.dom.sceneBeatStep.textContent = beats.length ? `${idx + 1} / ${beats.length}` : "";
+    if (this.dom.sceneBeatTitle) this.dom.sceneBeatTitle.textContent = (isEn ? beat?.title_en || beat?.title : beat?.title) || "";
+    if (this.dom.sceneBeatSummary) this.dom.sceneBeatSummary.textContent = (isEn ? beat?.summary_en || beat?.summary : beat?.summary) || "";
+    if (this.dom.btnSceneBeatPrev) this.dom.btnSceneBeatPrev.disabled = idx <= 0;
+    if (this.dom.btnSceneBeatNext) this.dom.btnSceneBeatNext.disabled = idx >= beats.length - 1;
+    if (this.dom.sceneBeatPills) {
+      this.dom.sceneBeatPills.innerHTML = "";
+      beats.forEach((b, bIdx) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = `scene-beat-dot ${bIdx === idx ? "is-active" : ""}`;
+        dot.title = b.title || `#${bIdx + 1}`;
+        dot.addEventListener("click", () => this.setActiveSceneBeat(bIdx));
+        this.dom.sceneBeatPills.appendChild(dot);
+      });
+    }
+    // Causal / temporal adjacent scene jump bar
+    const causalNav = this.dom.sceneCausalNav;
+    if (causalNav) {
+      const { prev, next } = this._resolveAdjacentCausalScenes(sc);
+      const hasAny = Boolean(prev || next);
+      causalNav.classList.toggle("hidden", !hasAny);
+      const shortSceneTitle = (item) => {
+        if (!item) return "—";
+        const raw = (isEn ? item.label_en || item.label : item.label || item.label_en) || item.scene_id || "";
+        return String(raw).trim() || "—";
+      };
+      if (this.dom.scenePrevCausalDir) {
+        this.dom.scenePrevCausalDir.textContent = isEn ? "← Prev Scene" : "← 上一幕";
+      }
+      if (this.dom.sceneNextCausalDir) {
+        this.dom.sceneNextCausalDir.textContent = isEn ? "Next Scene →" : "下一幕 →";
+      }
+      if (this.dom.btnScenePrevCausal) {
+        this.dom.btnScenePrevCausal.disabled = !prev;
+        this.dom.btnScenePrevCausal.dataset.sceneId = prev ? String(prev.scene_id) : "";
+        const prevTitle = shortSceneTitle(prev);
+        this.dom.btnScenePrevCausal.title = prev ? (isEn ? `Jump to ${prevTitle}` : `飞镜跳转至：${prevTitle}`) : "";
+        if (this.dom.scenePrevCausalLabel) this.dom.scenePrevCausalLabel.textContent = prevTitle;
+      }
+      if (this.dom.btnSceneNextCausal) {
+        this.dom.btnSceneNextCausal.disabled = !next;
+        this.dom.btnSceneNextCausal.dataset.sceneId = next ? String(next.scene_id) : "";
+        const nextTitle = shortSceneTitle(next);
+        this.dom.btnSceneNextCausal.title = next ? (isEn ? `Jump to ${nextTitle}` : `飞镜跳转至：${nextTitle}`) : "";
+        if (this.dom.sceneNextCausalLabel) this.dom.sceneNextCausalLabel.textContent = nextTitle;
+      }
+    }
+  }
+
+  _syncTopbarBranchSwitch(scene, clockConfig) {
+    const wrap = this.dom.topbarBranchSwitch;
+    if (!wrap) return;
+    const branches = Array.isArray(this.state.branches) ? this.state.branches : [];
+    const shouldShow = Boolean(this.state.minimalHud && branches.length > 1);
+    wrap.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow) {
+      wrap.innerHTML = "";
+      return;
+    }
+    const ordered = [...branches].sort((a, b) => {
+      if (a.branch_id === "main") return -1;
+      if (b.branch_id === "main") return 1;
+      return String(a.branch_id).localeCompare(String(b.branch_id));
+    });
+    const isEn = getLang() === "en";
+    const labelsMap = clockConfig?.branch_labels && typeof clockConfig.branch_labels === "object"
+      ? clockConfig.branch_labels
+      : {};
+    const curId = this.state.branchId || "main";
+    wrap.innerHTML = "";
+    for (const b of ordered) {
+      const bid = String(b.branch_id || "");
+      if (!bid) continue;
+      const cfg = labelsMap[bid];
+      const label = (typeof cfg === "string" ? cfg : (isEn ? cfg?.en || cfg?.zh : cfg?.zh || cfg?.en)) || b.label || bid;
+      const tone = (typeof cfg === "object" && cfg?.tone) ? String(cfg.tone) : (bid === "main" ? "neutral" : "rose");
+      const isActive = bid === curId;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `topbar-branch-btn ${isActive ? "is-active" : ""}`;
+      btn.dataset.branchId = bid;
+      btn.dataset.tone = tone;
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      btn.textContent = label;
+      btn.title = label;
+      btn.addEventListener("click", () => {
+        this.switchBranch(bid);
+      });
+      wrap.appendChild(btn);
+    }
+  }
+
+  _syncTopbarPhaseRail(scene, clockConfig) {
+    const rail = this.dom.topbarPhaseRail;
+    if (!rail) return;
+    const phases = Array.isArray(clockConfig?.phases) ? clockConfig.phases : [];
+    const shouldShow = Boolean(this.state.minimalHud && phases.length > 0);
+    rail.classList.toggle("hidden", !shouldShow);
+    if (!shouldShow) {
+      rail.innerHTML = "";
+      return;
+    }
+
+    const isEn = getLang() === "en";
+    rail.innerHTML = "";
+    phases.forEach((p, idx) => {
+      const pStart = Number(p.t_start);
+      const pEnd = Number(p.t_end);
+      if (!Number.isFinite(pStart) || !Number.isFinite(pEnd)) return;
+      const label = (isEn ? p.label_en || p.label : p.label || p.label_en) || p.id || `${idx + 1}`;
+      const isLast = idx === phases.length - 1;
+      const isActive =
+        this.state.t >= pStart - 1e-6 && (this.state.t < pEnd || (isLast && this.state.t <= pEnd + 1e-6));
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `topbar-phase-btn ${isActive ? "is-active" : ""}`;
+      btn.dataset.phaseId = String(p.id || idx);
+      btn.dataset.tone = String(p.tone || "neutral");
+      btn.textContent = label;
+      btn.title = label;
+      btn.addEventListener("click", () => {
+        if (this.state.playing) this.setPlaying(false);
+        const focusT = p.focus_t !== undefined && p.focus_t !== null ? Number(p.focus_t) : NaN;
+        const targetT = Number.isFinite(focusT) ? focusT : pStart;
+        this._jumpToTimelineT(targetT);
+      });
+      rail.appendChild(btn);
+    });
+  }
+
+  _jumpToTimelineT(targetT, { debounce = false } = {}) {
+    const [minT, maxT] = this._getEffectiveTimeBounds(this.state.sceneData);
+    const clamped = Math.max(minT, Math.min(maxT, Number(targetT) || 0));
+    if (this._scrubOriginT === null) {
+      this._scrubOriginT = this.state.t;
+      this.state.prevT = this._scrubOriginT;
+    }
+    this.state.t = Number(clamped.toFixed(3));
+    if (this.dom.timeScrubber) {
+      this.dom.timeScrubber.value = String(this.state.t);
+    }
+    this._updateTimeReadout();
+    this._updateLoomPlayhead();
+    this.engine.setSimulationContext({ t: this.state.t });
+
+    if (debounce) {
+      if (this._scrubTimer) clearTimeout(this._scrubTimer);
+      this._scrubTimer = setTimeout(() => {
+        this.refreshCurrentView({ fitCamera: false });
+      }, 90);
+    } else {
+      if (this._scrubTimer) clearTimeout(this._scrubTimer);
+      this.refreshCurrentView({ fitCamera: false });
+    }
+  }
+
+  setSwimlanesCollapsed(collapsed) {
+    this.state.swimlanesCollapsed = Boolean(collapsed);
+    this.dom.timelineDock?.classList.toggle("is-swimlanes-collapsed", this.state.swimlanesCollapsed);
+    if (this.dom.btnToggleSwimlanes) {
+      this.dom.btnToggleSwimlanes.setAttribute("aria-expanded", this.state.swimlanesCollapsed ? "false" : "true");
+      this.dom.btnToggleSwimlanes.textContent = this.state.swimlanesCollapsed
+        ? t("dock.swimlane.expand")
+        : t("dock.swimlane.collapse");
+    }
+    if (!this.state.swimlanesCollapsed) {
+      requestAnimationFrame(() => this._updateSwimlanePlayhead());
+    }
+  }
+
+  _extractGeoFromObj(obj) {
+    if (!obj || typeof obj !== "object") return null;
+    const g = obj.geo || obj.attrs?.geo || obj.metadata?.geo || obj;
+    const lat = Number(g?.lat ?? g?.latitude ?? obj.geo_lat);
+    const lon = Number(g?.lon ?? g?.lng ?? g?.longitude ?? obj.geo_lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return { lat, lon };
+    }
+    return null;
+  }
+
+  _resolveEventGeo(ev, scene) {
+    const direct = this._extractGeoFromObj(ev) || this._extractGeoFromObj(ev?.attrs) || this._extractGeoFromObj(ev?.metadata);
+    if (direct) return direct;
+    const candidateIds = [];
+    if (ev?.scope_entity_id) candidateIds.push(String(ev.scope_entity_id));
+    if (Array.isArray(ev?.participants)) {
+      for (const pid of ev.participants) {
+        if (pid) candidateIds.push(String(pid));
+      }
+    }
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    for (const eid of candidateIds) {
+      const node = nodes.find((n) => String(n.id) === eid);
+      const fromNode = this._extractGeoFromObj(node);
+      if (fromNode) return fromNode;
+      const fromAttrs = this._extractGeoFromObj(this.state.entityAttrsById?.get(eid));
+      if (fromAttrs) return fromAttrs;
+    }
+    return null;
+  }
+
+  _parseTheaterBbox(th) {
+    if (!th || typeof th !== "object") return null;
+    // Primary declarative format: theater.bbox = [latMin, latMax, lonMin, lonMax]
+    if (Array.isArray(th.bbox) && th.bbox.length >= 4) {
+      const [latMin, latMax, lonMin, lonMax] = th.bbox.map(Number);
+      if ([latMin, latMax, lonMin, lonMax].every(Number.isFinite)) {
+        return { latMin, latMax, lonMin, lonMax };
+      }
+    }
+    const mb = th.match_bbox ?? th.bbox;
+    if (mb && typeof mb === "object" && !Array.isArray(mb)) {
+      const latMin = Number(mb.min_lat ?? mb.south ?? mb.lat_min);
+      const latMax = Number(mb.max_lat ?? mb.north ?? mb.lat_max);
+      const lonMin = Number(mb.min_lon ?? mb.west ?? mb.lon_min);
+      const lonMax = Number(mb.max_lon ?? mb.east ?? mb.lon_max);
+      if ([latMin, latMax, lonMin, lonMax].every(Number.isFinite)) {
+        return { latMin, latMax, lonMin, lonMax };
+      }
+    }
+    if (Array.isArray(th.match_bbox) && th.match_bbox.length >= 4) {
+      const [lonMin, latMin, lonMax, latMax] = th.match_bbox.map(Number);
+      if ([latMin, latMax, lonMin, lonMax].every(Number.isFinite)) {
+        return { latMin, latMax, lonMin, lonMax };
+      }
+    }
+    return null;
+  }
+
+  _assignEventToTheater(ev, theaters, scene) {
+    if (!Array.isArray(theaters) || theaters.length === 0) return null;
+
+    // (a) Explicit theater_id
+    if (ev?.theater_id || ev?.attrs?.theater_id) {
+      const tid = String(ev.theater_id || ev.attrs?.theater_id);
+      const exact = theaters.find((th) => String(th.id) === tid);
+      if (exact) return exact;
+    }
+
+    // (b) Resolved geographic (lat, lon) -> smallest-area enclosing theater.bbox
+    const geo = this._resolveEventGeo(ev, scene);
+    if (geo) {
+      let bestBboxTheater = null;
+      let bestArea = Infinity;
+      for (const th of theaters) {
+        const box = this._parseTheaterBbox(th);
+        if (!box) continue;
+        if (geo.lat >= box.latMin && geo.lat <= box.latMax && geo.lon >= box.lonMin && geo.lon <= box.lonMax) {
+          const area = Math.max(1e-6, (box.latMax - box.latMin) * (box.lonMax - box.lonMin));
+          if (area < bestArea) {
+            bestArea = area;
+            bestBboxTheater = th;
+          }
+        }
+      }
+      if (bestBboxTheater) return bestBboxTheater;
+    }
+
+    // (c) Declarative theater.keywords / match_keywords against event text
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    const scopeNode = ev?.scope_entity_id ? nodes.find((n) => String(n.id) === String(ev.scope_entity_id)) : null;
+    const haystack = [
+      ev?.label,
+      ev?.summary,
+      ev?.description,
+      scopeNode?.name,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    for (const th of theaters) {
+      const kws = Array.isArray(th.keywords)
+        ? th.keywords
+        : Array.isArray(th.match_keywords)
+        ? th.match_keywords
+        : [];
+      if (kws.some((kw) => kw && haystack.includes(String(kw).toLowerCase()))) {
+        return th;
+      }
+    }
+
+    // (d) Nearest theater.camera by (lat, lon) if coords exist, else theaters[0]
+    if (geo) {
+      let best = theaters[0];
+      let bestDist = Infinity;
+      for (const th of theaters) {
+        const cam = th.camera || th.geo_camera;
+        let cLat = Number(cam?.lat);
+        let cLon = Number(cam?.lon);
+        if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) {
+          const box = this._parseTheaterBbox(th);
+          if (box) {
+            cLat = (box.latMin + box.latMax) * 0.5;
+            cLon = (box.lonMin + box.lonMax) * 0.5;
+          }
+        }
+        if (Number.isFinite(cLat) && Number.isFinite(cLon)) {
+          const d = Math.hypot(geo.lat - cLat, geo.lon - cLon);
+          if (d < bestDist) {
+            bestDist = d;
+            best = th;
+          }
+        }
+      }
+      return best;
+    }
+    return theaters[0];
+  }
+
+  _syncSwimlanesUI(scene, minT, maxT) {
+    const panel = this.dom.swimlanePanel;
+    const rowsEl = this.dom.swimlaneRows;
+    if (!panel || !rowsEl) return;
+
+    const rawTheaters = this._resolveSceneMetaParam(scene, "theaters");
+    const theaters = Array.isArray(rawTheaters) ? rawTheaters.filter((th) => th && typeof th === "object") : [];
+    this.state.theaters = theaters;
+    this.state._swimlaneBounds = [minT, maxT];
+
+    const hasTheaters = theaters.length > 0;
+    if (hasTheaters) {
+      document.documentElement.dataset.hasTheaters = "true";
+    } else {
+      delete document.documentElement.dataset.hasTheaters;
+    }
+
+    panel.classList.toggle("hidden", !hasTheaters);
+    this.dom.dockActiveEvent?.classList.toggle("hidden", !hasTheaters);
+    this.dom.btnToggleSwimlanes?.classList.toggle("hidden", !hasTheaters);
+    if (!hasTheaters) {
+      rowsEl.innerHTML = "";
+      this.dom.timelineDock?.classList.remove("is-swimlanes-collapsed");
+      return;
+    }
+
+    this.dom.timelineDock?.classList.toggle("is-swimlanes-collapsed", Boolean(this.state.swimlanesCollapsed));
+    if (this.dom.btnToggleSwimlanes) {
+      this.dom.btnToggleSwimlanes.setAttribute("aria-expanded", this.state.swimlanesCollapsed ? "false" : "true");
+      this.dom.btnToggleSwimlanes.textContent = this.state.swimlanesCollapsed
+        ? t("dock.swimlane.expand")
+        : t("dock.swimlane.collapse");
+    }
+
+    const events = Array.isArray(this.state._timelineEvents) ? this.state._timelineEvents : [];
+    const span = Math.max(0.001, maxT - minT);
+    const clockConfig = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, this.state.branchId);
+    const isEn = getLang() === "en";
+
+    const byTheater = new Map(theaters.map((th) => [String(th.id || th.label), []]));
+    for (const ev of events) {
+      if (ev.t < minT - 0.001 || ev.t > maxT + 0.001) continue;
+      const assigned = this._assignEventToTheater(ev, theaters, scene);
+      const key = String(assigned?.id || assigned?.label || theaters[0].id || theaters[0].label);
+      if (!byTheater.has(key)) byTheater.set(key, []);
+      byTheater.get(key).push(ev);
+    }
+
+    rowsEl.innerHTML = "";
+    const hideTooltip = () => {
+      this.dom.swimlaneTooltip?.classList.add("hidden");
+    };
+
+    for (const th of theaters) {
+      const thKey = String(th.id || th.label);
+      const thLabel = (isEn ? th.label_en || th.label : th.label || th.label_en) || thKey;
+      const thCamera = th.camera || th.geo_camera || null;
+
+      const row = document.createElement("div");
+      row.className = "swimlane-row";
+      row.dataset.theaterId = thKey;
+
+      const labelBtn = document.createElement("button");
+      labelBtn.type = "button";
+      labelBtn.className = "swimlane-label-btn";
+      labelBtn.textContent = thLabel;
+      labelBtn.title = `${thLabel} · ${t("dock.swimlane.flyTheater")}`;
+      labelBtn.addEventListener("click", () => {
+        if (thCamera && typeof thCamera === "object") {
+          this.engine.flyToGeoPreset(thCamera);
+        }
+      });
+      row.appendChild(labelBtn);
+
+      const track = document.createElement("div");
+      track.className = "swimlane-track";
+
+      // Click / drag on track scrubs t smoothly across all theaters
+      const scrubFromPointer = (clientX, debounce) => {
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 1) return;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const nextT = minT + ratio * span;
+        this._jumpToTimelineT(nextT, { debounce });
+      };
+
+      track.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".swimlane-event-dot")) return;
+        if (this.state.playing) this.setPlaying(false);
+        e.preventDefault();
+        track.setPointerCapture?.(e.pointerId);
+        scrubFromPointer(e.clientX, true);
+        const onMove = (me) => scrubFromPointer(me.clientX, true);
+        const onUp = (ue) => {
+          track.removeEventListener("pointermove", onMove);
+          track.removeEventListener("pointerup", onUp);
+          track.removeEventListener("pointercancel", onUp);
+          scrubFromPointer(ue.clientX, false);
+        };
+        track.addEventListener("pointermove", onMove);
+        track.addEventListener("pointerup", onUp);
+        track.addEventListener("pointercancel", onUp);
+      });
+
+      const thEvents = byTheater.get(thKey) || [];
+      for (const ev of thEvents) {
+        const pct = Math.min(98.8, Math.max(1.2, ((ev.t - minT) / span) * 100));
+        const clockFmt = clockConfig ? formatStoryClock(ev.t, clockConfig, getLang()) : null;
+        const evTimeLabel = clockFmt ? clockFmt.mainText : `t = ${fmtNum(ev.t)}`;
+
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "swimlane-event-dot";
+        dot.dataset.eventT = String(ev.t);
+        dot.dataset.eventId = String(ev.id || "");
+        if (clockFmt?.phaseTone) dot.dataset.tone = clockFmt.phaseTone;
+        dot.style.left = `${pct}%`;
+        dot.setAttribute("aria-label", `${evTimeLabel} ${ev.label}`);
+
+        const showTooltip = () => {
+          const tip = this.dom.swimlaneTooltip;
+          if (!tip || !panel) return;
+          tip.innerHTML = `<span class="swimlane-tip-time">${escHtml(evTimeLabel)}</span><span class="swimlane-tip-title">${escHtml(ev.label)}</span>`;
+          tip.classList.remove("hidden");
+          const panelRect = panel.getBoundingClientRect();
+          const dotRect = dot.getBoundingClientRect();
+          const tipRect = tip.getBoundingClientRect();
+          let leftPx = dotRect.left + dotRect.width * 0.5 - panelRect.left;
+          const halfW = tipRect.width * 0.5;
+          leftPx = Math.max(halfW + 8, Math.min(panelRect.width - halfW - 8, leftPx));
+          const topPx = dotRect.top - panelRect.top - tipRect.height - 8;
+          tip.style.left = `${leftPx.toFixed(1)}px`;
+          tip.style.top = `${topPx.toFixed(1)}px`;
+        };
+
+        dot.addEventListener("mouseenter", showTooltip);
+        dot.addEventListener("focus", showTooltip);
+        dot.addEventListener("mouseleave", hideTooltip);
+        dot.addEventListener("blur", hideTooltip);
+
+        dot.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          hideTooltip();
+          if (this.state.playing) this.setPlaying(false);
+          this.state.selectedEvent = ev;
+          this._jumpToTimelineT(ev.t, { debounce: false });
+          if (ev.scope_entity_id) {
+            this.engine.focusEntity(ev.scope_entity_id);
+          } else if (thCamera && typeof thCamera === "object") {
+            this.engine.flyToGeoPreset(thCamera);
+          }
+        });
+
+        track.appendChild(dot);
+      }
+
+      row.appendChild(track);
+      rowsEl.appendChild(row);
+    }
+
+    this._updateSwimlanePlayhead();
+    requestAnimationFrame(() => this._updateSwimlanePlayhead());
+  }
+
+  _updateSwimlanePlayhead() {
+    if (!Array.isArray(this.state.theaters) || this.state.theaters.length === 0) return;
+    const [minT, maxT] = Array.isArray(this.state._swimlaneBounds) ? this.state._swimlaneBounds : [0, 10];
+    const span = Math.max(0.001, maxT - minT);
+    const ratio = Math.max(0, Math.min(1, ((Number(this.state.t) || 0) - minT) / span));
+
+    const playhead = this.dom.swimlanePlayhead;
+    const panel = this.dom.swimlanePanel;
+    const firstTrack = this.dom.swimlaneRows?.querySelector(".swimlane-track");
+    if (playhead && panel && firstTrack) {
+      const panelRect = panel.getBoundingClientRect();
+      const trackRect = firstTrack.getBoundingClientRect();
+      if (trackRect.width > 1) {
+        const x = trackRect.left - panelRect.left + ratio * trackRect.width;
+        playhead.style.left = `${x.toFixed(1)}px`;
+      } else {
+        playhead.style.left = `calc(116px + (100% - 116px) * ${ratio.toFixed(6)})`;
+      }
+      playhead.classList.remove("hidden");
+    }
+
+    // Highlight dots near current t and find nearest event for live header readout
+    const curT = Number(this.state.t) || 0;
+    const nearTol = Math.max(0.18, span * 0.032);
+    const events = Array.isArray(this.state._timelineEvents) ? this.state._timelineEvents : [];
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const ev of events) {
+      const d = Math.abs(ev.t - curT);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = ev;
+      }
+    }
+
+    const selId = this.state.selectedEvent?.id ? String(this.state.selectedEvent.id) : null;
+    this.dom.swimlaneRows?.querySelectorAll(".swimlane-event-dot").forEach((dot) => {
+      const dt = Math.abs(Number(dot.dataset.eventT) - curT);
+      const isSelected = Boolean(selId && dot.dataset.eventId === selId && dt <= nearTol * 1.5);
+      dot.classList.toggle("is-near", dt <= nearTol);
+      dot.classList.toggle("is-active", isSelected || (nearest && String(nearest.id) === dot.dataset.eventId && dt <= nearTol));
+    });
+
+    const readoutEl = this.dom.dockActiveEvent;
+    if (readoutEl) {
+      const activeEv = nearest && nearestDist <= Math.max(0.6, span * 0.12) ? nearest : nearest;
+      if (activeEv) {
+        readoutEl.textContent = activeEv.label;
+        readoutEl.title = activeEv.label;
+      } else {
+        readoutEl.textContent = t("dock.swimlane.noEvent");
+        readoutEl.title = "";
+      }
+    }
+  }
+
+  _syncDockCapabilitiesUI(scene) {
+    const caps = this._resolveSceneMetaParam(scene, "dock_capabilities");
+    const mapping = [
+      ["w_phase", this.dom.wPhaseGroup],
+      ["sun_angle", this.dom.sunAngleGroup],
+      ["augur_lens", this.dom.btnAugurLens],
+      ["augur_view", this.dom.btnAugurView],
+      ["wheel_tower", this.dom.btnWheelTower],
+      ["tonal_audio", this.dom.btnTonalAudio],
+    ];
+    const hasCaps = Boolean(caps && typeof caps === "object");
+    for (const [key, el] of mapping) {
+      if (!el) continue;
+      const shouldHide = hasCaps && caps[key] === false;
+      el.classList.toggle("hidden", shouldHide);
+    }
+  }
+
+  _syncTacticalLayersUI(scene) {
+    const isMinimal = Boolean(this.state.minimalHud);
+    this.dom.hudDisplayLayersSection?.classList.toggle("hidden", isMinimal);
+    this.dom.hudNavToolsSection?.classList.toggle("hidden", isMinimal);
+    this.dom.hudSceneStatusSection?.classList.toggle("hidden", isMinimal);
+    this.dom.hudBasemapSection?.classList.toggle("hidden", !isMinimal);
+    if (isMinimal) {
+      if (this.state._basemapInitializedForSandbox !== this.state.sandboxId) {
+        this.state._basemapInitializedForSandbox = this.state.sandboxId;
+        const defaultImagery = this._resolveSceneMetaParam(scene, "default_imagery");
+        if (defaultImagery === "osm" || defaultImagery === "offline") {
+          this.state.backdropImageryMode = defaultImagery;
+        }
+      }
+      this._syncBasemapButtonsUI();
+    }
+
+    const hiddenDefaults = this._resolveSceneMetaParam(scene, "hidden_default_layers");
+    const hiddenSet = new Set(
+      Array.isArray(hiddenDefaults) ? hiddenDefaults.map((k) => String(k)) : []
+    );
+    for (const btn of this.dom.layerButtons || []) {
+      const key = btn.dataset.layer;
+      if (!key) continue;
+      btn.classList.toggle("hidden", hiddenSet.has(key));
+    }
+
+    const section = this.dom.hudTacticalLayersSection;
+    const bar = this.dom.tacticalLayersBar;
+    if (!section || !bar) return;
+
+    const tacticalLayers = this._resolveSceneMetaParam(scene, "tactical_layers");
+    if (!Array.isArray(tacticalLayers) || tacticalLayers.length === 0) {
+      section.classList.add("hidden");
+      bar.innerHTML = "";
+      return;
+    }
+
+    section.classList.remove("hidden");
+    const lang = getLang();
+    bar.innerHTML = "";
+
+    for (const layer of tacticalLayers) {
+      if (!layer || !layer.id) continue;
+      const key = String(layer.id);
+      if (!(key in this.state.tacticalLayers)) {
+        this.state.tacticalLayers[key] = layer.default_on !== false;
+      }
+      const isOn = Boolean(this.state.tacticalLayers[key]);
+      const label =
+        lang === "en"
+          ? layer.label_en || layer.label || key
+          : layer.label || layer.label_en || key;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `layer-toggle-btn tactical-layer-btn ${isOn ? "active" : ""}`;
+      btn.dataset.tacticalLayer = key;
+      btn.setAttribute("aria-pressed", isOn ? "true" : "false");
+      btn.title = label;
+
+      const dot = document.createElement("span");
+      dot.className = "layer-dot";
+      if (layer.color) dot.style.background = String(layer.color);
+      btn.appendChild(dot);
+
+      const lbl = document.createElement("span");
+      lbl.className = "layer-btn-label";
+      lbl.textContent = label;
+      btn.appendChild(lbl);
+
+      btn.addEventListener("click", () => {
+        const nextOn = !this.state.tacticalLayers[key];
+        this.state.tacticalLayers[key] = nextOn;
+        btn.classList.toggle("active", nextOn);
+        btn.setAttribute("aria-pressed", nextOn ? "true" : "false");
+        this.engine._backdropInstance?.setOverlayVisibility?.(key, nextOn);
+      });
+      bar.appendChild(btn);
+    }
+  }
+
+  _syncPovPillUI(scene) {
+    const pill = this.dom.hudPovPill;
+    if (!pill) return;
+    const obsId = this.state.observerId || "omniscient";
+    const isOmniscient = obsId === "omniscient";
+    const observers = Array.isArray(scene?.observers) ? scene.observers : [];
+
+    if (isOmniscient) {
+      const prevId = this.state.lastNonOmniscientObserverId;
+      const prevObs = prevId ? observers.find((o) => o && (o.id === prevId || o.observer_id === prevId)) : null;
+      if (!prevId || !prevObs) {
+        pill.classList.add("hidden");
+        return;
+      }
+      pill.classList.remove("hidden");
+      pill.classList.add("is-omniscient-compare");
+      if (this.dom.hudPovLabel) {
+        this.dom.hudPovLabel.textContent = t("hud.pov.omniscientActive");
+      }
+      if (this.dom.hudPovMetrics) {
+        this.dom.hudPovMetrics.textContent = "";
+        this.dom.hudPovMetrics.classList.add("hidden");
+      }
+      if (this.dom.btnPovCompareToggle) {
+        this.dom.btnPovCompareToggle.textContent = t("hud.pov.returnToPov", {
+          name: this._formatObserverLabel(prevObs),
+        });
+      }
+      return;
+    }
+
+    this.state.lastNonOmniscientObserverId = obsId;
+    pill.classList.remove("hidden", "is-omniscient-compare");
+    const activeObs = this._resolveActiveObserverRecord();
+    const obsName = activeObs ? this._formatObserverLabel(activeObs) : obsId;
+
+    const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+    let redactedCount = 0;
+    let distortedCount = 0;
+    for (const n of nodes) {
+      const of = n?.observed_form;
+      if (of?.redacted || n?.redacted) {
+        redactedCount += 1;
+      } else if (
+        of &&
+        (of.label_override ||
+          of.distorted ||
+          of.applied_morphism_id ||
+          (of.fidelity && of.fidelity !== "exact" && of.fidelity !== "full"))
+      ) {
+        distortedCount += 1;
+      }
+    }
+
+    if (this.dom.hudPovLabel) {
+      this.dom.hudPovLabel.textContent = obsName;
+    }
+    if (this.dom.hudPovMetrics) {
+      const hasNonZeroMetrics = redactedCount > 0 || distortedCount > 0;
+      if (this.state.minimalHud && !hasNonZeroMetrics) {
+        this.dom.hudPovMetrics.textContent = "";
+        this.dom.hudPovMetrics.classList.add("hidden");
+      } else {
+        this.dom.hudPovMetrics.textContent = t("hud.pov.metrics", {
+          redacted: redactedCount,
+          distorted: distortedCount,
+        });
+        this.dom.hudPovMetrics.classList.remove("hidden");
+      }
+    }
+    if (this.dom.btnPovCompareToggle) {
+      this.dom.btnPovCompareToggle.textContent = t("hud.pov.compareOmniscient");
+    }
+  }
+
+  _renderPhaseRibbon(clockConfig, minT, maxT) {
+    const ribbon = this.dom.timelinePhaseRibbon;
+    if (!ribbon) return;
+    const phases = Array.isArray(clockConfig?.phases) ? clockConfig.phases : [];
+    if (phases.length === 0 || this.state.axisMode !== "world_time") {
+      ribbon.classList.add("hidden");
+      ribbon.innerHTML = "";
+      return;
+    }
+
+    const span = Math.max(0.001, maxT - minT);
+    const isEn = getLang() === "en";
+    ribbon.classList.remove("hidden");
+    ribbon.innerHTML = "";
+
+    phases.forEach((p, idx) => {
+      const pStart = Number(p.t_start);
+      const pEnd = Number(p.t_end);
+      if (!Number.isFinite(pStart) || !Number.isFinite(pEnd) || pEnd <= minT || pStart >= maxT) return;
+      const clampedStart = Math.max(minT, pStart);
+      const clampedEnd = Math.min(maxT, pEnd);
+      const leftPct = ((clampedStart - minT) / span) * 100;
+      const widthPct = Math.max(1.5, ((clampedEnd - clampedStart) / span) * 100);
+      const label = (isEn ? p.label_en || p.label : p.label || p.label_en) || p.id || "";
+      const isLast = idx === phases.length - 1;
+      const isActive =
+        this.state.t >= pStart - 1e-6 && (this.state.t < pEnd || (isLast && this.state.t <= pEnd + 1e-6));
+
+      const seg = document.createElement("button");
+      seg.type = "button";
+      seg.className = `phase-segment ${isActive ? "is-active" : ""}`;
+      seg.dataset.phaseId = String(p.id || idx);
+      seg.dataset.tone = String(p.tone || "neutral");
+      seg.style.left = `${leftPct}%`;
+      seg.style.width = `${widthPct}%`;
+      seg.title = `${label} (${fmtNum(pStart)} – ${fmtNum(pEnd)})`;
+      seg.setAttribute("aria-label", seg.title);
+      seg.addEventListener("click", () => {
+        if (this._scrubOriginT === null) {
+          this._scrubOriginT = this.state.t;
+          this.state.prevT = this._scrubOriginT;
+        }
+        this.state.t = pStart;
+        if (this.dom.timeScrubber) {
+          this.dom.timeScrubber.value = String(Math.min(maxT, Math.max(minT, pStart)));
+        }
+        this._updateTimeReadout();
+        this._updateLoomPlayhead();
+        this.engine.setSimulationContext({ t: pStart });
+        this.refreshCurrentView({ fitCamera: false });
+      });
+      ribbon.appendChild(seg);
+    });
+  }
+
+  async selectEvent(ev) {
+    if (!ev) return;
+    const tVal = Number(ev.t ?? ev.occurred_at);
+    if (!Number.isFinite(tVal)) return;
+
+    this.state.selectedEvent = ev;
+    if (this._scrubOriginT === null) {
+      this._scrubOriginT = this.state.t;
+      this.state.prevT = this._scrubOriginT;
+    }
+    this.state.t = tVal;
+    const [minT, maxT] = this._getEffectiveTimeBounds(this.state.sceneData);
+    if (this.dom.timeScrubber) {
+      this.dom.timeScrubber.value = String(Math.min(maxT, Math.max(minT, tVal)));
+    }
+    this._updateTimeReadout();
+    this._updateLoomPlayhead();
+    this.engine.setSimulationContext({ t: tVal });
+
+    if (this.state.workbenchCollapsed) {
+      this.setWorkbenchCollapsed(false);
+    }
+    this.workbench.setActiveTab("inspect");
+
+    await this.refreshCurrentView({ fitCamera: false });
+
+    const matchedScene = (this.state.scenes || []).find((sc) =>
+      Array.isArray(sc.event_ids) && sc.event_ids.includes(ev.event_id)
+    );
+    if (matchedScene) {
+      this.enterSeamlessScene(matchedScene.scene_id, { beatIndex: 0 });
+      return;
+    }
+    const scopeEid = ev.scope_entity_id || null;
+    if (scopeEid) {
+      await this.selectEntity(scopeEid, { focus: true });
+    } else {
+      this._renderInspectPanel(false);
+    }
+  }
+
+  stepEvent(direction = 1) {
+    const events = Array.isArray(this.state._timelineEvents) ? this.state._timelineEvents : [];
+    if (events.length === 0) {
+      this.showToast(t("toast.noAdjacentEvent"), "info");
+      return;
+    }
+    const sorted = [...events].sort((a, b) => a.t - b.t);
+    const curT = Number(this.state.t) || 0;
+    const eps = 1e-4;
+    let target = null;
+    if (direction > 0) {
+      target = sorted.find((ev) => ev.t > curT + eps) || null;
+    } else {
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        if (sorted[i].t < curT - eps) {
+          target = sorted[i];
+          break;
+        }
+      }
+    }
+    if (!target) {
+      this.showToast(t("toast.noAdjacentEvent"), "info");
+      return;
+    }
+    this.selectEvent(target);
   }
 
   _renderEventTicks(scene, minT, maxT) {
@@ -2325,22 +4403,38 @@ class WorldSandboxApp {
       if (!ev || ev.occurred_at === null || ev.occurred_at === undefined) return;
       const tVal = Number(ev.occurred_at);
       if (!Number.isFinite(tVal)) return;
-      if (ev.branch_id && this.state.branchId && ev.branch_id !== this.state.branchId && ev.branch_id !== "main") {
-        return;
+      const curBranch = this.state.branchId || "main";
+      const evBranch = ev.branch_id || "main";
+      if (evBranch !== curBranch) {
+        if (evBranch !== "main") return;
+        const curBranchObj = (this.state.branches || []).find((b) => b.branch_id === curBranch);
+        const forkAt = curBranchObj && curBranchObj.fork_at_time !== null && curBranchObj.fork_at_time !== undefined
+          ? Number(curBranchObj.fork_at_time)
+          : NaN;
+        if (Number.isFinite(forkAt) && tVal > forkAt + 1e-6) return;
       }
       const key = String(ev.event_id || `${ev.label || ""}@${tVal}`);
       if (seen.has(key)) return;
       seen.add(key);
       merged.push({
         id: key,
+        event_id: ev.event_id || key,
         label: ev.label || ev.event_id || `t=${fmtNum(tVal)}`,
         t: tVal,
+        occurred_at: tVal,
+        scope_entity_id: ev.scope_entity_id || null,
+        description: ev.description || ev.summary || "",
+        chapter_refs: ev.chapter_refs || ev.attrs?.chapter_refs || ev.metadata?.chapter_refs || [],
+        participants: ev.participants || ev.entity_ids || [],
+        attrs: ev.attrs || null,
+        metadata: ev.metadata || null,
         isActive: activeIds.has(String(ev.event_id || ev.label || "")) || Math.abs(tVal - this.state.t) <= 0.05,
       });
     };
 
     activeEvents.forEach(pushEvent);
     snapEvents.forEach(pushEvent);
+    this.state._timelineEvents = merged;
 
     if (merged.length === 0) {
       container.classList.add("empty");
@@ -2349,24 +4443,22 @@ class WorldSandboxApp {
     container.classList.remove("empty");
 
     const span = Math.max(0.001, maxT - minT);
+    const clockConfig = resolveTimelineClockConfig(scene, this.state.sandboxMetadata, this.state.branchId);
+    const lang = getLang();
     for (const ev of merged) {
+      if (ev.t < minT - 0.001 || ev.t > maxT + 0.001) continue;
       const pct = Math.min(98, Math.max(2, ((ev.t - minT) / span) * 100));
       const dot = document.createElement("button");
       dot.type = "button";
       dot.className = `event-tick-dot ${ev.isActive ? "is-active" : ""}`;
       dot.style.left = `${pct}%`;
-      dot.title = `${ev.label} (t = ${fmtNum(ev.t)})`;
+      const clockFmt = clockConfig ? formatStoryClock(ev.t, clockConfig, lang) : null;
+      dot.title = clockFmt
+        ? `${ev.label} (${clockFmt.mainText} · t = ${fmtNum(ev.t)})`
+        : `${ev.label} (t = ${fmtNum(ev.t)})`;
       dot.setAttribute("aria-label", dot.title);
       dot.addEventListener("click", () => {
-        if (this._scrubOriginT === null) {
-          this._scrubOriginT = this.state.t;
-          this.state.prevT = this._scrubOriginT;
-        }
-        this.state.t = ev.t;
-        if (this.dom.timeScrubber) this.dom.timeScrubber.value = String(ev.t);
-        this._updateTimeReadout();
-        this.engine.setSimulationContext({ t: ev.t });
-        this.refreshCurrentView({ fitCamera: false });
+        this.selectEvent(ev);
       });
       container.appendChild(dot);
     }
@@ -2716,13 +4808,67 @@ class WorldSandboxApp {
   }
 
   _updateTimeReadout() {
-    const prefix =
-      this.state.axisMode === "sequence_order"
-        ? getLang() === "zh"
-          ? "序 = "
-          : "ord = "
-        : "t = ";
-    this.dom.timeReadout.textContent = `${prefix}${fmtNum(this.state.t)}`;
+    const clockConfig =
+      this.state.axisMode === "world_time"
+        ? resolveTimelineClockConfig(this.state.sceneData, this.state.sandboxMetadata, this.state.branchId)
+        : null;
+    const formatted = clockConfig ? formatStoryClock(this.state.t, clockConfig, getLang()) : null;
+
+    const mainEl = this.dom.timeClockMain || this.dom.timeReadout;
+    const badgeEl = this.dom.timePhaseBadge;
+    const subEl = this.dom.timeRawSub;
+
+    if (formatted) {
+      this.dom.timeReadout?.classList.add("has-story-clock");
+      if (mainEl) mainEl.textContent = formatted.mainText;
+      if (badgeEl) {
+        if (formatted.phaseLabel) {
+          badgeEl.textContent = formatted.phaseLabel;
+          badgeEl.dataset.tone = formatted.phaseTone || "neutral";
+          badgeEl.classList.remove("hidden");
+        } else {
+          badgeEl.textContent = "";
+          badgeEl.classList.add("hidden");
+        }
+      }
+      if (subEl) {
+        if (formatted.rawSub && !this.state.minimalHud) {
+          subEl.textContent = formatted.rawSub;
+          subEl.classList.remove("hidden");
+        } else {
+          subEl.textContent = "";
+          subEl.classList.add("hidden");
+        }
+      }
+      if (this.dom.timelinePhaseRibbon) {
+        this.dom.timelinePhaseRibbon.querySelectorAll(".phase-segment").forEach((seg) => {
+          seg.classList.toggle("is-active", Boolean(formatted.phaseId && seg.dataset.phaseId === String(formatted.phaseId)));
+        });
+      }
+      if (this.dom.topbarPhaseRail) {
+        this.dom.topbarPhaseRail.querySelectorAll(".topbar-phase-btn").forEach((btn) => {
+          btn.classList.toggle("is-active", Boolean(formatted.phaseId && btn.dataset.phaseId === String(formatted.phaseId)));
+        });
+      }
+    } else {
+      this.dom.timeReadout?.classList.remove("has-story-clock");
+      const prefix =
+        this.state.axisMode === "sequence_order"
+          ? getLang() === "zh"
+            ? "序 = "
+            : "ord = "
+          : "t = ";
+      if (mainEl) mainEl.textContent = `${prefix}${fmtNum(this.state.t)}`;
+      if (badgeEl) {
+        badgeEl.textContent = "";
+        badgeEl.classList.add("hidden");
+      }
+      if (subEl) {
+        subEl.textContent = "";
+        subEl.classList.add("hidden");
+      }
+    }
+    this._updateSwimlanePlayhead();
   }
 
   _renderSandboxSelect() {
@@ -3024,6 +5170,8 @@ class WorldSandboxApp {
       fractalResult: this.state.fractalResult,
       registries: this.state.registries,
       loading,
+      selectedEvent: this.state.selectedEvent,
+      snapshotEvents: this.state.snapshotEvents,
     });
   }
 
@@ -3388,9 +5536,12 @@ class WorldSandboxApp {
   }
 
   _syncObserverPerspective({ showToast = false } = {}) {
+    const obsId = this.state.observerId || "omniscient";
     const activeObserver = this._resolveActiveObserverRecord();
     const mode = resolveObserverPerspectiveMode(activeObserver);
+    this.engine.setObserver?.(obsId);
     this.engine.setObserverPerspective?.(mode, activeObserver);
+    this._syncScenePovBadge();
     if (showToast) {
       const obsLabel = activeObserver?.name || activeObserver?.id || this.state.observerId || "omniscient";
       const isEn = getLang() === "en";
@@ -3852,9 +6003,7 @@ class WorldSandboxApp {
   }
 
   _applySeamlessLandingCamera(seamless) {
-    const presets = Array.isArray(this.state.sceneData?.camera_presets)
-      ? this.state.sceneData.camera_presets
-      : [];
+    const presets = this._resolveCameraPresets(this.state.sceneData);
     const primaryPreset = presets.find(
       (p) => Array.isArray(p?.position) && p.position.length >= 3 && Array.isArray(p?.target) && p.target.length >= 3
     );
@@ -4095,6 +6244,10 @@ class WorldSandboxApp {
 
   _syncCognitiveHud(forceShow = false) {
     if (!this.dom.cognitiveHud || !this.engine?.getCognitiveState) return;
+    if (this.state.minimalHud) {
+      this.dom.cognitiveHud.classList.add("hidden");
+      return;
+    }
     const st = this.engine.getCognitiveState();
     const unfW = this.engine._backdropInstance?.getUnfilteredWeight?.() || 0;
     const memEnergy = st.opticalMemory?.memoryEnergy || 0;

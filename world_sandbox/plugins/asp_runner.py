@@ -249,6 +249,19 @@ def snapshot_to_asp_facts(
                 str(ent.get("predication_policy") or "normal"),
             )
         )
+        attrs = ent.get("attrs") or {}
+        geo = attrs.get("geo") if isinstance(attrs, dict) else None
+        if isinstance(geo, dict) and geo.get("lat") is not None and geo.get("lon") is not None:
+            lines.append(
+                asp_fact(
+                    "geo_pos",
+                    eid,
+                    asp_int(geo.get("lat"), scale=1000),
+                    asp_int(geo.get("lon"), scale=1000),
+                    asp_int(geo.get("alt_m", 0.0), scale=1),
+                )
+            )
+        lines.append(asp_fact("entity_plane", eid, str(ent.get("plane_id") or "objective")))
 
     for cap in snapshot.get("capabilities") or []:
         if not isinstance(cap, dict):
@@ -289,7 +302,20 @@ def snapshot_to_asp_facts(
         cid = anchor.get("container_id")
         if eid and cid:
             vf = asp_int(anchor.get("valid_from", 0.0), scale=1000) if anchor.get("valid_from") is not None else 0
+            vt = asp_int(anchor.get("valid_to"), scale=1000) if anchor.get("valid_to") is not None else 999999999
             lines.append(asp_fact("located_in", eid, str(cid), vf))
+            lines.append(asp_fact("located_in_interval", eid, str(cid), vf, vt))
+            lines.append(
+                asp_fact(
+                    "anchor_meta",
+                    str(anchor.get("anchor_id") or ""),
+                    eid,
+                    str(cid),
+                    int(anchor.get("stratum") or 0),
+                    str(anchor.get("precision_mode") or "exact"),
+                    str(anchor.get("plane_id") or "objective"),
+                )
+            )
 
     for st in snapshot.get("states") or []:
         if not isinstance(st, dict):
@@ -302,7 +328,9 @@ def snapshot_to_asp_facts(
         mid = str(st.get("machine_id") or "")
         if eid and mid:
             vf = asp_int(st.get("valid_from", 0.0), scale=1000) if st.get("valid_from") is not None else 0
+            vt = asp_int(st.get("valid_to"), scale=1000) if st.get("valid_to") is not None else 999999999
             lines.append(asp_fact("entity_state", eid, mid, str(st.get("value")), vf))
+            lines.append(asp_fact("entity_state_interval", eid, mid, str(st.get("value")), vf, vt))
 
     for edge in snapshot.get("edges") or []:
         if not isinstance(edge, dict):
@@ -325,6 +353,30 @@ def snapshot_to_asp_facts(
                 str(edge.get("status") or "open"),
             )
         )
+        ef = asp_int(edge.get("valid_from", 0.0), scale=1000) if edge.get("valid_from") is not None else 0
+        et = asp_int(edge.get("valid_to"), scale=1000) if edge.get("valid_to") is not None else 999999999
+        lines.append(
+            asp_fact(
+                "relation_edge_interval",
+                str(edge.get("edge_id") or ""),
+                str(edge.get("projection") or "relation"),
+                src,
+                dst,
+                ef,
+                et,
+            )
+        )
+        emeta = edge.get("metadata") if isinstance(edge.get("metadata"), dict) else {}
+        lines.append(
+            asp_fact(
+                "edge_meta",
+                str(edge.get("edge_id") or ""),
+                str(edge.get("cause_role") or emeta.get("cause_role") or ""),
+                str(edge.get("explanatory_role") or emeta.get("explanatory_role") or ""),
+                str(edge.get("plane_id") or "objective"),
+                str(edge.get("modality") or emeta.get("modality") or "actual"),
+            )
+        )
 
     for claim in snapshot.get("claims") or []:
         if not isinstance(claim, dict):
@@ -341,6 +393,25 @@ def snapshot_to_asp_facts(
                 str(claim.get("predicate") or ""),
                 str(claim.get("value")),
                 str(claim.get("truth_value") or "true"),
+            )
+        )
+        cf = asp_int(claim.get("valid_from", 0.0), scale=1000) if claim.get("valid_from") is not None else 0
+        ct = asp_int(claim.get("valid_to"), scale=1000) if claim.get("valid_to") is not None else 999999999
+        lines.append(
+            asp_fact(
+                "claim_meta",
+                str(claim.get("claim_id") or ""),
+                str(claim.get("source_id") or ""),
+                cf,
+                ct,
+            )
+        )
+        lines.append(
+            asp_fact(
+                "claim_modality",
+                str(claim.get("claim_id") or ""),
+                str(claim.get("modality") or "actual"),
+                str(claim.get("plane_id") or "objective"),
             )
         )
 
@@ -374,6 +445,132 @@ def snapshot_to_asp_facts(
                     members = []
                 for member_id in members:
                     lines.append(asp_fact("hyperedge_role", hid, rname, member_id))
+
+    for ev in snapshot.get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        if not _matches_branch_rev(
+            ev,
+            branch_id=branch_id,
+            revision_id=revision_id,
+            branch_ancestors=b_anc,
+            revision_ancestors=r_anc,
+        ):
+            continue
+        ev_id = str(ev.get("event_id") or "")
+        if not ev_id:
+            continue
+        t0_raw = ev.get("occurred_at")
+        t1_raw = ev.get("occurred_end") if ev.get("occurred_end") is not None else t0_raw
+        if t is not None and t0_raw is not None:
+            t0_f = float(t0_raw)
+            t1_f = float(t1_raw) if t1_raw is not None else t0_f
+            if not is_active_at(t0_f, t1_f, t, inclusive_end=True):
+                continue
+        scope_id = str(ev.get("scope_entity_id") or "")
+        t0_ms = asp_int(t0_raw, scale=1000) if t0_raw is not None else 0
+        t1_ms = asp_int(t1_raw, scale=1000) if t1_raw is not None else t0_ms
+        lines.append(asp_fact("event_span", ev_id, scope_id, t0_ms, t1_ms))
+        for part_id in ev.get("participant_ids") or []:
+            if part_id is not None and str(part_id):
+                lines.append(asp_fact("event_participant", ev_id, str(part_id)))
+        ev_pt = ev.get("proper_time")
+        ev_pt_ms = asp_int(ev_pt, scale=1000) if ev_pt is not None else -1
+        lines.append(
+            asp_fact(
+                "event_meta",
+                ev_id,
+                str(ev.get("plane_id") or "objective"),
+                str(ev.get("modality") or "actual"),
+                ev_pt_ms,
+            )
+        )
+
+    for tr in snapshot.get("temporal_regimes") or []:
+        if not isinstance(tr, dict):
+            continue
+        if not _matches_branch_rev(tr, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        did = str(tr.get("domain_id") or "")
+        if did:
+            lines.append(
+                asp_fact(
+                    "temporal_regime",
+                    did,
+                    str(tr.get("regime") or "linear"),
+                    asp_int(tr.get("time_dilation_rate", 1.0), scale=1000),
+                )
+            )
+
+    for stc in snapshot.get("stances") or []:
+        if not isinstance(stc, dict):
+            continue
+        if not _matches_branch_rev(stc, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        if not _in_time(stc, t):
+            continue
+        sid = str(stc.get("stance_id") or "")
+        obs = str(stc.get("observer_id") or "")
+        tgt = str(stc.get("target_id") or stc.get("claim_id") or stc.get("subject_id") or "")
+        if obs and tgt:
+            lines.append(asp_fact("epistemic_stance", sid, obs, tgt, str(stc.get("stance") or "believe")))
+
+    for rm in snapshot.get("redactions") or []:
+        if not isinstance(rm, dict):
+            continue
+        if not _matches_branch_rev(rm, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        if not _in_time(rm, t):
+            continue
+        mid = str(rm.get("mask_id") or "")
+        tgt = str(rm.get("target_id") or "")
+        if tgt:
+            lines.append(asp_fact("redaction_mask", mid, tgt, str(rm.get("mask_mode") or "redact")))
+
+    for sc in snapshot.get("scars") or []:
+        if not isinstance(sc, dict):
+            continue
+        if not _matches_branch_rev(sc, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        sid = str(sc.get("scar_id") or "")
+        obs = str(sc.get("observer_id") or "")
+        frev = str(sc.get("from_revision_id") or "")
+        subj = str(sc.get("subject_id") or "")
+        if obs:
+            lines.append(asp_fact("residual_scar", sid, obs, frev, subj))
+
+    for mp in snapshot.get("morphisms") or []:
+        if not isinstance(mp, dict):
+            continue
+        if not _matches_branch_rev(mp, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        if not _in_time(mp, t):
+            continue
+        mpid = str(mp.get("morphism_id") or "")
+        src = str(mp.get("source_id") or "")
+        tgt = str(mp.get("target_id") or mp.get("target_observer_class") or "")
+        if src:
+            lines.append(
+                asp_fact(
+                    "morphism_fact",
+                    mpid,
+                    src,
+                    tgt,
+                    str(mp.get("kind") or "morphism"),
+                    str(mp.get("fidelity") or "lossy"),
+                )
+            )
+
+    for ln in snapshot.get("lineages") or []:
+        if not isinstance(ln, dict):
+            continue
+        if not _matches_branch_rev(ln, branch_id=branch_id, revision_id=revision_id, branch_ancestors=b_anc, revision_ancestors=r_anc):
+            continue
+        lid = str(ln.get("lineage_id") or "")
+        src = str(ln.get("source_id") or ln.get("parent_id") or "")
+        tgt = str(ln.get("target_id") or ln.get("child_id") or "")
+        if src and tgt:
+            lines.append(asp_fact("lineage_fact", lid, str(ln.get("relation_kind") or ln.get("kind") or "derived_from"), src, tgt))
 
     return "\n".join(lines) + ("\n" if lines else "")
 

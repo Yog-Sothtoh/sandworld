@@ -306,6 +306,85 @@ class WorldSandboxSDK:
         snap = self.get_snapshot(sandbox_id)
         return copy.deepcopy(dict(snap.get("registries") or {}))
 
+    def retire_record(
+        self,
+        sandbox_id: str,
+        kind: str,
+        record_id: str,
+        *,
+        reason: str = "",
+        branch_id: str | None = None,
+        revision_id: str | None = None,
+        force_exempt: bool = False,
+    ) -> dict[str, Any]:
+        """Append-only soft retirement (tombstone) of a record without physical deletion."""
+        payload: dict[str, Any] = {
+            "kind": str(kind),
+            "record_id": str(record_id),
+            "reason": str(reason),
+        }
+        if branch_id is not None:
+            payload["branch_id"] = str(branch_id)
+        if revision_id is not None:
+            payload["revision_id"] = str(revision_id)
+        return self.commit(
+            sandbox_id,
+            [{"command_type": "retire_record", "payload": payload}],
+            force_exempt=force_exempt,
+        )
+
+    @staticmethod
+    def extract_source_ref(record: dict[str, Any]) -> str:
+        """Extract normalized provenance/source_ref across entities, events, claims, and edges."""
+        if not isinstance(record, dict):
+            return ""
+        for container in (record, record.get("attrs"), record.get("metadata")):
+            if isinstance(container, dict):
+                val = container.get("source_ref") or container.get("provenance")
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+                if isinstance(val, list) and val:
+                    return "; ".join(str(x) for x in val if x)
+        return ""
+
+    def query_provenance(
+        self,
+        sandbox_id: str,
+        query: str | None = None,
+        *,
+        kinds: list[str] | tuple[str, ...] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query normalized source_ref provenance across entities, events, claims, and edges."""
+        snap = self.get_snapshot(sandbox_id)
+        target_kinds = list(kinds) if kinds else ["entities", "events", "claims", "edges"]
+        id_fields = {
+            "entities": "entity_id",
+            "events": "event_id",
+            "claims": "claim_id",
+            "edges": "edge_id",
+        }
+        q = str(query or "").strip().lower()
+        out: list[dict[str, Any]] = []
+        for kind in target_kinds:
+            id_key = id_fields.get(kind, "id")
+            for rec in snap.get(kind) or []:
+                if not isinstance(rec, dict):
+                    continue
+                ref = self.extract_source_ref(rec)
+                if not ref:
+                    continue
+                if q and q not in ref.lower() and q not in str(rec.get("name") or rec.get("label") or "").lower():
+                    continue
+                out.append(
+                    {
+                        "kind": kind,
+                        "record_id": str(rec.get(id_key) or ""),
+                        "title": str(rec.get("name") or rec.get("label") or rec.get("predicate") or ""),
+                        "source_ref": ref,
+                    }
+                )
+        return out
+
     def export_sandbox(self, sandbox_id: str) -> dict[str, Any]:
         return self.store.export_sandbox_dict(sandbox_id)
 
@@ -1081,6 +1160,134 @@ class WorldSandboxSDK:
         rec.setdefault("label", rec["event_id"])
         return self._commit_record(sandbox_id, "add_event", rec, force_exempt=force_exempt)
 
+    def upsert_scene(
+        self,
+        sandbox_id: str,
+        scene_id: Any = None,
+        label: str | None = None,
+        *,
+        scene: Any = None,
+        force_exempt: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        if scene is not None:
+            rec = _obj_to_dict(scene)
+        elif isinstance(scene_id, dict) or hasattr(scene_id, "to_dict"):
+            rec = _obj_to_dict(scene_id)
+        else:
+            rec = {}
+            if scene_id is not None:
+                rec["scene_id"] = str(scene_id)
+            if label is not None:
+                rec["label"] = str(label)
+        rec.update(kwargs)
+        rec.setdefault("scene_id", f"scene_{uuid.uuid4().hex[:8]}")
+        rec.setdefault("label", rec["scene_id"])
+        return self._commit_record(sandbox_id, "upsert_scene", rec, force_exempt=force_exempt)
+
+    def list_scenes(
+        self,
+        sandbox_id: str,
+        *,
+        branch_id: str = "main",
+        t: float | None = None,
+        observer_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        snap = self.get_snapshot(sandbox_id)
+        # Collect latest non-tombstoned scenes across all branches (not only main)
+        scene_rows: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in self.store.get_facts(sandbox_id, kind="scenes"):
+            key = (str(row.get("record_id") or ""), str(row.get("branch_id") or "main"))
+            if row.get("tombstone"):
+                scene_rows.pop(key, None)
+            else:
+                fj = row.get("fact")
+                obj = dict(fj) if isinstance(fj, dict) else None
+                if isinstance(obj, dict):
+                    obj.setdefault("branch_id", key[1])
+                    scene_rows[key] = obj
+        raw_scenes = list(scene_rows.values()) if scene_rows else [
+            s for s in (snap.get("scenes") or []) if isinstance(s, dict)
+        ]
+        branches = {b.get("branch_id"): b for b in (snap.get("branches") or []) if isinstance(b, dict)}
+        cur_branch = str(branch_id or "main")
+        branch_obj = branches.get(cur_branch) or {}
+        fork_at = branch_obj.get("fork_at_time")
+        out: list[dict[str, Any]] = []
+        for sc in raw_scenes:
+            sc_branch = str(sc.get("branch_id") or "main")
+            if sc_branch != cur_branch:
+                if cur_branch == "main" or sc_branch != "main":
+                    continue
+                sc_t = sc.get("t_start")
+                if fork_at is not None and sc_t is not None and float(sc_t) > float(fork_at) + 1e-6:
+                    continue
+            item = dict(sc)
+            if observer_id and observer_id != "omniscient":
+                beats = []
+                for b in (item.get("beats") or []):
+                    if not isinstance(b, dict):
+                        continue
+                    vis = b.get("visible_to_observers")
+                    if isinstance(vis, list) and vis and observer_id not in vis:
+                        continue
+                    beats.append(b)
+                item["beats"] = beats
+            if t is not None:
+                t_val = float(t)
+                t_s = item.get("t_start")
+                t_e = item.get("t_end")
+                item["is_active_at_t"] = bool(
+                    (t_s is None or t_val >= float(t_s) - 1e-6)
+                    and (t_e is None or t_val <= float(t_e) + 1e-6)
+                )
+            out.append(item)
+        out.sort(key=lambda s: (float(s.get("t_start") or 0.0), str(s.get("scene_id") or "")))
+        return out
+
+    def get_scene(
+        self,
+        sandbox_id: str,
+        scene_id: str,
+        *,
+        branch_id: str = "main",
+        t: float | None = None,
+        observer_id: str | None = None,
+    ) -> dict[str, Any]:
+        scenes = self.list_scenes(sandbox_id, branch_id=branch_id, t=t, observer_id=observer_id)
+        for sc in scenes:
+            if str(sc.get("scene_id")) == str(scene_id):
+                return sc
+        raise KeyError(f"Scene '{scene_id}' not found in sandbox '{sandbox_id}'")
+
+    def get_event_detail(
+        self,
+        sandbox_id: str,
+        event_id: str,
+        *,
+        branch_id: str = "main",
+        observer_id: str | None = None,
+    ) -> dict[str, Any]:
+        snap = self.get_snapshot(sandbox_id)
+        cur_branch = str(branch_id or "main")
+        matched = None
+        for ev in (snap.get("events") or []):
+            if not isinstance(ev, dict) or str(ev.get("event_id")) != str(event_id):
+                continue
+            if str(ev.get("branch_id") or "main") == cur_branch:
+                matched = dict(ev)
+                break
+            if matched is None:
+                matched = dict(ev)
+        if matched is None:
+            raise KeyError(f"Event '{event_id}' not found in sandbox '{sandbox_id}'")
+        linked_scenes = [
+            sc for sc in self.list_scenes(sandbox_id, branch_id=cur_branch, observer_id=observer_id)
+            if str(event_id) in [str(x) for x in (sc.get("event_ids") or [])]
+        ]
+        matched["scenes"] = linked_scenes
+        return matched
+
     def add_read_event(
         self,
         sandbox_id: str,
@@ -1320,6 +1527,9 @@ class WorldSandboxSDK:
         target_plane_id: str,
         *,
         target_kind: str | None = None,
+        observer_id: str | None = None,
+        cascade_related: bool = True,
+        related_record_ids: list[str] | None = None,
         branch_id: str = "main",
         revision_id: str = "rev_0",
         reason: str = "downgrade_to_plane",
@@ -1331,9 +1541,14 @@ class WorldSandboxSDK:
             "branch_id": str(branch_id),
             "revision_id": str(revision_id),
             "reason": str(reason),
+            "cascade_related": bool(cascade_related),
         }
         if target_kind is not None:
             payload["target_kind"] = str(target_kind)
+        if observer_id is not None:
+            payload["observer_id"] = str(observer_id)
+        if related_record_ids is not None:
+            payload["related_record_ids"] = [str(x) for x in related_record_ids]
         return self.commit(
             sandbox_id,
             [{"command_type": "downgrade_to_plane", "payload": payload}],
@@ -1717,6 +1932,9 @@ class WorldSandboxSDK:
         focus_entity_ids: list[str] | None = None,
         chapter_id: str | None = None,
         target_container_id: str | None = None,
+        query_vector: list[float] | tuple[float, ...] | None = None,
+        vector_model_id: str = "default",
+        vector_top_k: int = 5,
     ) -> dict[str, Any]:
         eff_observer = str(pov_observer_id or observer_id or "omniscient")
         snap = self.get_snapshot(sandbox_id)
@@ -1730,6 +1948,14 @@ class WorldSandboxSDK:
 
         compiler = _optional_import("world_sandbox.writer.brief_compiler", "compile_writing_brief")
         if callable(compiler):
+            vec_hits: list[dict[str, Any]] = []
+            if query_vector is not None:
+                vec_hits = self.search_vectors(
+                    sandbox_id,
+                    query_vector,
+                    model_id=vector_model_id,
+                    top_k=vector_top_k,
+                )
             res = compiler(
                 snap,
                 observer_id=eff_observer,
@@ -1741,6 +1967,7 @@ class WorldSandboxSDK:
                 brief_adapters=adapters,
                 graph_index=graph,
                 target_container_id=target_container_id,
+                vector_hits=vec_hits,
             )
             if isinstance(res, dict):
                 res.setdefault("sandbox_id", sandbox_id)
@@ -2206,3 +2433,145 @@ class WorldSandboxSDK:
             "query_projections": sorted(projections.keys()),
             "visual_metadata": visual_meta,
         }
+
+
+    # ------------------------------------------------------------------
+    # Staging queue & float16 vector search wrappers
+    # ------------------------------------------------------------------
+
+    def stage_commands(
+        self,
+        sandbox_id: str,
+        commands: list[dict[str, Any]],
+        *,
+        reason: str = "",
+        confidence: float | None = None,
+        metadata: dict[str, Any] | None = None,
+        staging_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Park candidate commands in staging for human/high-risk review before canonical commit."""
+        return self.store.add_staging_item(
+            sandbox_id,
+            commands,
+            reason=reason,
+            confidence=confidence,
+            metadata=metadata,
+            staging_id=staging_id,
+        )
+
+    def list_staging(
+        self,
+        sandbox_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List staged command batches for a sandbox."""
+        return self.store.list_staging_items(sandbox_id, status=status, limit=limit)
+
+    def approve_staging(
+        self,
+        sandbox_id: str,
+        staging_id: str,
+        *,
+        resolution_note: str = "approved",
+        force_exempt: bool = False,
+        exemption_proofs: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Approve a staged batch and commit it atomically through the single write gateway."""
+        item = self.store.get_staging_item(sandbox_id, staging_id)
+        if item is None:
+            raise ValueError(f"Staging item '{staging_id}' not found in sandbox '{sandbox_id}'")
+        if item["status"] != "pending":
+            raise ValueError(f"Staging item '{staging_id}' is already '{item['status']}'")
+        res = self.commit(
+            sandbox_id,
+            item["commands"],
+            force_exempt=force_exempt,
+            exemption_proofs=exemption_proofs,
+        )
+        if res.get("committed"):
+            self.store.update_staging_status(
+                sandbox_id,
+                staging_id,
+                "approved",
+                resolution_note=resolution_note,
+            )
+        return {"staging_id": staging_id, "commit_result": res}
+
+    def reject_staging(
+        self,
+        sandbox_id: str,
+        staging_id: str,
+        *,
+        resolution_note: str = "rejected",
+    ) -> bool:
+        """Reject a staged batch without touching canonical facts."""
+        return self.store.update_staging_status(
+            sandbox_id,
+            staging_id,
+            "rejected",
+            resolution_note=resolution_note,
+        )
+
+    def upsert_vector(
+        self,
+        sandbox_id: str,
+        kind: str,
+        record_id: str,
+        vector: list[float] | tuple[float, ...],
+        *,
+        model_id: str = "default",
+    ) -> dict[str, Any]:
+        """Store a float16 embedding vector alongside canonical facts."""
+        return self.store.upsert_vector(sandbox_id, kind, record_id, vector, model_id=model_id)
+
+    def search_vectors(
+        self,
+        sandbox_id: str,
+        query_vector: list[float] | tuple[float, ...],
+        *,
+        model_id: str = "default",
+        kinds: list[str] | None = None,
+        allowed_record_ids: set[str] | list[str] | None = None,
+        top_k: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Run symbol-filtered float16 cosine similarity search (gracefully returns [] if empty)."""
+        return self.store.search_vectors(
+            sandbox_id,
+            query_vector,
+            model_id=model_id,
+            kinds=kinds,
+            allowed_record_ids=allowed_record_ids,
+            top_k=top_k,
+        )
+
+    def evaluate_partial_order(
+        self,
+        sandbox_id: str,
+        *,
+        events: list[dict[str, Any]] | None = None,
+        order_edges: list[dict[str, Any]] | None = None,
+        query_pairs: list[tuple[str, str]] | list[list[str]] | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate causal/temporal partial order (before/after/overlaps/incomparable + cycle check)."""
+        from world_sandbox.kernel.temporal import evaluate_partial_order as _eval_po
+
+        if events is None or order_edges is None:
+            snap = self.get_snapshot(sandbox_id)
+            if events is None:
+                events = [ev for ev in (snap.get("events") or []) if isinstance(ev, dict)]
+            if order_edges is None:
+                order_edges = [
+                    e
+                    for e in (snap.get("edges") or [])
+                    if isinstance(e, dict)
+                    and str(e.get("relation") or e.get("relation_type") or e.get("contract_id") or e.get("kind") or "").lower()
+                    in ("causes", "precedes", "before", "triggers", "causal_precedence", "after", "caused_by", "follows", "same_instant", "simultaneous", "overlaps", "during")
+                ]
+        norm_pairs = (
+            [(str(p[0]), str(p[1])) for p in query_pairs if isinstance(p, (list, tuple)) and len(p) == 2]
+            if query_pairs is not None
+            else None
+        )
+        return _eval_po(events=events, order_edges=order_edges, query_pairs=norm_pairs)

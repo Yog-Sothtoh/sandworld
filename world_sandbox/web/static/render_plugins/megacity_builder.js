@@ -1740,7 +1740,17 @@ export function createRadialMegacity(config = {}) {
 
   function applyCinemaCityShader(mat, { aoFloor = 0.56, aoTop = 26.0, hazeStrength = 0.58 } = {}) {
     if (!mat) return mat;
+    const megaUniforms = {
+      uMegaAoFloor: { value: aoFloor },
+      uMegaAoTop: { value: aoTop },
+      uMegaHazeScale: { value: hazeStrength * 0.38 },
+    };
+    mat.userData.megaCinemaUniforms = megaUniforms;
+    mat.customProgramCacheKey = () => "megacity_cinema_pbr_v2";
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uMegaAoFloor = megaUniforms.uMegaAoFloor;
+      shader.uniforms.uMegaAoTop = megaUniforms.uMegaAoTop;
+      shader.uniforms.uMegaHazeScale = megaUniforms.uMegaHazeScale;
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
@@ -1772,6 +1782,9 @@ vMegaViewDist = -mvPosition.z;`
         .replace(
           "#include <common>",
           `#include <common>
+uniform float uMegaAoFloor;
+uniform float uMegaAoTop;
+uniform float uMegaHazeScale;
 varying float vMegaLocalY;
 varying float vMegaMeshY;
 varying float vMegaViewDist;
@@ -1781,14 +1794,14 @@ varying vec2 vMegaLocalXZ;`
           "#include <dithering_fragment>",
           `// Per-building ground contact AO + street-canyon multi-bounce AO + golden-hour roof sunlight lift
 float groundContactAo = mix(0.44, 1.0, smoothstep(-0.02, 0.36, vMegaMeshY));
-float canyonAo = mix(${aoFloor.toFixed(2)}, 1.0, smoothstep(-3.0, ${aoTop.toFixed(1)}, vMegaLocalY)) * groundContactAo;
-float roofSunLift = smoothstep(${(aoTop * 0.48).toFixed(1)}, ${(aoTop * 1.35).toFixed(1)}, vMegaLocalY);
+float canyonAo = mix(uMegaAoFloor, 1.0, smoothstep(-3.0, uMegaAoTop, vMegaLocalY)) * groundContactAo;
+float roofSunLift = smoothstep(uMegaAoTop * 0.48, uMegaAoTop * 1.35, vMegaLocalY);
 float cityCloudBand = sin(vMegaLocalXZ.x * 0.0042 + vMegaLocalXZ.y * 0.0031) * 0.5 + cos(vMegaLocalXZ.x * 0.0021 - vMegaLocalXZ.y * 0.0053) * 0.5;
 float cityCloudDapple = mix(0.76, 1.14, smoothstep(-0.65, 0.65, cityCloudBand));
 vec3 aoTint = mix(vec3(0.58, 0.76, 0.96), vec3(1.12, 1.05, 0.94), canyonAo);
 gl_FragColor.rgb *= canyonAo * aoTint * mix(vec3(1.0), vec3(1.05, 1.02, 0.95), roofSunLift) * (1.0 + roofSunLift * 0.42) * cityCloudDapple;
 // Lightweight horizon unify haze (kept subtle so scene.fog handles primary Rayleigh depth without double-fogging)
-float megaHaze = clamp(1.0 - exp(-max(vMegaViewDist - 0.90, 0.0) * 0.14), 0.0, 0.36) * ${(hazeStrength * 0.38).toFixed(2)};
+float megaHaze = clamp(1.0 - exp(-max(vMegaViewDist - 0.90, 0.0) * 0.14), 0.0, 0.36) * uMegaHazeScale;
 vec3 megaHazeCol = vec3(0.15, 0.30, 0.39);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, megaHazeCol, megaHaze);
 #include <dithering_fragment>`

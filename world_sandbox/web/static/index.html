@@ -89,7 +89,10 @@
       </select>
     </div>
 
-    <div class="topbar-group topbar-center" aria-hidden="true"></div>
+    <div class="topbar-group topbar-center">
+      <nav class="topbar-branch-switch hidden" id="topbar-branch-switch" aria-label="Worldline Branches"></nav>
+      <nav class="topbar-phase-rail hidden" id="topbar-phase-rail" aria-label="Timeline Phases"></nav>
+    </div>
 
     <div class="topbar-group topbar-right">
       <div class="observer-picker">
@@ -155,6 +158,12 @@
             <span data-i18n="hud.resetView">重置视角</span>
           </button>
 
+          <div class="hud-chip geo-map-mode-switch hidden" id="geo-map-mode-switch" role="group" aria-label="Map Projection Mode">
+            <button type="button" id="btn-geo-mode-2d" class="geo-mode-btn active" data-map-mode="2d" aria-pressed="true" data-i18n="hud.mapMode.2d">2D 全局</button>
+            <button type="button" id="btn-geo-mode-3d" class="geo-mode-btn" data-map-mode="3d" aria-pressed="false" data-i18n="hud.mapMode.3d">3D 球面</button>
+            <button type="button" id="btn-geo-mode-city" class="geo-mode-btn hidden" data-map-mode="city" aria-pressed="false" data-i18n="hud.mapMode.city">3D 城市</button>
+          </div>
+
           <button type="button" id="btn-hud-layers-popover" class="hud-chip hud-pill-btn" aria-expanded="false" aria-controls="hud-layers-popover" data-i18n-title="hud.layersPopoverTitle" title="切换 3D 图层、交互选项与场景状态">
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" aria-hidden="true">
               <polygon points="8 2 14 5.2 8 8.4 2 5.2"></polygon>
@@ -164,11 +173,38 @@
             <span data-i18n="hud.layersPopover">图层与显示</span>
             <span class="popover-caret" aria-hidden="true">▾</span>
           </button>
+
+          <div class="hud-chip pov-pill hidden" id="hud-pov-pill" role="status" aria-live="polite">
+            <span class="pov-dot" aria-hidden="true"></span>
+            <span class="pov-label" id="hud-pov-label"></span>
+            <span class="pov-metrics" id="hud-pov-metrics"></span>
+            <button type="button" id="btn-pov-compare-toggle" class="pov-compare-btn" data-i18n="hud.pov.compareOmniscient">全知对照</button>
+          </div>
         </div>
 
         <!-- On-demand Compact Layers & Display Popover (preserves all legacy DOM IDs) -->
         <div class="hud-popover hidden" id="hud-layers-popover" role="region" aria-label="Layers and Display Options">
-          <div class="hud-popover-section">
+          <div class="hud-popover-section hidden" id="hud-tactical-layers-section">
+            <div class="hud-popover-heading" data-i18n="hud.popover.tacticalLayers">战术图层</div>
+            <div class="layer-toggles-bar hud-popover-layers" id="tactical-layers-bar" role="group" aria-label="Tactical Layers"></div>
+          </div>
+
+          <div class="hud-popover-section hidden" id="hud-tilesets-3d-section">
+            <label class="hud-checkbox-row" for="chk-tilesets-3d">
+              <input type="checkbox" id="chk-tilesets-3d" checked />
+              <span data-i18n="hud.tactical.tilesets3d">3D 建筑群</span>
+            </label>
+          </div>
+
+          <div class="hud-popover-section hidden" id="hud-basemap-section">
+            <div class="hud-popover-heading" data-i18n="hud.popover.basemap">底图模式</div>
+            <div class="basemap-segmented" id="basemap-segmented" role="group" aria-label="Basemap Mode">
+              <button type="button" class="basemap-seg-btn active" data-imagery-mode="offline" aria-pressed="true" data-i18n="hud.basemap.offline">离线卫星</button>
+              <button type="button" class="basemap-seg-btn" data-imagery-mode="osm" aria-pressed="false" data-i18n="hud.basemap.osm">街道图</button>
+            </div>
+          </div>
+
+          <div class="hud-popover-section" id="hud-display-layers-section">
             <div class="hud-popover-heading" data-i18n="hud.popover.layers">显示图层</div>
             <div class="layer-toggles-bar hud-popover-layers" id="layer-toggles-bar" role="group" aria-label="Viewport Layers">
               <button type="button" id="btn-layer-backdrop" class="layer-toggle-btn active" data-layer="backdrop" aria-pressed="true" data-i18n-title="hud.layer.backdropTitle" title="显示或隐藏 3D 地形与建筑模型">
@@ -219,7 +255,7 @@
             </div>
           </div>
 
-          <div class="hud-popover-section">
+          <div class="hud-popover-section" id="hud-nav-tools-section">
             <div class="hud-popover-heading" data-i18n="hud.popover.controls">导航与工具</div>
             <div class="hud-popover-actions">
               <button type="button" id="btn-auto-zoom" class="hud-toggle-pill active" aria-pressed="true" data-i18n-title="hud.autoZoomTitle" title="滚轮缩放接近容器时自动下钻、拉远时自动回退">
@@ -234,7 +270,7 @@
             </div>
           </div>
 
-          <div class="hud-popover-section">
+          <div class="hud-popover-section" id="hud-scene-status-section">
             <div class="hud-popover-heading" data-i18n="hud.popover.status">场景状态</div>
             <div class="hud-popover-status">
               <button type="button" id="hud-receipt-pill" class="hud-chip receipt-pill status-verified" data-i18n-title="hud.receiptTitle" title="点击前往「审计」页签查看完整求值回执">
@@ -271,6 +307,84 @@
           </div>
         </div>
       </div>
+
+      <!-- Seamless In-World 3D Scene Quick-Dive Bar & Micro-Beat Stepper -->
+      <nav class="scene-stage-bar hidden" id="scene-stage-bar" aria-label="In-World 3D Scenes"></nav>
+      <aside class="scene-stage-card hidden" id="scene-stage-card" aria-label="Active Scene Choreography">
+        <div class="scene-card-header">
+          <div class="scene-card-title-wrap">
+            <span class="scene-card-badge" id="scene-card-badge">3D 实景舞台</span>
+            <h3 class="scene-card-title" id="scene-card-title"></h3>
+          </div>
+          <button type="button" class="scene-card-exit-btn" id="btn-scene-exit" title="退回城市 / 全局视角">退回宏观</button>
+        </div>
+        <div class="scene-pov-badge hidden" id="scene-pov-badge" role="status" aria-live="polite">
+          <span class="scene-pov-dot" aria-hidden="true"></span>
+          <span class="scene-pov-text" id="scene-pov-text">角色视角 · 仅见已知态势</span>
+        </div>
+        <div class="scene-card-floors hidden" id="scene-card-floors" role="group" aria-label="Floor Cutaway"></div>
+        <div class="scene-card-beat-body">
+          <div class="scene-beat-meta">
+            <span class="scene-beat-time" id="scene-beat-time"></span>
+            <span class="scene-beat-step" id="scene-beat-step"></span>
+          </div>
+          <div class="scene-beat-title" id="scene-beat-title"></div>
+          <p class="scene-beat-summary" id="scene-beat-summary"></p>
+        </div>
+        <div class="scene-card-footer">
+          <button type="button" class="scene-step-btn" id="btn-scene-beat-prev">← 上一拍</button>
+          <div class="scene-beat-pills" id="scene-beat-pills"></div>
+          <button type="button" class="scene-step-btn" id="btn-scene-beat-next">下一拍 →</button>
+        </div>
+        <nav class="scene-causal-nav hidden" id="scene-causal-nav" aria-label="Causal Scene Navigation">
+          <button type="button" class="scene-causal-btn scene-causal-prev" id="btn-scene-prev-causal" disabled>
+            <span class="scene-causal-dir" id="scene-prev-causal-dir">← 上一幕</span>
+            <span class="scene-causal-label" id="scene-prev-causal-label">—</span>
+          </button>
+          <button type="button" class="scene-causal-btn scene-causal-next" id="btn-scene-next-causal" disabled>
+            <span class="scene-causal-dir" id="scene-next-causal-dir">下一幕 →</span>
+            <span class="scene-causal-label" id="scene-next-causal-label">—</span>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- Collapsible Story Sidecar (hidden unless story_beats exist in backdrop_spec.params) -->
+      <aside class="story-sidecar hidden" id="story-sidecar" aria-label="Story Guide">
+        <button type="button" class="story-sidecar-collapsed-pill" id="btn-story-sidecar-expand" aria-expanded="false">
+          <span class="story-pill-dot" aria-hidden="true"></span>
+          <span data-i18n="story.expand">剧情导览</span>
+          <span class="story-pill-caret" aria-hidden="true">▸</span>
+        </button>
+
+        <div class="story-sidecar-card" id="story-sidecar-card">
+          <div class="story-sidecar-header">
+            <div class="story-header-meta">
+              <span class="story-chapter-tag" id="story-chapter-tag"></span>
+              <span class="story-beat-counter" id="story-beat-counter">1 / 1</span>
+            </div>
+            <button type="button" class="story-collapse-btn" id="btn-story-sidecar-collapse" data-i18n="story.collapse" aria-expanded="true">收起</button>
+          </div>
+
+          <div class="story-sidecar-body">
+            <div class="story-phase-kicker hidden" id="story-phase-kicker"></div>
+            <h2 class="story-beat-title" id="story-beat-title"></h2>
+            <p class="story-beat-brief" id="story-beat-brief"></p>
+            <div class="story-entity-chips hidden" id="story-entity-chips" role="group" aria-label="Key Subjects"></div>
+          </div>
+
+          <div class="story-sidecar-footer">
+            <button type="button" class="story-nav-btn" id="btn-story-prev">
+              <span aria-hidden="true">←</span>
+              <span data-i18n="story.prev">上一幕</span>
+            </button>
+            <div class="story-dots" id="story-beat-dots" role="tablist" aria-label="Story Beats"></div>
+            <button type="button" class="story-nav-btn" id="btn-story-next">
+              <span data-i18n="story.next">下一幕</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </aside>
 
       <!-- On-demand 3D Multiverse Topology Return Banner (hidden in primary world) -->
       <div class="topology-return-bar hidden" id="topology-return-bar" role="status">
@@ -366,15 +480,33 @@
         <!-- Bottom Floating Timeline Dock (centered strictly inside viewport-stage) -->
         <div class="timeline-dock" id="timeline-dock">
           <div class="dock-primary-row">
-            <button type="button" id="btn-play" class="dock-play-btn" data-i18n-title="dock.playTitle" title="播放 / 暂停时间推演" aria-label="Play or Pause">
-              <svg class="icon-play" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
-                <polygon points="4,2.5 13.5,8 4,13.5"></polygon>
-              </svg>
-              <svg class="icon-pause hidden" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
-                <rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"></rect>
-                <rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"></rect>
-              </svg>
-            </button>
+            <div class="dock-transport-group" role="group" aria-label="Timeline Transport">
+              <button type="button" id="btn-step-prev" class="dock-step-btn" data-i18n-title="dock.stepPrevTitle" title="跳至上一时间事件" aria-label="Previous Event">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                  <rect x="2.5" y="3" width="2" height="10" rx="0.5"></rect>
+                  <polygon points="13,3 5.5,8 13,13"></polygon>
+                </svg>
+              </button>
+
+              <button type="button" id="btn-play" class="dock-play-btn" data-i18n-title="dock.playTitle" title="播放 / 暂停时间推演" aria-label="Play or Pause">
+                <svg class="icon-play" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <polygon points="4,2.5 13.5,8 4,13.5"></polygon>
+                </svg>
+                <svg class="icon-pause hidden" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"></rect>
+                  <rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"></rect>
+                </svg>
+              </button>
+
+              <button type="button" id="btn-step-next" class="dock-step-btn" data-i18n-title="dock.stepNextTitle" title="跳至下一时间事件" aria-label="Next Event">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                  <polygon points="3,3 10.5,8 3,13"></polygon>
+                  <rect x="11.5" y="3" width="2" height="10" rx="0.5"></rect>
+                </svg>
+              </button>
+
+              <button type="button" id="btn-play-speed" class="dock-speed-btn" data-i18n-title="dock.playSpeedTitle" title="切换播放倍速 (0.5x / 1x / 2x)" aria-label="Playback Speed">1x</button>
+            </div>
 
             <div class="axis-toggle" id="axis-mode-toggle" role="group" aria-label="Timeline Axis Mode">
               <button type="button" class="axis-btn active" data-axis-mode="world_time" data-i18n="dock.axis.worldTime">世界时 t</button>
@@ -383,13 +515,30 @@
 
             <div class="scrubber-wrap">
               <div class="scrubber-track-row">
+                <div class="timeline-phase-ribbon hidden" id="timeline-phase-ribbon" aria-label="Timeline Phases"></div>
                 <div class="timeline-event-ticks" id="timeline-event-ticks" aria-label="Timeline Events"></div>
                 <input type="range" id="time-scrubber" class="time-scrubber" min="0" max="10" step="0.05" value="0" aria-label="Timeline Position" />
                 <div class="revision-markers" id="revision-markers" aria-label="World Revisions"></div>
               </div>
             </div>
 
-            <div class="time-readout" id="time-readout">t = 0.00</div>
+            <div class="dock-active-event hidden" id="dock-active-event" title=""></div>
+
+            <div class="time-readout" id="time-readout">
+              <span class="time-phase-badge hidden" id="time-phase-badge"></span>
+              <span class="time-clock-stack">
+                <span class="time-clock-main" id="time-clock-main">t = 0.00</span>
+                <span class="time-raw-sub hidden" id="time-raw-sub"></span>
+              </span>
+            </div>
+
+            <button type="button" id="btn-toggle-swimlanes" class="dock-swimlane-toggle hidden" aria-expanded="true" data-i18n="dock.swimlane.collapse">收起泳道</button>
+          </div>
+
+          <div class="swimlane-panel hidden" id="swimlane-panel" aria-label="Multi-Theater Chronology">
+            <div class="swimlane-rows" id="swimlane-rows"></div>
+            <div class="swimlane-playhead" id="swimlane-playhead" aria-hidden="true"></div>
+            <div class="swimlane-tooltip hidden" id="swimlane-tooltip" role="tooltip"></div>
           </div>
 
           <div class="dock-secondary-row">

@@ -1,0 +1,2491 @@
+[
+  {
+    "scene_id": "scene_baotaqiao_ambush",
+    "branch_id": "main",
+    "label": "宝塔桥公园 · 公开电锯行刑与 8 秒反杀 8 人伏击",
+    "label_en": "Baotaqiao Park · Public Chainsaw Execution & 8-Second Counter-Ambush",
+    "tone": "crimson",
+    "source_ref": "新年：福音——DAY SET · L684–840",
+    "event_ids": [
+      "ev_day_set_rats_ambush"
+    ],
+    "location_id": "loc_baotaqiao",
+    "t_start": 4.5,
+    "t_end": 4.68,
+    "anchor_geo": {
+      "lat": 32.1055,
+      "lon": 118.751,
+      "elevation_m": 15.0,
+      "heading_deg": 12.0
+    },
+    "lod_radius_m": 850.0,
+    "beacon_height_m": 26.0,
+    "bounds_m": {
+      "width": 96.0,
+      "depth": 84.0,
+      "height": 14.0
+    },
+    "camera_preset": {
+      "lat": 32.1046,
+      "lon": 118.7506,
+      "height_m": 135.0,
+      "heading_deg": 20.0,
+      "pitch_deg": -36.0,
+      "duration_s": 1.25,
+      "prefer_3d": true
+    },
+    "structures": [
+      {
+        "id": "btq_park_plaza",
+        "label": "宝塔桥公园广场",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -12,
+          10,
+          0
+        ],
+        "size": [
+          48,
+          38,
+          0.4
+        ],
+        "color": "#383F49",
+        "edge_color": "#8E9BA8",
+        "alpha": 0.86
+      },
+      {
+        "id": "btq_execution_pad",
+        "label": "中央行刑场地",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -12,
+          12,
+          0.4
+        ],
+        "size": [
+          16,
+          12,
+          0.35
+        ],
+        "color": "#4C3738",
+        "edge_color": "#D96A5B",
+        "alpha": 0.9
+      },
+      {
+        "id": "btq_bridge_deck",
+        "label": "宝塔桥桥面",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          28,
+          14,
+          0.5
+        ],
+        "size": [
+          22,
+          44,
+          0.6
+        ],
+        "color": "#313740",
+        "edge_color": "#7F8E9F",
+        "alpha": 0.85
+      },
+      {
+        "id": "btq_exit_street",
+        "label": "公园外临街路面",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -4,
+          -20,
+          0
+        ],
+        "size": [
+          72,
+          16,
+          0.35
+        ],
+        "color": "#2E343D",
+        "edge_color": "#8693A1",
+        "alpha": 0.85
+      },
+      {
+        "id": "btq_park_fence",
+        "label": "公园南侧围栏",
+        "kind": "perimeter",
+        "floor": 1,
+        "enu": [
+          -12,
+          -10,
+          0.3
+        ],
+        "size": [
+          48,
+          0.6,
+          2.0
+        ],
+        "color": "#5B6470",
+        "edge_color": "#A3B0BE",
+        "alpha": 0.72
+      },
+      {
+        "id": "btq_greenbelt_corner",
+        "label": "街边绿化带死角",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          -26,
+          -31,
+          0
+        ],
+        "size": [
+          14,
+          8,
+          2.2
+        ],
+        "color": "#3B5241",
+        "edge_color": "#739E7C",
+        "alpha": 0.86
+      },
+      {
+        "id": "btq_street_shops",
+        "label": "临街低层建筑",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          12,
+          -34,
+          0
+        ],
+        "size": [
+          36,
+          10,
+          7.5
+        ],
+        "color": "#454C57",
+        "edge_color": "#94A0AE",
+        "alpha": 0.82
+      }
+    ],
+    "props": [
+      {
+        "id": "prop_btq_taxi",
+        "label": "九龙所乘出租车",
+        "kind": "vehicle",
+        "shape": "car",
+        "floor": 1,
+        "enu": [
+          16,
+          -18,
+          0.35
+        ],
+        "size": [
+          4.6,
+          1.9,
+          1.5
+        ],
+        "color": "#D4A43C"
+      },
+      {
+        "id": "prop_btq_police_truck",
+        "label": "宗教警察押解车",
+        "kind": "vehicle",
+        "shape": "truck",
+        "floor": 1,
+        "enu": [
+          -32,
+          24,
+          0.4
+        ],
+        "size": [
+          7.2,
+          2.6,
+          2.9
+        ],
+        "color": "#4A5668"
+      },
+      {
+        "id": "prop_btq_crowd_ring",
+        "label": "围观斩首人群",
+        "kind": "cover",
+        "shape": "barrier",
+        "floor": 1,
+        "enu": [
+          -12,
+          1,
+          0.4
+        ],
+        "size": [
+          28,
+          5.0,
+          1.7
+        ],
+        "color": "#6E7885"
+      },
+      {
+        "id": "prop_btq_vendor_stall",
+        "label": "爆米花馒头摊",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          6,
+          3,
+          0.4
+        ],
+        "size": [
+          3.2,
+          1.8,
+          1.6
+        ],
+        "color": "#9E8458"
+      },
+      {
+        "id": "prop_btq_infected_rat",
+        "label": "异常穿行寄生鼠",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -9,
+          10.5,
+          0.75
+        ],
+        "size": [
+          0.6,
+          0.4,
+          0.3
+        ],
+        "color": "#D94A38",
+        "visible_to_observers": [
+          "char_jiulong"
+        ],
+        "hidden_from_observers": [
+          "fac_chines_religious_bureau"
+        ]
+      },
+      {
+        "id": "prop_btq_ambush_cluster",
+        "label": "街面暗藏伏击点",
+        "kind": "cover",
+        "shape": "barrier",
+        "floor": 1,
+        "enu": [
+          -2,
+          -22,
+          0.35
+        ],
+        "size": [
+          12,
+          4.0,
+          1.7
+        ],
+        "color": "#8C3B3B",
+        "hidden_from_observers": [
+          "char_jiulong"
+        ],
+        "visible_to_observers": [
+          "fac_boxilai_sword",
+          "char_boxilai"
+        ]
+      },
+      {
+        "id": "prop_btq_type59_pistol",
+        "label": "去锁59式消音枪",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -25,
+          -30,
+          0.8
+        ],
+        "size": [
+          0.9,
+          0.6,
+          0.4
+        ],
+        "color": "#C95B49",
+        "visible_to_observers": [
+          "char_jiulong",
+          "fac_boxilai_sword"
+        ],
+        "hidden_from_observers": [
+          "fac_chines_religious_bureau"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "field_btq_execution_cordon",
+        "label": "宗教警察行刑警戒圈",
+        "kind": "cordon_ring",
+        "enu": [
+          -12,
+          12,
+          0.4
+        ],
+        "radius_m": 13,
+        "height_m": 2.4,
+        "color": "#C95B49",
+        "alpha": 0.16
+      },
+      {
+        "id": "field_btq_killzone",
+        "label": "8秒反杀近战火网",
+        "kind": "cordon_ring",
+        "enu": [
+          -6,
+          -18,
+          0.4
+        ],
+        "radius_m": 12,
+        "height_m": 2.2,
+        "color": "#E04F3E",
+        "alpha": 0.2
+      },
+      {
+        "id": "field_btq_rat_bio",
+        "label": "SEERS寄生鼠渗透迹",
+        "kind": "bio_bloom",
+        "enu": [
+          -9,
+          11,
+          0.6
+        ],
+        "radius_m": 6.5,
+        "height_m": 2.0,
+        "color": "#9B5DE5",
+        "alpha": 0.22
+      }
+    ],
+    "beats": [
+      {
+        "beat_id": "btq_b1",
+        "t": 4.52,
+        "time_label": "12/26 13:20 · DAY SET L684–736",
+        "title": "公开电锯行刑与异常老鼠穿行",
+        "title_en": "Public Chainsaw Execution & Anomalous Rat Crossing",
+        "summary": "九龙乘出租车赴宝塔桥公园围观替罪羊与两名协警的公开电锯斩首秀。小片警在人群中认出九龙挣扎呼喊，建康市伊玛目当机立断下令立刻行刑。血雾飞溅间，一只异常老鼠竟横穿密集人堆从伊玛目脚边钻入民宗局小白帽群中，引起九龙一瞬警觉。",
+        "summary_en": "Jiulong takes a taxi to Baotaqiao Park to watch the public chainsaw beheading of his scapegoat and two auxiliary cops. When an officer recognizes Jiulong, the city Imam orders immediate execution. Mid-execution, an anomalous SEERS-infected rat cuts straight through the dense crowd past the Imam's feet.",
+        "active_fields": [
+          "field_btq_execution_cordon",
+          "field_btq_rat_bio"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (前排围观)",
+            "role": "lead",
+            "enu": [
+              -12,
+              4.5,
+              0.4
+            ],
+            "heading_deg": 0,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "fac_chines_religious_bureau",
+            "label": "伊玛目与宗教警察",
+            "role": "guard",
+            "enu": [
+              -12,
+              13.5,
+              0.75
+            ],
+            "heading_deg": 180,
+            "color": "#7E8E9E"
+          },
+          {
+            "entity_id": "bio_infected_rats",
+            "label": "穿行人群寄生鼠",
+            "role": "symbiont",
+            "enu": [
+              -9.5,
+              11.0,
+              0.75
+            ],
+            "heading_deg": 70,
+            "color": "#B366FF",
+            "visible_to_observers": [
+              "char_jiulong"
+            ],
+            "hidden_from_observers": [
+              "fac_chines_religious_bureau"
+            ]
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -12,
+              12.0,
+              1.6
+            ],
+            "to_enu": [
+              -12,
+              4.5,
+              1.6
+            ],
+            "kind": "sightline",
+            "color": "#D98A4E",
+            "label": "小片警指认与伊玛目避视"
+          },
+          {
+            "from_enu": [
+              -14,
+              9.0,
+              0.8
+            ],
+            "to_enu": [
+              -6,
+              12.5,
+              0.8
+            ],
+            "kind": "movement",
+            "color": "#B366FF",
+            "label": "寄生鼠横穿人群"
+          }
+        ]
+      },
+      {
+        "beat_id": "btq_b2",
+        "t": 4.56,
+        "time_label": "12/26 13:28 · DAY SET L740–768",
+        "title": "公园外 8 人合围与近身破局",
+        "title_en": "Eight-Man Ambush Outside Park & Instant Break",
+        "summary": "九龙看完斩首刚出公园便遭「伯希莱之剑」8人合围：正面1人微笑开口“早——”，左右3米外各2人，背后2人且消音手枪抵住后腰，街面人群中另暗藏3人。九龙辅助AI自动激活配枪；他瞬间一拳打碎正面头目面骨毙命，同时向后猛撞夹断抵腰者胳膊。",
+        "summary_en": "Exiting the park, Jiulong is boxed in by 8 'Sword of Boxilai' operatives—one smiling in front, pairs 3m to either flank, two behind with a suppressed pistol against his lower back, plus three hidden in the street crowd. Jiulong shatters the leader's skull with one punch and snaps the rear gunman's arm.",
+        "active_fields": [
+          "field_btq_killzone"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (遭合围反击)",
+            "role": "lead",
+            "enu": [
+              -8,
+              -16,
+              0.35
+            ],
+            "heading_deg": 180,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "fac_boxilai_sword",
+            "label": "近身合围小组×5",
+            "role": "guard",
+            "enu": [
+              -8,
+              -17.8,
+              0.35
+            ],
+            "heading_deg": 0,
+            "color": "#C94A38"
+          },
+          {
+            "entity_id": "fac_boxilai_sword",
+            "label": "街面暗藏伏兵×3",
+            "role": "guard",
+            "enu": [
+              2,
+              -22,
+              0.35
+            ],
+            "heading_deg": 295,
+            "color": "#9E3A3A",
+            "hidden_from_observers": [
+              "char_jiulong"
+            ],
+            "visible_to_observers": [
+              "fac_boxilai_sword",
+              "char_boxilai"
+            ]
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -8,
+              -14.5,
+              1.3
+            ],
+            "to_enu": [
+              -8,
+              -15.8,
+              1.2
+            ],
+            "kind": "sightline",
+            "color": "#E04F3E",
+            "label": "消音枪抵住后腰"
+          },
+          {
+            "from_enu": [
+              -8,
+              -16,
+              1.5
+            ],
+            "to_enu": [
+              -8,
+              -17.8,
+              1.6
+            ],
+            "kind": "trajectory",
+            "color": "#F2B84B",
+            "label": "一拳碎面骨"
+          }
+        ]
+      },
+      {
+        "beat_id": "btq_b3",
+        "t": 4.58,
+        "time_label": "12/26 13:28+8s · DAY SET L768–796",
+        "title": "侧滚 10 枪全歼：总用时 8 秒",
+        "title_en": "10-Shot Side Roll Counter-Kill in 8 Seconds",
+        "summary": "趁其余三人迟滞两秒拔枪，九龙放开断臂者侧滚拔出莱昂纳德特制电击发火消音手枪，朝三个方向连开5枪全部放倒；随即扫视街道再连开5枪击毙人群中蓄势及试图脱逃的3名伏兵（连带2名路人），最后箭步一脚踹断断臂者脊椎，全程仅用8秒，8人仅剩3活口。",
+        "summary_en": "Rolling sideways before the flankers can draw, Jiulong fires 5 shots from his Leonard-tuned electric-ignition suppressed pistol to drop three targets in three directions, then fires 5 more into the street crowd to eliminate three hidden operatives, finishing by kicking the disarmed gunman's spine—8 seconds total.",
+        "active_fields": [
+          "field_btq_killzone"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (侧滚点射)",
+            "role": "lead",
+            "enu": [
+              -11,
+              -17,
+              0.35
+            ],
+            "heading_deg": 125,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "fac_boxilai_sword",
+            "label": "两侧伏兵 (中弹)",
+            "role": "target",
+            "enu": [
+              -5,
+              -16,
+              0.35
+            ],
+            "heading_deg": 270,
+            "color": "#8E5252"
+          },
+          {
+            "entity_id": "fac_boxilai_sword",
+            "label": "街面伏兵 (被击毙)",
+            "role": "target",
+            "enu": [
+              2,
+              -22,
+              0.35
+            ],
+            "heading_deg": 110,
+            "color": "#8E5252"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -11,
+              -17,
+              1.2
+            ],
+            "to_enu": [
+              -5,
+              -16,
+              1.4
+            ],
+            "kind": "trajectory",
+            "color": "#FF6B4A",
+            "label": "首轮5枪三向点射"
+          },
+          {
+            "from_enu": [
+              -11,
+              -17,
+              1.2
+            ],
+            "to_enu": [
+              2,
+              -22,
+              1.4
+            ],
+            "kind": "trajectory",
+            "color": "#FF6B4A",
+            "label": "次轮5枪扫清人群伏兵"
+          }
+        ]
+      },
+      {
+        "beat_id": "btq_b4",
+        "t": 4.63,
+        "time_label": "12/26 13:30 · DAY SET L796–840",
+        "title": "绿化带死角酷刑审讯与 30 字处决",
+        "title_en": "Greenbelt Dead-Angle Interrogation & 30-Word Execution",
+        "summary": "九龙将3名活口拖入防狙击死角的街边绿化带角落，查获拆除VIP识别锁的59式消音微声手枪与伪造合法身份证。九龙扯头皮挖眼球、扯掉第二人下颌，迫使第三人在30字内招出浦沪市委直属秘密警察「伯希莱之剑」，话音满30字瞬间一脚踩碎其头颅并确认SRT19人无恙后撤回临时指挥部。",
+        "summary_en": "Dragging three survivors into a sniper-proof greenbelt corner, Jiulong inspects their VIP-lock-stripped Type 59 suppressed pistols. After brutal torture, the third survivor confesses within Jiulong's 30-character limit that they belong to 'Sword of Boxilai', dying on the 30th character.",
+        "active_fields": [],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (死角审讯)",
+            "role": "lead",
+            "enu": [
+              -25,
+              -30,
+              0.35
+            ],
+            "heading_deg": 240,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "fac_boxilai_sword",
+            "label": "伯希莱之剑活口×3",
+            "role": "target",
+            "enu": [
+              -27,
+              -31,
+              0.35
+            ],
+            "heading_deg": 60,
+            "color": "#8E5252",
+            "hidden_from_observers": [
+              "fac_chines_religious_bureau"
+            ],
+            "visible_to_observers": [
+              "char_jiulong",
+              "fac_boxilai_sword"
+            ]
+          },
+          {
+            "entity_id": "eq_type59_viplock_pistol",
+            "label": "去锁59式特勤枪",
+            "role": "neutral",
+            "enu": [
+              -24.5,
+              -29.5,
+              0.6
+            ],
+            "heading_deg": 0,
+            "color": "#D4A43C"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -11,
+              -17,
+              1.0
+            ],
+            "to_enu": [
+              -25,
+              -30,
+              1.0
+            ],
+            "kind": "movement",
+            "color": "#D9A84E",
+            "label": "拖入绿化带死角"
+          },
+          {
+            "from_enu": [
+              -25,
+              -30,
+              1.6
+            ],
+            "to_enu": [
+              16,
+              -18,
+              1.6
+            ],
+            "kind": "comms",
+            "color": "#58B4D1",
+            "label": "确认19名炮灰安全"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scene_id": "scene_puhu_riverside_park",
+    "branch_id": "main",
+    "label": "浦沪滨江公园 · 利普清扫 13 便衣与处决王尔德",
+    "label_en": "Puhu Riverside Park · Rip's 13-Agent Sweep & Wilde Execution",
+    "tone": "crimson",
+    "source_ref": "新年：福音——DAY OPEN · L2499–2723",
+    "event_ids": [
+      "ev_puhu_binjiang_coercion_wilde_exec"
+    ],
+    "location_id": "loc_puhu_binjiang_park",
+    "t_start": 1.83,
+    "t_end": 1.9,
+    "anchor_geo": {
+      "lat": 31.2399,
+      "lon": 121.5001,
+      "elevation_m": 6.0,
+      "heading_deg": 350.0
+    },
+    "lod_radius_m": 1000.0,
+    "beacon_height_m": 32.0,
+    "bounds_m": {
+      "width": 110.0,
+      "depth": 90.0,
+      "height": 34.0
+    },
+    "camera_preset": {
+      "lat": 31.2389,
+      "lon": 121.4995,
+      "height_m": 155.0,
+      "heading_deg": 24.0,
+      "pitch_deg": -33.0,
+      "duration_s": 1.25,
+      "prefer_3d": true
+    },
+    "structures": [
+      {
+        "id": "puhu_huangpu_water",
+        "label": "黄浦江江面",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -34,
+          0,
+          -0.6
+        ],
+        "size": [
+          38,
+          86,
+          0.4
+        ],
+        "color": "#1E3246",
+        "edge_color": "#4E7EA3",
+        "alpha": 0.9
+      },
+      {
+        "id": "puhu_promenade",
+        "label": "滨江观景步道",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -4,
+          0,
+          0
+        ],
+        "size": [
+          22,
+          84,
+          0.45
+        ],
+        "color": "#373F4B",
+        "edge_color": "#8E9BA8",
+        "alpha": 0.86
+      },
+      {
+        "id": "puhu_rain_pavilion",
+        "label": "滨江公园避雨亭",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          -4,
+          6,
+          0.45
+        ],
+        "size": [
+          12,
+          10,
+          4.2
+        ],
+        "color": "#4A5463",
+        "edge_color": "#D8B36A",
+        "alpha": 0.84
+      },
+      {
+        "id": "puhu_parking_lot",
+        "label": "公园入口停车场",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          24,
+          -26,
+          0
+        ],
+        "size": [
+          28,
+          22,
+          0.35
+        ],
+        "color": "#2E343D",
+        "edge_color": "#7D8A97",
+        "alpha": 0.84
+      },
+      {
+        "id": "puhu_shrub_belt",
+        "label": "滨江暗影灌木丛",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          11,
+          4,
+          0
+        ],
+        "size": [
+          8,
+          48,
+          2.0
+        ],
+        "color": "#2F4739",
+        "edge_color": "#5D8C6D",
+        "alpha": 0.85
+      },
+      {
+        "id": "puhu_lujiazui_tower",
+        "label": "浦沪陆家嘴高楼",
+        "kind": "floor_slab",
+        "shape": "tower",
+        "floor": 1,
+        "enu": [
+          40,
+          24,
+          0
+        ],
+        "size": [
+          16,
+          16,
+          32.0
+        ],
+        "color": "#39485E",
+        "edge_color": "#7CA6D4",
+        "alpha": 0.78
+      }
+    ],
+    "props": [
+      {
+        "id": "prop_puhu_auto_car",
+        "label": "自动驾驶改装车",
+        "kind": "vehicle",
+        "shape": "car",
+        "floor": 1,
+        "enu": [
+          22,
+          -26,
+          0.35
+        ],
+        "size": [
+          4.8,
+          2.0,
+          1.5
+        ],
+        "color": "#3C4654"
+      },
+      {
+        "id": "prop_puhu_umbrella_crowd",
+        "label": "雨夜节日伞海",
+        "kind": "cover",
+        "shape": "barrier",
+        "floor": 1,
+        "enu": [
+          -2,
+          -12,
+          0.45
+        ],
+        "size": [
+          18,
+          14,
+          1.9
+        ],
+        "color": "#5D6C7E"
+      },
+      {
+        "id": "prop_puhu_bush_bodies",
+        "label": "灌木丛隐藏便衣",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          11,
+          -4,
+          0.3
+        ],
+        "size": [
+          4.0,
+          10.0,
+          1.2
+        ],
+        "color": "#7D3C45",
+        "hidden_from_observers": [
+          "char_boxilai",
+          "char_wilde"
+        ],
+        "visible_to_observers": [
+          "char_jiulong",
+          "char_rip",
+          "srt_karenin"
+        ]
+      },
+      {
+        "id": "prop_puhu_nics_port",
+        "label": "NICS外接端口",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -4,
+          6,
+          1.4
+        ],
+        "size": [
+          0.8,
+          0.6,
+          0.4
+        ],
+        "color": "#4FA8D6",
+        "visible_to_observers": [
+          "char_jiulong",
+          "char_boxilai",
+          "char_wilde",
+          "srt_karenin"
+        ]
+      },
+      {
+        "id": "prop_puhu_wilde_gun",
+        "label": "内爆弹暗藏手枪",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -2.5,
+          7.5,
+          1.2
+        ],
+        "size": [
+          0.7,
+          0.5,
+          0.4
+        ],
+        "color": "#D94A38",
+        "hidden_from_observers": [
+          "char_jiulong",
+          "srt_karenin",
+          "char_boxilai"
+        ],
+        "visible_to_observers": [
+          "char_wilde"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "field_puhu_rip_sweep",
+        "label": "利普无声清扫区",
+        "kind": "cordon_ring",
+        "enu": [
+          2,
+          -8,
+          0.5
+        ],
+        "radius_m": 22,
+        "height_m": 2.4,
+        "color": "#9E3A4A",
+        "alpha": 0.16
+      },
+      {
+        "id": "field_puhu_nsa_lockdown",
+        "label": "国安6公里封锁预警",
+        "kind": "cordon_ring",
+        "enu": [
+          0,
+          0,
+          0.6
+        ],
+        "radius_m": 44,
+        "height_m": 3.0,
+        "color": "#D94A38",
+        "alpha": 0.18
+      }
+    ],
+    "beats": [
+      {
+        "beat_id": "puhu_b1",
+        "t": 1.84,
+        "time_label": "12/23 20:10 · DAY OPEN L2499–2608",
+        "title": "割肉逼赴约与利普无声全灭 13 便衣",
+        "title_en": "Hostage Coercion & Rip's Silent Elimination of 13 Plainclothes Agents",
+        "summary": "九龙直播割肉「呱呱」逼迫市委书记伯希莱与公安局长王尔德15分钟内单身赴滨江公园。进停车场前利普与卡列宁先后跳车潜入；雨夜伞海人潮中三人通过VRD锁定王尔德暗调的13名便衣。利普猫腰穿行人群，不到2秒扭断再扳正颈椎并拖入灌木丛，零骚动全灭13人。",
+        "summary_en": "After coercing Party Secretary Boxilai and Police Chief Wilde via live hostage torture, Rip and Karenin bail out before the lot. In the rainy festival crowd, Rip slips invisibly through umbrellas, snapping and resetting necks in under 2 seconds and dragging all 13 plainclothes officers into the shrubs without panic.",
+        "active_fields": [
+          "field_puhu_rip_sweep"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (穿行人群)",
+            "role": "lead",
+            "enu": [
+              4,
+              -16,
+              0.45
+            ],
+            "heading_deg": 330,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "char_rip",
+            "label": "利普 (人群潜杀)",
+            "role": "guard",
+            "enu": [
+              6,
+              -6,
+              0.45
+            ],
+            "heading_deg": 45,
+            "color": "#9B5DE5",
+            "hidden_from_observers": [
+              "char_boxilai",
+              "char_wilde"
+            ],
+            "visible_to_observers": [
+              "char_jiulong",
+              "srt_karenin",
+              "char_rip"
+            ]
+          },
+          {
+            "entity_id": "srt_karenin",
+            "label": "卡列宁 (外围把风)",
+            "role": "guard",
+            "enu": [
+              -8,
+              -14,
+              0.45
+            ],
+            "heading_deg": 20,
+            "color": "#58A6C8"
+          },
+          {
+            "entity_id": "char_boxilai",
+            "label": "伯希莱 (避雨亭候)",
+            "role": "target",
+            "enu": [
+              -6,
+              7,
+              0.45
+            ],
+            "heading_deg": 170,
+            "color": "#D4A43C"
+          },
+          {
+            "entity_id": "char_wilde",
+            "label": "王尔德 (怒容待发)",
+            "role": "target",
+            "enu": [
+              -2,
+              7,
+              0.45
+            ],
+            "heading_deg": 185,
+            "color": "#C96A4B"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              6,
+              -6,
+              1.3
+            ],
+            "to_enu": [
+              11,
+              -4,
+              1.0
+            ],
+            "kind": "movement",
+            "color": "#9B5DE5",
+            "label": "2秒扭颈拖入灌木丛"
+          },
+          {
+            "from_enu": [
+              4,
+              -16,
+              1.6
+            ],
+            "to_enu": [
+              -4,
+              6,
+              1.6
+            ],
+            "kind": "movement",
+            "color": "#E05246",
+            "label": "步向避雨亭"
+          }
+        ]
+      },
+      {
+        "beat_id": "puhu_b2",
+        "t": 1.86,
+        "time_label": "12/23 20:22 · DAY OPEN L2611–2652",
+        "title": "避雨亭立威与交付 NICS 接入端口",
+        "title_en": "Rain Pavilion Beatdown & NICS Port Handover",
+        "summary": "九龙步入避雨亭，一拳打翻欲发作的王尔德、踢断两根肋骨并踩住其头颅。伯希莱四顾张望却见13名便衣全无动静，只得屈服接过NICS通讯端口（限40分钟插上主服务器授权），同时低声喝问九龙是否在追查携SEERS逃回国的伍德；九龙不置一词转身离去。",
+        "summary_en": "Inside the rain pavilion, Jiulong drops Wilde with one punch, breaks two ribs, and pins his head underfoot. Seeing none of the 13 plainclothes officers respond, Boxilai submits and accepts the NICS hardware port with a 40-minute deadline, asking whether Jiulong is hunting Wood and SEERS.",
+        "active_fields": [],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (脚踩王尔德)",
+            "role": "lead",
+            "enu": [
+              -3.5,
+              6.0,
+              0.45
+            ],
+            "heading_deg": 320,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "char_boxilai",
+            "label": "伯希莱 (接NICS端)",
+            "role": "target",
+            "enu": [
+              -6.5,
+              7.2,
+              0.45
+            ],
+            "heading_deg": 120,
+            "color": "#D4A43C"
+          },
+          {
+            "entity_id": "char_wilde",
+            "label": "王尔德 (倒地受制)",
+            "role": "target",
+            "enu": [
+              -2.8,
+              6.5,
+              0.45
+            ],
+            "heading_deg": 180,
+            "color": "#C96A4B"
+          },
+          {
+            "entity_id": "srt_karenin",
+            "label": "卡列宁 (圈外把风)",
+            "role": "guard",
+            "enu": [
+              -9.5,
+              0.5,
+              0.45
+            ],
+            "heading_deg": 30,
+            "color": "#58A6C8"
+          },
+          {
+            "entity_id": "char_rip",
+            "label": "利普 (暗处隐匿)",
+            "role": "guard",
+            "enu": [
+              10.5,
+              6.0,
+              0.45
+            ],
+            "heading_deg": 270,
+            "color": "#9B5DE5",
+            "hidden_from_observers": [
+              "char_boxilai",
+              "char_wilde"
+            ],
+            "visible_to_observers": [
+              "char_jiulong",
+              "srt_karenin",
+              "char_rip"
+            ]
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -3.5,
+              6.0,
+              1.5
+            ],
+            "to_enu": [
+              -6.5,
+              7.2,
+              1.5
+            ],
+            "kind": "comms",
+            "color": "#4FA8D6",
+            "label": "递交NICS端口限40分钟"
+          },
+          {
+            "from_enu": [
+              -6.5,
+              7.2,
+              1.6
+            ],
+            "to_enu": [
+              -9.5,
+              0.5,
+              1.6
+            ],
+            "kind": "sightline",
+            "color": "#D4A43C",
+            "label": "伯希莱求助落空"
+          }
+        ]
+      },
+      {
+        "beat_id": "puhu_b3",
+        "t": 1.88,
+        "time_label": "12/23 20:30 · DAY OPEN L2655–2723",
+        "title": "夺内爆枪爆头王尔德与 6 公里封锁警报",
+        "title_en": "Implosion-Round Execution of Wilde & 6 km NSA Lockdown Alert",
+        "summary": "王尔德爬起咆哮被扭断手腕踹断腿，仍用另一手掏出装有内爆弹的手枪。九龙夺枪当众连打飞其双腿双臂，最后踩住断肋一枪爆头处决并丢枪入草丛。三人刚撤离，威斯克在指挥频道急报：查尼斯国安30分钟内封锁滨江公园周边6公里道路并下令逮捕九龙、消灭舔食者。",
+        "summary_en": "When Wilde draws a concealed pistol loaded with implosion rounds, Jiulong disarms him, blasts off all four limbs in front of fleeing onlookers, and executes him with a headshot. As the trio exits, Wesker warns on command comms that Chines MSS will seal a 6 km radius within 30 minutes.",
+        "active_fields": [
+          "field_puhu_nsa_lockdown"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_jiulong",
+            "label": "九龙 (夺枪处决)",
+            "role": "lead",
+            "enu": [
+              -3.0,
+              5.5,
+              0.45
+            ],
+            "heading_deg": 25,
+            "color": "#E05246"
+          },
+          {
+            "entity_id": "char_wilde",
+            "label": "王尔德 (被爆头)",
+            "role": "target",
+            "enu": [
+              -2.2,
+              7.0,
+              0.45
+            ],
+            "heading_deg": 200,
+            "color": "#7D3C45"
+          },
+          {
+            "entity_id": "char_boxilai",
+            "label": "伯希莱 (惊惧颤抖)",
+            "role": "target",
+            "enu": [
+              -7.5,
+              8.0,
+              0.45
+            ],
+            "heading_deg": 110,
+            "color": "#D4A43C"
+          },
+          {
+            "entity_id": "srt_karenin",
+            "label": "卡列宁 (掩护撤离)",
+            "role": "guard",
+            "enu": [
+              2.5,
+              -4.0,
+              0.45
+            ],
+            "heading_deg": 160,
+            "color": "#58A6C8"
+          },
+          {
+            "entity_id": "char_wesker",
+            "label": "威斯克 (频道急报)",
+            "role": "commander",
+            "enu": [
+              22,
+              -26,
+              2.4
+            ],
+            "heading_deg": 330,
+            "color": "#E2B15B"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -3.0,
+              5.5,
+              1.4
+            ],
+            "to_enu": [
+              -2.2,
+              7.0,
+              1.1
+            ],
+            "kind": "trajectory",
+            "color": "#FF4D4D",
+            "label": "内爆弹碎四肢爆头"
+          },
+          {
+            "from_enu": [
+              22,
+              -26,
+              2.4
+            ],
+            "to_enu": [
+              -3.0,
+              5.5,
+              1.8
+            ],
+            "kind": "comms",
+            "color": "#E2B15B",
+            "label": "威斯克预警6公里封锁"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scene_id": "scene_maryland_lmg_outbreak",
+    "branch_id": "main",
+    "label": "马里兰 LMG 实验室 · MARS 36 号量子模块与 13 竞品揭秘",
+    "label_en": "Maryland LMG Lab · MARS Module 36 Activation & 13 Rivals Reveal",
+    "tone": "neutral",
+    "source_ref": "新年：福音——DAY OPEN · L2803–3299",
+    "event_ids": [
+      "ev_maryland_mars36_13_competitors"
+    ],
+    "location_id": "loc_lmg_maryland",
+    "t_start": 1.917,
+    "t_end": 1.958,
+    "anchor_geo": {
+      "lat": 39.0456,
+      "lon": -76.6412,
+      "elevation_m": 52.0,
+      "heading_deg": 0.0
+    },
+    "lod_radius_m": 900.0,
+    "beacon_height_m": 28.0,
+    "bounds_m": {
+      "width": 86.0,
+      "depth": 68.0,
+      "height": 16.0
+    },
+    "camera_preset": {
+      "lat": 39.0448,
+      "lon": -76.6418,
+      "height_m": 125.0,
+      "heading_deg": 28.0,
+      "pitch_deg": -35.0,
+      "duration_s": 1.25,
+      "prefer_3d": true
+    },
+    "structures": [
+      {
+        "id": "lmg_assembly_hall_f1",
+        "label": "真空无尘装配大厅",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          -14,
+          0,
+          0
+        ],
+        "size": [
+          38,
+          44,
+          0.6
+        ],
+        "color": "#2C3847",
+        "edge_color": "#6BA3D6",
+        "alpha": 0.88
+      },
+      {
+        "id": "lmg_link_room4_f1",
+        "label": "4号量子连结室",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          22,
+          0,
+          0
+        ],
+        "size": [
+          28,
+          44,
+          0.6
+        ],
+        "color": "#232D3B",
+        "edge_color": "#58B4D1",
+        "alpha": 0.9
+      },
+      {
+        "id": "lmg_plastic_partition",
+        "label": "半透明塑料隔墙",
+        "kind": "wall",
+        "floor": 1,
+        "enu": [
+          6.5,
+          0,
+          0.6
+        ],
+        "size": [
+          0.8,
+          44,
+          8.0
+        ],
+        "color": "#7BA8C7",
+        "edge_color": "#B8DCF2",
+        "alpha": 0.42
+      },
+      {
+        "id": "lmg_conveyor_line",
+        "label": "量子模块传送带",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          2,
+          0,
+          0.6
+        ],
+        "size": [
+          44,
+          6,
+          0.5
+        ],
+        "color": "#3D4754",
+        "edge_color": "#94A7BA",
+        "alpha": 0.9
+      },
+      {
+        "id": "lmg_glass_corridor_f2",
+        "label": "二层玻璃观景走廊",
+        "kind": "floor_slab",
+        "floor": 2,
+        "enu": [
+          2,
+          -16,
+          6.2
+        ],
+        "size": [
+          56,
+          7.5,
+          0.6
+        ],
+        "color": "#4C627A",
+        "edge_color": "#A6D4FA",
+        "alpha": 0.72
+      },
+      {
+        "id": "lmg_perimeter_shell",
+        "label": "LMG实验室外墙",
+        "kind": "perimeter",
+        "floor": 1,
+        "enu": [
+          4,
+          0,
+          0
+        ],
+        "size": [
+          72,
+          48,
+          12.0
+        ],
+        "color": "#333D4B",
+        "edge_color": "#7B8FA6",
+        "alpha": 0.35
+      }
+    ],
+    "props": [
+      {
+        "id": "prop_mars_module_36",
+        "label": "MARS36号量子模块",
+        "kind": "terminal",
+        "shape": "capsule",
+        "floor": 1,
+        "enu": [
+          -10,
+          0,
+          1.1
+        ],
+        "size": [
+          3.2,
+          3.0,
+          4.0
+        ],
+        "color": "#7D583F"
+      },
+      {
+        "id": "prop_link4_sockets_active",
+        "label": "已上线量子底座×5",
+        "kind": "terminal",
+        "shape": "capsule",
+        "floor": 1,
+        "enu": [
+          22,
+          12,
+          0.8
+        ],
+        "size": [
+          16.0,
+          4.0,
+          2.6
+        ],
+        "color": "#3D6C8A"
+      },
+      {
+        "id": "prop_link4_socket_6",
+        "label": "第6号底座投影碑",
+        "kind": "terminal",
+        "shape": "capsule",
+        "floor": 1,
+        "enu": [
+          20,
+          -4,
+          0.8
+        ],
+        "size": [
+          3.5,
+          3.5,
+          3.8
+        ],
+        "color": "#4FA8D6"
+      },
+      {
+        "id": "prop_assembly_robots",
+        "label": "精密装配机器人群",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -14,
+          8,
+          0.6
+        ],
+        "size": [
+          6.0,
+          3.0,
+          2.4
+        ],
+        "color": "#8E9BA8"
+      },
+      {
+        "id": "prop_cryo_chillers",
+        "label": "零下30度制冷机组",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          -28,
+          -12,
+          0.6
+        ],
+        "size": [
+          6.5,
+          8.0,
+          4.5
+        ],
+        "color": "#486B8A"
+      },
+      {
+        "id": "prop_lmg_13_rivals_intel",
+        "label": "13家竞品冷冻情报",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 2,
+        "enu": [
+          10,
+          -16,
+          7.6
+        ],
+        "size": [
+          1.4,
+          0.9,
+          1.1
+        ],
+        "color": "#D4A43C",
+        "hidden_from_observers": [
+          "char_gates_jr"
+        ],
+        "visible_to_observers": [
+          "char_gilvie",
+          "char_oz",
+          "char_leonard",
+          "char_mars"
+        ]
+      },
+      {
+        "id": "prop_lmg_mars_deduction",
+        "label": "MARS1毫秒推演屏",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 2,
+        "enu": [
+          -2,
+          -15,
+          7.8
+        ],
+        "size": [
+          1.8,
+          0.6,
+          1.2
+        ],
+        "color": "#58D1B8",
+        "hidden_from_observers": [
+          "char_gates_jr",
+          "char_gilvie"
+        ],
+        "visible_to_observers": [
+          "char_leonard",
+          "char_mars"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "field_lmg_cryo_vacuum",
+        "label": "零下30度真空无尘场",
+        "kind": "gas_plume",
+        "enu": [
+          -12,
+          0,
+          1.5
+        ],
+        "radius_m": 20,
+        "height_m": 6.0,
+        "color": "#58B4D1",
+        "alpha": 0.18
+      },
+      {
+        "id": "field_lmg_quantum_sync",
+        "label": "36号模块液氮自检场",
+        "kind": "cordon_ring",
+        "enu": [
+          20,
+          -4,
+          1.0
+        ],
+        "radius_m": 12,
+        "height_m": 4.2,
+        "color": "#4FA8D6",
+        "alpha": 0.22
+      }
+    ],
+    "beats": [
+      {
+        "beat_id": "lmg_b1",
+        "t": 1.922,
+        "time_label": "12/23 09:00 EST / 22:00 燕京 · DAY OPEN L2807–2945",
+        "title": "二层玻璃走廊监工与盖茨暴打技术员",
+        "title_en": "Glass Corridor Oversight & Gates' Assault on Technician",
+        "summary": "莱昂纳德与小比尔·盖茨立于二层玻璃走廊，俯瞰-30°C绝对真空无尘装配大厅中造价超18亿美元的36号通用量子模块装配。盖茨在监控中发现两名技术员推搡口角，召至走廊狠踢墨西哥裔印度技术员头部20秒，被莱昂纳德拉开送医解雇，亚裔技术员获一日带薪假。",
+        "summary_en": "From the second-floor glass walkway overlooking the -30°C vacuum hall where the $1.8B+ MARS Module 36 is being assembled, Gates spots two technicians scuffling below, summons them, and brutally kicks the Mexican-Indian technician for 20 seconds before Leonard intervenes.",
+        "active_fields": [
+          "field_lmg_cryo_vacuum"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (二层监工)",
+            "role": "commander",
+            "enu": [
+              -6,
+              -16,
+              6.8
+            ],
+            "heading_deg": 10,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "char_gates_jr",
+            "label": "小比尔·盖茨 (暴怒)",
+            "role": "lead",
+            "enu": [
+              -2,
+              -16,
+              6.8
+            ],
+            "heading_deg": 350,
+            "color": "#D96A5B"
+          },
+          {
+            "entity_id": "fac_lmg",
+            "label": "加压防护服技术员",
+            "role": "tech",
+            "enu": [
+              -14,
+              -4,
+              0.6
+            ],
+            "heading_deg": 90,
+            "color": "#94A7BA"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -6,
+              -16,
+              8.2
+            ],
+            "to_enu": [
+              -10,
+              0,
+              3.0
+            ],
+            "kind": "sightline",
+            "color": "#58B4D1",
+            "label": "VRD直连监控装配"
+          },
+          {
+            "from_enu": [
+              -2,
+              -16,
+              8.2
+            ],
+            "to_enu": [
+              -14,
+              -4,
+              1.6
+            ],
+            "kind": "sightline",
+            "color": "#D96A5B",
+            "label": "监控发现车间冲突"
+          }
+        ]
+      },
+      {
+        "beat_id": "lmg_b2",
+        "t": 1.936,
+        "time_label": "12/23 09:20 EST / 22:20 燕京 · DAY OPEN L2983–3131",
+        "title": "36 号量子模块沉入 4 号连结室上线",
+        "title_en": "Module 36 Enters Link Room 4 Socket #6 & Consciousness Debate",
+        "summary": "机械手为36号量子模块封装透明外壳；MARS低沉男中音广播完成3分钟自检后，模块沿传送带运入半透明塑料隔墙后的4号连结室，缓缓沉入第6号“坟墓”底座并升起投影碑上线。两人激辩脑嵌入与脑镜像永生，莱昂纳德指出伍德从未解决冯-诺依曼人工生命控制难题。",
+        "summary_en": "After transparent casing installation and MARS's baritone self-check broadcast, Module 36 glides along the conveyor past the translucent partition into Link Room 4's sixth tomb-like socket. Leonard and Gates clash over mind-uploading and whether SEERS could ever be controlled.",
+        "active_fields": [
+          "field_lmg_cryo_vacuum",
+          "field_lmg_quantum_sync"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (论永生)",
+            "role": "commander",
+            "enu": [
+              4,
+              -16,
+              6.8
+            ],
+            "heading_deg": 45,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "char_gates_jr",
+            "label": "小比尔·盖茨 (辩嵌入)",
+            "role": "lead",
+            "enu": [
+              8,
+              -16,
+              6.8
+            ],
+            "heading_deg": 320,
+            "color": "#D96A5B"
+          },
+          {
+            "entity_id": "char_mars",
+            "label": "MARS (36号上线)",
+            "role": "tech",
+            "enu": [
+              20,
+              -4,
+              2.6
+            ],
+            "heading_deg": 270,
+            "color": "#4FA8D6"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -10,
+              0,
+              2.5
+            ],
+            "to_enu": [
+              20,
+              -4,
+              2.5
+            ],
+            "kind": "movement",
+            "color": "#4FA8D6",
+            "label": "36号模块传送入6号底座"
+          },
+          {
+            "from_enu": [
+              20,
+              -4,
+              3.5
+            ],
+            "to_enu": [
+              4,
+              -16,
+              8.2
+            ],
+            "kind": "comms",
+            "color": "#58D1B8",
+            "label": "MARS广播上线同步"
+          }
+        ]
+      },
+      {
+        "beat_id": "lmg_b3",
+        "t": 1.952,
+        "time_label": "12/23 09:45 EST / 22:45 燕京 · DAY OPEN L3135–3299",
+        "title": "吉尔薇揭露 13 家竞品与 MARS 1 毫秒破局",
+        "title_en": "Gilvie Exposes 13 Rival Projects & MARS 1 ms Skynet Deduction",
+        "summary": "吉尔薇身着灰色套装走上走廊，与盖茨激烈互怼竖中指后抛出老奥兹密查情报：除AHT外，全美还有IBM的HAL、英特尔Sophisteria、AMD的WispER、基因斯特朗UQB、麦克哈伦QCC等共13家公司秘密研发类SEERS项目并在天网事件后冷冻样本。盖茨怒吼冲出，MARS于1毫秒内推导出SEERS发动天网事件的真正核心目的。",
+        "summary_en": "Gilvie arrives on the walkway, clashes fiercely with Gates, and drops Old Oz's bombshell: 13 US firms—including IBM's HAL, Intel's Sophisteria, AMD's WispER, UQB, and QCC—have frozen parallel SEERS-class projects. Gates storms out; MARS deduces Skynet's true strategic motive in 1 millisecond.",
+        "active_fields": [
+          "field_lmg_quantum_sync"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_gilvie",
+            "label": "吉尔薇 (揭13竞品)",
+            "role": "host",
+            "enu": [
+              10,
+              -16,
+              6.8
+            ],
+            "heading_deg": 270,
+            "color": "#E2B15B"
+          },
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (获1ms推演)",
+            "role": "commander",
+            "enu": [
+              5,
+              -16,
+              6.8
+            ],
+            "heading_deg": 90,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "char_gates_jr",
+            "label": "盖茨 (怒吼冲出)",
+            "role": "lead",
+            "enu": [
+              -16,
+              -16,
+              6.8
+            ],
+            "heading_deg": 270,
+            "color": "#D96A5B"
+          },
+          {
+            "entity_id": "char_mars",
+            "label": "MARS (1毫秒推演)",
+            "role": "tech",
+            "enu": [
+              20,
+              -4,
+              2.6
+            ],
+            "heading_deg": 240,
+            "color": "#58D1B8",
+            "hidden_from_observers": [
+              "char_gates_jr",
+              "char_gilvie"
+            ],
+            "visible_to_observers": [
+              "char_leonard",
+              "char_mars"
+            ]
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              8,
+              -16,
+              7.8
+            ],
+            "to_enu": [
+              -16,
+              -16,
+              7.8
+            ],
+            "kind": "movement",
+            "color": "#D96A5B",
+            "label": "盖茨暴怒冲出走廊"
+          },
+          {
+            "from_enu": [
+              20,
+              -4,
+              3.5
+            ],
+            "to_enu": [
+              5,
+              -16,
+              8.2
+            ],
+            "kind": "comms",
+            "color": "#58D1B8",
+            "label": "1毫秒推送天网真相推演"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scene_id": "scene_montana_ranch_summit",
+    "branch_id": "main",
+    "label": "蒙大拿拉法利农场峰会 · VJ 摊牌 MAD 与暴君计划",
+    "label_en": "Montana Ravalli Ranch Summit · VJ's MAD Strategy & Tyrant Confession",
+    "tone": "crimson",
+    "source_ref": "新年：福音——DAY SET · L2128–2344",
+    "event_ids": [
+      "ev_montana_summit"
+    ],
+    "location_id": "loc_montana_farm",
+    "t_start": 4.95,
+    "t_end": 5.05,
+    "anchor_geo": {
+      "lat": 46.0801,
+      "lon": -114.1204,
+      "elevation_m": 1180.0,
+      "heading_deg": 355.0
+    },
+    "lod_radius_m": 1100.0,
+    "beacon_height_m": 30.0,
+    "bounds_m": {
+      "width": 110.0,
+      "depth": 92.0,
+      "height": 18.0
+    },
+    "camera_preset": {
+      "lat": 46.0792,
+      "lon": -114.1211,
+      "height_m": 145.0,
+      "heading_deg": 26.0,
+      "pitch_deg": -32.0,
+      "duration_s": 1.25,
+      "prefer_3d": true
+    },
+    "structures": [
+      {
+        "id": "mt_ranch_lodge",
+        "label": "拉法利农场主木屋",
+        "kind": "floor_slab",
+        "floor": 1,
+        "enu": [
+          0,
+          10,
+          0
+        ],
+        "size": [
+          28,
+          20,
+          6.8
+        ],
+        "color": "#5C4736",
+        "edge_color": "#C9A57C",
+        "alpha": 0.86
+      },
+      {
+        "id": "mt_breakfast_hall",
+        "label": "木屋早餐会谈厅",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          0,
+          8,
+          0.4
+        ],
+        "size": [
+          16,
+          12,
+          0.4
+        ],
+        "color": "#735A45",
+        "edge_color": "#E2B15B",
+        "alpha": 0.92
+      },
+      {
+        "id": "mt_helipad",
+        "label": "农场草坪停机坪",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          32,
+          -14,
+          0
+        ],
+        "size": [
+          20,
+          20,
+          0.35
+        ],
+        "color": "#38424D",
+        "edge_color": "#D8B36A",
+        "alpha": 0.88
+      },
+      {
+        "id": "mt_driveway",
+        "label": "农场砂石进场道",
+        "kind": "pad",
+        "floor": 1,
+        "enu": [
+          -16,
+          -20,
+          0
+        ],
+        "size": [
+          14,
+          44,
+          0.3
+        ],
+        "color": "#4A4640",
+        "edge_color": "#9B9284",
+        "alpha": 0.82
+      },
+      {
+        "id": "mt_ranch_fence",
+        "label": "牧场木质警戒围栏",
+        "kind": "perimeter",
+        "floor": 1,
+        "enu": [
+          4,
+          -4,
+          0
+        ],
+        "size": [
+          96,
+          76,
+          1.8
+        ],
+        "color": "#6E5641",
+        "edge_color": "#B8997A",
+        "alpha": 0.55
+      }
+    ],
+    "props": [
+      {
+        "id": "prop_mt_vip_heli",
+        "label": "私人礼宾直升机",
+        "kind": "vehicle",
+        "shape": "helicopter",
+        "floor": 1,
+        "enu": [
+          32,
+          -14,
+          0.5
+        ],
+        "size": [
+          13.0,
+          3.4,
+          3.8
+        ],
+        "color": "#2E3A48"
+      },
+      {
+        "id": "prop_mt_vp_suv",
+        "label": "副总统防弹专车",
+        "kind": "vehicle",
+        "shape": "car",
+        "floor": 1,
+        "enu": [
+          -16,
+          -12,
+          0.35
+        ],
+        "size": [
+          5.4,
+          2.1,
+          1.9
+        ],
+        "color": "#262C34"
+      },
+      {
+        "id": "prop_mt_escort_car",
+        "label": "特勤护卫越野车",
+        "kind": "vehicle",
+        "shape": "car",
+        "floor": 1,
+        "enu": [
+          -16,
+          -22,
+          0.35
+        ],
+        "size": [
+          5.0,
+          2.0,
+          1.8
+        ],
+        "color": "#343B45"
+      },
+      {
+        "id": "prop_mt_breakfast_table",
+        "label": "丰盛早餐长桌",
+        "kind": "cover",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          0,
+          8,
+          0.8
+        ],
+        "size": [
+          5.6,
+          2.2,
+          0.9
+        ],
+        "color": "#8C6849"
+      },
+      {
+        "id": "prop_mt_mad_plan",
+        "label": "13竞品MAD清单",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          1.6,
+          8.0,
+          1.75
+        ],
+        "size": [
+          0.9,
+          0.6,
+          0.25
+        ],
+        "color": "#D94A38",
+        "visible_to_observers": [
+          "char_vj",
+          "char_leonard",
+          "char_oz"
+        ]
+      },
+      {
+        "id": "prop_mt_tyrant_channel",
+        "label": "奇美拉暴君密运档",
+        "kind": "terminal",
+        "shape": "box",
+        "floor": 1,
+        "enu": [
+          0.4,
+          7.2,
+          1.75
+        ],
+        "size": [
+          0.8,
+          0.5,
+          0.25
+        ],
+        "color": "#9B5DE5",
+        "hidden_from_observers": [
+          "char_oz"
+        ],
+        "visible_to_observers": [
+          "char_vj",
+          "char_leonard"
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "id": "field_mt_secret_perimeter",
+        "label": "农场峰会安保外圈",
+        "kind": "cordon_ring",
+        "enu": [
+          0,
+          6,
+          0.4
+        ],
+        "radius_m": 32,
+        "height_m": 2.4,
+        "color": "#D4A43C",
+        "alpha": 0.14
+      },
+      {
+        "id": "field_mt_lipread_channel",
+        "label": "读唇密谈隐私盲区",
+        "kind": "cordon_ring",
+        "enu": [
+          1.0,
+          7.6,
+          1.2
+        ],
+        "radius_m": 3.8,
+        "height_m": 2.2,
+        "color": "#9B5DE5",
+        "alpha": 0.24
+      }
+    ],
+    "beats": [
+      {
+        "beat_id": "mt_b1",
+        "t": 4.96,
+        "time_label": "12/26 23:16 燕京 / 08:16 MST · DAY SET L2128–2205",
+        "title": "早餐摊牌：寄生鼠扩散与等离子夷平提议",
+        "title_en": "Breakfast Ultimatum: Infected Rats & Plasma Glassing Proposal",
+        "summary": "蒙大拿州拉法利郡农场主木屋早餐桌旁，整夜未眠的莱昂纳德直面曾祖岳父老奥兹、副总统岳父与世界首富VJ。莱昂纳德通报威斯克凌晨截获神经受控的寄生鼠（正随建康交通扩散），敦促老奥兹逼迫查尼斯动用等离子武器将麒麟镇垃圾场彻底烧成玻璃坑，并说明8倍加薪改装的重装备已由VJ水下生物兵器沿长江偷运发往建康。",
+        "summary_en": "Over an untouched breakfast at the Ravalli County ranch, sleep-deprived Leonard briefs Old Oz, his Vice President father-in-law, and VJ on Wesker's SEERS-controlled rat intercept. He urges immediate plasma glassing of the Qilin landfill while confirming upgraded gear is being smuggled up the Yangtze.",
+        "active_fields": [
+          "field_mt_secret_perimeter"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (通宵面谈)",
+            "role": "lead",
+            "enu": [
+              -2.2,
+              6.5,
+              0.8
+            ],
+            "heading_deg": 45,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "char_oz",
+            "label": "老奥兹 (影子国王)",
+            "role": "host",
+            "enu": [
+              0,
+              10.2,
+              0.8
+            ],
+            "heading_deg": 180,
+            "color": "#E2B15B"
+          },
+          {
+            "entity_id": "char_vj",
+            "label": "VJ (奇美拉掌门)",
+            "role": "commander",
+            "enu": [
+              2.6,
+              7.8,
+              0.8
+            ],
+            "heading_deg": 280,
+            "color": "#C94A38"
+          },
+          {
+            "entity_id": "fac_us_gov",
+            "label": "美国副总统 (岳父)",
+            "role": "neutral",
+            "enu": [
+              -2.6,
+              9.5,
+              0.8
+            ],
+            "heading_deg": 120,
+            "color": "#7E8E9E"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -2.2,
+              6.5,
+              1.8
+            ],
+            "to_enu": [
+              0,
+              10.2,
+              1.8
+            ],
+            "kind": "comms",
+            "color": "#E05246",
+            "label": "敦促等离子烧毁垃圾场"
+          }
+        ]
+      },
+      {
+        "beat_id": "mt_b2",
+        "t": 5.0,
+        "time_label": "12/26 23:25 燕京 · DAY SET L2256–2290",
+        "title": "VJ 宣告无法消灭 SEERS 并抛出 MAD 战略",
+        "title_en": "VJ Declares SEERS Unstoppable & Unveils 13-Rival MAD Doctrine",
+        "summary": "130岁的老奥兹向生物学权威VJ发问能否消灭SEERS，VJ斩钉截铁答“不能”——26日凌晨感染已借老鼠及可能蟑螂失控。但VJ随即亮出唯一底牌：正在收购包括SEERS在内的13家竞品项目技术与样本，以冷战式「确保互相摧毁（MAD）」迫使SEERS受制；全场先振奋后脸色更加惨白。",
+        "summary_en": "When 130-year-old Old Oz asks whether SEERS can be eradicated, VJ states flatly: 'No'—rodent transmission is already unstoppable. VJ then unveils his sole counterplay: acquiring all 13 rival artificial-life projects to establish Mutual Assured Destruction (MAD), leaving the table pale.",
+        "active_fields": [
+          "field_mt_secret_perimeter"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_vj",
+            "label": "VJ (摊牌MAD计划)",
+            "role": "commander",
+            "enu": [
+              2.6,
+              7.8,
+              0.8
+            ],
+            "heading_deg": 295,
+            "color": "#C94A38"
+          },
+          {
+            "entity_id": "char_oz",
+            "label": "老奥兹 (沉默权衡)",
+            "role": "host",
+            "enu": [
+              0,
+              10.2,
+              0.8
+            ],
+            "heading_deg": 150,
+            "color": "#E2B15B"
+          },
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (恍然大悟)",
+            "role": "lead",
+            "enu": [
+              -2.2,
+              6.5,
+              0.8
+            ],
+            "heading_deg": 75,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "fac_us_gov",
+            "label": "美国副总统 (铁青)",
+            "role": "neutral",
+            "enu": [
+              -2.6,
+              9.5,
+              0.8
+            ],
+            "heading_deg": 110,
+            "color": "#7E8E9E"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              2.6,
+              7.8,
+              1.8
+            ],
+            "to_enu": [
+              0,
+              10.2,
+              1.8
+            ],
+            "kind": "comms",
+            "color": "#D94A38",
+            "label": "宣告MAD互相摧毁底牌"
+          },
+          {
+            "from_enu": [
+              2.6,
+              7.8,
+              1.8
+            ],
+            "to_enu": [
+              -2.2,
+              6.5,
+              1.8
+            ],
+            "kind": "sightline",
+            "color": "#E2B15B",
+            "label": "莱昂纳德瞬间领悟收购动机"
+          }
+        ]
+      },
+      {
+        "beat_id": "mt_b3",
+        "t": 5.04,
+        "time_label": "12/26 23:32 燕京 · DAY SET L2292–2344",
+        "title": "读唇密谈承认偷运「暴君」与全面开战倒计时",
+        "title_en": "Lip-Read Tyrant Confession & Countdown to Total War",
+        "summary": "莱昂纳德切换读唇模式避开老奥兹与副总统，悄悄向VJ求证：“你自己从昨天就偷偷运了很多生物兵器到查尼斯去，是不是？暴君之类的高级战术生物兵器。”VJ坦然承认“没错”。念及「劲弩」已发运与狂战九龙随时可能毁约灭口或血洗查尼斯高层，莱昂纳德判定明日无论对SEERS还是查尼斯均将全面开战。",
+        "summary_en": "Switching to silent lip-reading out of Old Oz's earshot, Leonard asks whether VJ has been smuggling advanced Tyrant tactical bioweapons into Chines since yesterday; VJ confirms 'Correct.' With Crossbow en route and Jiulong itching for battle, Leonard concludes tomorrow means total war.",
+        "active_fields": [
+          "field_mt_secret_perimeter",
+          "field_mt_lipread_channel"
+        ],
+        "actors": [
+          {
+            "entity_id": "char_leonard",
+            "label": "莱昂纳德 (读唇发问)",
+            "role": "lead",
+            "enu": [
+              -1.4,
+              6.8,
+              0.8
+            ],
+            "heading_deg": 75,
+            "color": "#58B4D1"
+          },
+          {
+            "entity_id": "char_vj",
+            "label": "VJ (承认偷运暴君)",
+            "role": "commander",
+            "enu": [
+              2.2,
+              7.8,
+              0.8
+            ],
+            "heading_deg": 255,
+            "color": "#C94A38"
+          },
+          {
+            "entity_id": "bio_tyrant_smuggled",
+            "label": "偷运暴君密情",
+            "role": "symbiont",
+            "enu": [
+              0.5,
+              7.3,
+              1.6
+            ],
+            "heading_deg": 0,
+            "color": "#9B5DE5",
+            "hidden_from_observers": [
+              "char_oz"
+            ],
+            "visible_to_observers": [
+              "char_leonard",
+              "char_vj"
+            ]
+          },
+          {
+            "entity_id": "char_oz",
+            "label": "老奥兹 (未察读唇)",
+            "role": "host",
+            "enu": [
+              0,
+              10.2,
+              0.8
+            ],
+            "heading_deg": 180,
+            "color": "#E2B15B"
+          }
+        ],
+        "vectors": [
+          {
+            "from_enu": [
+              -1.4,
+              6.8,
+              1.8
+            ],
+            "to_enu": [
+              2.2,
+              7.8,
+              1.8
+            ],
+            "kind": "comms",
+            "color": "#9B5DE5",
+            "label": "读唇密谈：暴君已偷运入查尼斯"
+          }
+        ]
+      }
+    ]
+  }
+]

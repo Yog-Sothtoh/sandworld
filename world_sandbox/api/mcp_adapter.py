@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import io
+import copy
 import json
 import sys
 from typing import Any, BinaryIO, TextIO
@@ -60,8 +61,134 @@ def _read_exact_utf8_from_text(stream: Any, byte_length: int) -> str:
     return "".join(chars)
 
 
+_PARAM_DESCRIPTIONS: dict[str, str] = {
+    "sandbox_id": "Target sandbox identifier (e.g. 'my_world').",
+    "target_sandbox_id": "Destination sandbox ID when importing a portable bundle into a fresh sandbox.",
+    "title": "Human-readable title.",
+    "description": "Human-readable description.",
+    "up_to_tx_seq": "Optional transaction sequence number for historical time-travel snapshot.",
+    "t": "World-time coordinate (float) to evaluate or project at.",
+    "t_from": "Start world-time coordinate (float) for timeline diff.",
+    "t_to": "End world-time coordinate (float) for timeline diff.",
+    "axis_mode": "Timeline axis mode: 'world_time', 'narrative_order', or 'proper_time'.",
+    "axis": "Spacetime slice axis projection (e.g. 'xyt', 'xzt', 'xyw').",
+    "branch_id": "Timeline branch identifier (defaults to 'main').",
+    "to_branch_id": "Target timeline branch ID for cross-branch diff.",
+    "revision_id": "Retcon revision identifier (e.g. 'rev_0', 'rev_1').",
+    "to_revision_id": "Target revision ID for cross-revision diff.",
+    "compare_revision_id": "Optional baseline revision ID to render ghost diff nodes against.",
+    "observer_id": "Perspective observer entity ID, or 'omniscient' for author/god view.",
+    "pov_observer_id": "Alias for observer_id specifying the POV character for anti-spoiler filtering.",
+    "root_id": "Optional container entity ID to focus the scene hierarchy on.",
+    "w_slice": "4D/higher-dimensional W-axis slice coordinate (float).",
+    "generator_id": "Fractal/procedural generator ID to unfold.",
+    "depth": "Unfolding recursion depth (integer >= 1).",
+    "path": "Slash-delimited node path inside a fractal tree (e.g. '0/1').",
+    "window_limit": "Maximum number of unfolded nodes to return.",
+    "entity_id": "Target entity identifier.",
+    "commands": "List of command envelopes [{'command_type': '...', 'payload': {...}}]. Call sandbox_describe_commands to inspect valid command_types and required payload fields.",
+    "proposed_commands": "Candidate command envelopes [{'command_type': '...', 'payload': {...}}] to validate for feasibility.",
+    "summary_commands": "Candidate command envelopes representing state changes proposed for a chapter.",
+    "force_exempt": "If true, bypasses non-hard-invariant rule errors (hard_invariant rules cannot be exempted).",
+    "exemption_proofs": "Optional list of structured exemption proof dicts for rule overrides.",
+    "focus_entity_ids": "Entity IDs to prioritize via HippoPPR relevance ranking in the writing brief.",
+    "chapter_id": "Manuscript chapter identifier (e.g. 'ch_01').",
+    "target_container_id": "Optional location/container entity ID where the scene takes place.",
+    "proposed_action": "Optional natural-language description of the proposed scene action.",
+    "summary": "Brief summary text.",
+    "order_key": "Numeric ordering key for sorting chapters or arcs.",
+    "world_time": "World-time coordinate bound to this chapter.",
+    "entity_ids": "List of entity IDs appearing in this chapter.",
+    "event_ids": "List of event IDs occurring in this chapter.",
+    "content": "Full chapter prose text (used for SourceSpan validation; stripped automatically during rule evaluation).",
+    "plugin_id": "Identifier of the opt-in plugin to mount or unmount.",
+    "config": "Optional plugin configuration dictionary.",
+    "reason": "Human-readable audit reason for this operation.",
+    "query": "Search query string (FTS5 keywords or provenance citation substring).",
+    "limit": "Maximum number of results to return.",
+    "order_id": "OrderStructure identifier to project.",
+    "start": "Start coordinate of the order projection window.",
+    "end": "End coordinate of the order projection window.",
+    "samples": "Number of sample points to return in the order window.",
+    "payload": "Portable sandbox JSON bundle returned by sandbox_export.",
+    "label": "Human-readable checkpoint label.",
+    "target": "Checkpoint ID (string) or transaction sequence number (integer) to roll back to.",
+    "checkpoint_id": "Named checkpoint ID to roll back to.",
+    "target_tx_seq": "Transaction sequence number to roll back to.",
+    "confidence": "Optional extraction confidence score in [0.0, 1.0].",
+    "metadata": "Optional free-form JSON metadata dict attached to this item.",
+    "staging_id": "Unique staging batch identifier (auto-generated if omitted on creation).",
+    "status": "Staging status filter: 'pending', 'approved', or 'rejected'.",
+    "resolution_note": "Reviewer note recorded when approving or rejecting a staged batch.",
+    "kind": "Canonical record kind (e.g. 'entity', 'event', 'claim', 'edge', 'chapter', 'narrative_arc', 'scene_transition').",
+    "record_id": "Primary identifier of the target canonical record.",
+    "vector": "Embedding vector as a list of floats (stored compactly as float16).",
+    "query_vector": "Query embedding vector (list of floats) matching the stored vector dimension.",
+    "model_id": "Embedding model identifier namespace (defaults to 'default').",
+    "vector_model_id": "Embedding model namespace for optional brief vector search (defaults to 'default').",
+    "vector_top_k": "Maximum number of semantic vector hits to attach to the writing brief.",
+    "kinds": "Optional list of canonical record kinds to filter by.",
+    "allowed_record_ids": "Optional whitelist of record IDs to restrict vector search to.",
+    "top_k": "Maximum number of top-scoring vector hits to return.",
+    "events": "Optional list of event dicts [{'event_id': '...'}]; omit to use active events from the sandbox snapshot.",
+    "order_edges": "Optional list of causal/temporal order edges [{'source_id': '...', 'target_id': '...', 'relation': 'before|causes|after|overlaps|same_instant'}]; omit to extract from sandbox edges.",
+    "query_pairs": "Optional list of [event_id_a, event_id_b] pairs to classify as before/after/overlaps/same_instant/incomparable.",
+}
+
+_PARAM_ENUMS: dict[str, list[str]] = {
+    "axis_mode": ["world_time", "narrative_order", "proper_time"],
+    "status": ["pending", "approved", "rejected"],
+}
+
+_COMMAND_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "command_type": {
+            "type": "string",
+            "description": "Command name (e.g. 'add_entity', 'add_edge', 'add_event', 'add_claim', 'downgrade_to_plane', 'upsert_narrative_arc', 'add_scene_transition'). Call sandbox_describe_commands for full list.",
+        },
+        "payload": {
+            "type": "object",
+            "description": "Command-specific fields dictionary. Call sandbox_describe_commands(command_type=...) for exact required/optional keys.",
+        },
+    },
+    "required": ["command_type", "payload"],
+}
+
+
+def _enrich_mcp_tool_schemas(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    for tool in tools:
+        props = (tool.get("inputSchema") or {}).get("properties") or {}
+        for pname, pspec in props.items():
+            if not isinstance(pspec, dict):
+                continue
+            if "description" not in pspec:
+                pspec["description"] = _PARAM_DESCRIPTIONS.get(
+                    pname, f"Parameter '{pname}' for {tool.get('name', 'tool')}."
+                )
+            if pname in _PARAM_ENUMS and "enum" not in pspec:
+                pspec["enum"] = list(_PARAM_ENUMS[pname])
+            if pname in ("commands", "proposed_commands", "summary_commands"):
+                pspec["items"] = copy.deepcopy(_COMMAND_ITEM_SCHEMA)
+            elif pname == "order_edges":
+                pspec["items"] = {
+                    "type": "object",
+                    "properties": {
+                        "source_id": {"type": "string", "description": "Origin event ID."},
+                        "target_id": {"type": "string", "description": "Target event ID."},
+                        "relation": {
+                            "type": "string",
+                            "description": "Ordering relation.",
+                            "enum": ["before", "causes", "precedes", "triggers", "after", "overlaps", "same_instant"],
+                        },
+                    },
+                    "required": ["source_id", "target_id"],
+                }
+    return tools
+
+
 def _tool_definitions() -> list[dict[str, Any]]:
-    return [
+    tools = [
         {
             "name": "sandbox_list",
             "description": "List all registered sandboxes with fact counts and latest tx_seq.",
@@ -205,7 +332,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "sandbox_rehearse_commands",
-            "description": "Dry-run commands against active laws without mutating SQLite.",
+            "description": "DRY-RUN ONLY: Rehearse commands in memory to check rule violations without saving to SQLite. Use before commit or stage. Call sandbox_describe_commands first if unsure of command_type/payload.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -220,7 +347,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "sandbox_commit_commands",
-            "description": "Rehearse and atomically commit commands into the append-only SQLite ledger.",
+            "description": "DIRECT WRITE: Atomically validate and commit verified commands to canonical facts. For uncertain/LLM-extracted facts needing review, use sandbox_stage_commands instead. Call sandbox_describe_commands for command_type/payload schemas.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -237,7 +364,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "sandbox_compile_writing_brief",
-            "description": "Compile an anti-spoiler POV writing brief with redaction, scar, and law guards.",
+            "description": "WRITING CONTEXT: Compile a POV-safe, anti-spoiler writing brief (known facts, recent events, narrative arcs, scene transitions, redactions, optional vector_hits). Prefer this over raw search when preparing to write a scene.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -250,6 +377,9 @@ def _tool_definitions() -> list[dict[str, Any]]:
                     "focus_entity_ids": {"type": "array", "items": {"type": "string"}},
                     "chapter_id": {"type": "string"},
                     "target_container_id": {"type": "string"},
+                    "query_vector": {"type": "array", "items": {"type": "number"}},
+                    "vector_model_id": {"type": "string"},
+                    "vector_top_k": {"type": "integer"},
                 },
                 "required": ["sandbox_id"],
             },
@@ -357,7 +487,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "sandbox_search",
-            "description": "Run FTS5 full-text search across claims, events, entities, and chapters.",
+            "description": "KEYWORD SEARCH: Run SQLite FTS5 keyword search across live entities, claims, events, and chapters. For semantic embedding search use sandbox_search_vectors; for POV writing context use sandbox_compile_writing_brief.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -370,7 +500,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "sandbox_view_provenance",
-            "description": "Inspect physical lineage vs custody provenance for an entity.",
+            "description": "ENTITY LINEAGE: Inspect physical derivation vs custody/ownership provenance chain for a single entity_id. To search records by chapter/text citation, use sandbox_query_provenance instead.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -477,7 +607,151 @@ def _tool_definitions() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "name": "sandbox_stage_commands",
+            "description": "STAGED WRITE: Park uncertain or high-risk candidate commands in the staging queue for human/workflow review instead of committing directly. Follow up with sandbox_approve_staging or sandbox_reject_staging.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "commands": {"type": "array", "items": {"type": "object"}},
+                    "reason": {"type": "string"},
+                    "confidence": {"type": "number"},
+                    "metadata": {"type": "object"},
+                    "staging_id": {"type": "string"},
+                },
+                "required": ["sandbox_id", "commands"],
+            },
+        },
+        {
+            "name": "sandbox_list_staging",
+            "description": "List staged command batches for a sandbox.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "status": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["sandbox_id"],
+            },
+        },
+        {
+            "name": "sandbox_approve_staging",
+            "description": "Approve a pending staged batch and commit it atomically to canonical facts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "staging_id": {"type": "string"},
+                    "resolution_note": {"type": "string"},
+                    "force_exempt": {"type": "boolean"},
+                    "exemption_proofs": {"type": "array", "items": {"type": "object"}},
+                },
+                "required": ["sandbox_id", "staging_id"],
+            },
+        },
+        {
+            "name": "sandbox_reject_staging",
+            "description": "Reject a pending staged batch without mutating canonical facts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "staging_id": {"type": "string"},
+                    "resolution_note": {"type": "string"},
+                },
+                "required": ["sandbox_id", "staging_id"],
+            },
+        },
+        {
+            "name": "sandbox_upsert_vector",
+            "description": "Store a float16 embedding vector alongside a canonical fact.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "record_id": {"type": "string"},
+                    "vector": {"type": "array", "items": {"type": "number"}},
+                    "model_id": {"type": "string"},
+                },
+                "required": ["sandbox_id", "kind", "record_id", "vector"],
+            },
+        },
+        {
+            "name": "sandbox_search_vectors",
+            "description": "SEMANTIC VECTOR SEARCH: Run symbol-filtered float16 cosine similarity search over stored embeddings (excludes retired records). For keyword search use sandbox_search.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "query_vector": {"type": "array", "items": {"type": "number"}},
+                    "model_id": {"type": "string"},
+                    "kinds": {"type": "array", "items": {"type": "string"}},
+                    "allowed_record_ids": {"type": "array", "items": {"type": "string"}},
+                    "top_k": {"type": "integer"},
+                },
+                "required": ["sandbox_id", "query_vector"],
+            },
+        },
+        {
+            "name": "sandbox_query_provenance",
+            "description": "CITATION SEARCH: Search canonical records by chapter ID or source provenance text. To inspect a single entity's physical lineage vs custody chain, use sandbox_view_provenance instead.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "query": {"type": "string"},
+                    "kinds": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["sandbox_id"],
+            },
+        },
+        {
+            "name": "sandbox_retire_record",
+            "description": "Append a tombstone to retire a canonical record without destructive deletion.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "record_id": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "branch_id": {"type": "string"},
+                    "revision_id": {"type": "string"},
+                    "force_exempt": {"type": "boolean"},
+                },
+                "required": ["sandbox_id", "kind", "record_id"],
+            },
+        },
+        {
+            "name": "sandbox_evaluate_partial_order",
+            "description": "Evaluate causal/temporal partial order (before/after/overlaps/incomparable and cycle detection).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sandbox_id": {"type": "string"},
+                    "events": {"type": "array", "items": {"type": "object"}},
+                    "order_edges": {"type": "array", "items": {"type": "object"}},
+                    "query_pairs": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+                },
+                "required": ["sandbox_id"],
+            },
+        },
+        {
+            "name": "sandbox_describe_commands",
+            "description": "SCHEMA DISCOVERY: Inspect valid command_type names, required/optional payload fields, minimal JSON examples, and tool routing guidance before calling commit/rehearse/stage.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "command_type": {"type": "string", "description": "Optional specific command_type (e.g. 'add_entity', 'add_edge', 'downgrade_to_plane', 'add_scene_transition'). Omit to list all."},
+                    "category": {"type": "string", "description": "Optional category filter.", "enum": ["entities", "relations", "events", "epistemics", "planes_and_history", "spacetime_and_laws", "narrative", "plugins_and_registries", "lifecycle", "records"]},
+                },
+            },
+        },
     ]
+    return _enrich_mcp_tool_schemas(tools)
 
 
 class MCPServerAdapter:
@@ -597,6 +871,9 @@ class MCPServerAdapter:
                 focus_entity_ids=args.get("focus_entity_ids"),
                 chapter_id=args.get("chapter_id"),
                 target_container_id=args.get("target_container_id"),
+                query_vector=args.get("query_vector"),
+                vector_model_id=str(args.get("vector_model_id") or "default"),
+                vector_top_k=_opt_int(args, "vector_top_k", 5),
             )
         if name == "sandbox_check_feasibility":
             return self.sdk.check_scene_feasibility(
@@ -729,6 +1006,88 @@ class MCPServerAdapter:
             )
         if name == "sandbox_list_plugins":
             return self.sdk.list_plugins(args.get("sandbox_id"))
+        if name == "sandbox_stage_commands":
+            return self.sdk.stage_commands(
+                args["sandbox_id"],
+                args["commands"],
+                reason=str(args.get("reason") or ""),
+                confidence=float(args["confidence"]) if args.get("confidence") is not None else None,
+                metadata=args.get("metadata"),
+                staging_id=args.get("staging_id"),
+            )
+        if name == "sandbox_list_staging":
+            return {
+                "staging_items": self.sdk.list_staging(
+                    args["sandbox_id"],
+                    status=args.get("status"),
+                    limit=_opt_int(args, "limit", 100),
+                )
+            }
+        if name == "sandbox_approve_staging":
+            return self.sdk.approve_staging(
+                args["sandbox_id"],
+                str(args["staging_id"]),
+                resolution_note=str(args.get("resolution_note") or "approved"),
+                force_exempt=bool(args.get("force_exempt", False)),
+                exemption_proofs=args.get("exemption_proofs"),
+            )
+        if name == "sandbox_reject_staging":
+            ok = self.sdk.reject_staging(
+                args["sandbox_id"],
+                str(args["staging_id"]),
+                resolution_note=str(args.get("resolution_note") or "rejected"),
+            )
+            return {"staging_id": str(args["staging_id"]), "rejected": bool(ok)}
+        if name == "sandbox_upsert_vector":
+            return self.sdk.upsert_vector(
+                args["sandbox_id"],
+                str(args["kind"]),
+                str(args["record_id"]),
+                args["vector"],
+                model_id=str(args.get("model_id") or "default"),
+            )
+        if name == "sandbox_search_vectors":
+            return {
+                "hits": self.sdk.search_vectors(
+                    args["sandbox_id"],
+                    args["query_vector"],
+                    model_id=str(args.get("model_id") or "default"),
+                    kinds=args.get("kinds"),
+                    allowed_record_ids=args.get("allowed_record_ids"),
+                    top_k=_opt_int(args, "top_k", 10),
+                )
+            }
+        if name == "sandbox_query_provenance":
+            return {
+                "records": self.sdk.query_provenance(
+                    args["sandbox_id"],
+                    query=args.get("query"),
+                    kinds=args.get("kinds"),
+                )
+            }
+        if name == "sandbox_retire_record":
+            return self.sdk.retire_record(
+                args["sandbox_id"],
+                str(args["kind"]),
+                str(args["record_id"]),
+                reason=str(args.get("reason") or ""),
+                branch_id=args.get("branch_id"),
+                revision_id=args.get("revision_id"),
+                force_exempt=bool(args.get("force_exempt", False)),
+            )
+        if name == "sandbox_evaluate_partial_order":
+            return self.sdk.evaluate_partial_order(
+                args["sandbox_id"],
+                events=args.get("events"),
+                order_edges=args.get("order_edges"),
+                query_pairs=args.get("query_pairs"),
+            )
+        if name == "sandbox_describe_commands":
+            from world_sandbox.api.command_catalog import describe_commands
+            return describe_commands(
+                command_type=args.get("command_type"),
+                category=args.get("category"),
+            )
         raise KeyError(f"Unknown MCP tool: {name}")
 
     def handle_message(self, message: dict[str, Any]) -> dict[str, Any] | None:

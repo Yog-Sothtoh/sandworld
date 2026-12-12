@@ -1156,9 +1156,194 @@ def _run_declarative_rule(
                     )
                 )
 
+    elif rule_type == "cardinality_limit":
+        target_mode = rule_spec.get("ontological_mode")
+        target_type = rule_spec.get("entity_type")
+        max_count = rule_spec.get("max_count")
+        min_count = rule_spec.get("min_count")
+        code = str(rule_spec.get("code") or "CARDINALITY_LIMIT_VIOLATION")
+        severity = str(rule_spec.get("severity") or "error")
+        matched: list[str] = []
+        for ent in snapshot.get("entities", []):
+            if budget:
+                budget.consume(1)
+            if not isinstance(ent, dict):
+                continue
+            if not _matches_branch_rev(ent, branch_id=branch_id, revision_id=revision_id, snapshot=snapshot):
+                continue
+            if not _in_time_window(ent, t):
+                continue
+            if target_mode is not None and str(ent.get("ontological_mode") or "") != str(target_mode):
+                continue
+            if target_type is not None and str(ent.get("entity_type") or "") != str(target_type):
+                continue
+            matched.append(str(ent.get("entity_id") or ""))
+        if max_count is not None and len(matched) > int(max_count):
+            diags.append(
+                RuleDiagnostic(
+                    code=code,
+                    severity=severity,
+                    message=str(
+                        rule_spec.get("message")
+                        or f"Cardinality {len(matched)} exceeds max_count={int(max_count)} for mode={target_mode!r}, type={target_type!r}"
+                    ),
+                    entity_ids=matched,
+                    rule_id=rule_id,
+                )
+            )
+        if min_count is not None and len(matched) < int(min_count):
+            diags.append(
+                RuleDiagnostic(
+                    code=code,
+                    severity=severity,
+                    message=str(
+                        rule_spec.get("message")
+                        or f"Cardinality {len(matched)} below min_count={int(min_count)} for mode={target_mode!r}, type={target_type!r}"
+                    ),
+                    entity_ids=matched,
+                    rule_id=rule_id,
+                )
+            )
+
+    elif rule_type == "forbid_edge":
+        forbid_proj = rule_spec.get("projection")
+        forbid_cause = rule_spec.get("cause_role")
+        forbid_expl = rule_spec.get("explanatory_role")
+        src_mode_req = rule_spec.get("source_mode")
+        dst_mode_req = rule_spec.get("target_mode")
+        cross_attr_key = rule_spec.get("forbid_cross_attr")
+        code = str(rule_spec.get("code") or "FORBIDDEN_EDGE")
+        severity = str(rule_spec.get("severity") or "error")
+        ent_map = {
+            str(e.get("entity_id") or ""): e
+            for e in (snapshot.get("entities") or [])
+            if isinstance(e, dict)
+        }
+        for edge in snapshot.get("edges", []):
+            if budget:
+                budget.consume(1)
+            if not isinstance(edge, dict):
+                continue
+            if not _matches_branch_rev(edge, branch_id=branch_id, revision_id=revision_id, snapshot=snapshot):
+                continue
+            if not _in_time_window(edge, t):
+                continue
+            emeta = edge.get("metadata") if isinstance(edge.get("metadata"), dict) else {}
+            if forbid_proj is not None and str(edge.get("projection") or "") != str(forbid_proj):
+                continue
+            if forbid_cause is not None and str(edge.get("cause_role") or emeta.get("cause_role") or "") != str(forbid_cause):
+                continue
+            if forbid_expl is not None and str(edge.get("explanatory_role") or emeta.get("explanatory_role") or "") != str(forbid_expl):
+                continue
+            src_id = str(edge.get("source_id") or "")
+            dst_id = str(edge.get("target_id") or "")
+            src_ent = ent_map.get(src_id, {})
+            dst_ent = ent_map.get(dst_id, {})
+            if src_mode_req is not None and str(src_ent.get("ontological_mode") or "") != str(src_mode_req):
+                continue
+            if dst_mode_req is not None and str(dst_ent.get("ontological_mode") or "") != str(dst_mode_req):
+                continue
+            if cross_attr_key is not None:
+                sv = (src_ent.get("attrs") or {}).get(str(cross_attr_key))
+                dv = (dst_ent.get("attrs") or {}).get(str(cross_attr_key))
+                if sv is None or dv is None or sv == dv:
+                    continue
+            eid = str(edge.get("edge_id") or "")
+            diags.append(
+                RuleDiagnostic(
+                    code=code,
+                    severity=severity,
+                    message=str(
+                        rule_spec.get("message")
+                        or f"Edge '{eid}' ({src_id} -> {dst_id}) violates declarative forbid_edge rule '{rule_id}'"
+                    ),
+                    entity_ids=[x for x in (eid, src_id, dst_id) if x],
+                    rule_id=rule_id,
+                )
+            )
+
+    elif rule_type == "require_attr_invariant":
+        target_mode = rule_spec.get("ontological_mode")
+        target_type = rule_spec.get("entity_type")
+        forbidden_keys = [str(k) for k in (rule_spec.get("forbidden_attrs") or [])]
+        required_keys = [str(k) for k in (rule_spec.get("required_attrs") or [])]
+        code = str(rule_spec.get("code") or "ATTR_INVARIANT_VIOLATION")
+        severity = str(rule_spec.get("severity") or "error")
+        for ent in snapshot.get("entities", []):
+            if budget:
+                budget.consume(1)
+            if not isinstance(ent, dict):
+                continue
+            if not _matches_branch_rev(ent, branch_id=branch_id, revision_id=revision_id, snapshot=snapshot):
+                continue
+            if not _in_time_window(ent, t):
+                continue
+            if target_mode is not None and str(ent.get("ontological_mode") or "") != str(target_mode):
+                continue
+            if target_type is not None and str(ent.get("entity_type") or "") != str(target_type):
+                continue
+            attrs = ent.get("attrs") if isinstance(ent.get("attrs"), dict) else {}
+            eid = str(ent.get("entity_id") or "")
+            for fk in forbidden_keys:
+                if fk in attrs:
+                    diags.append(
+                        RuleDiagnostic(
+                            code=code,
+                            severity=severity,
+                            message=f"Entity '{eid}' carries forbidden attribute '{fk}'",
+                            entity_ids=[eid] if eid else [],
+                            rule_id=rule_id,
+                        )
+                    )
+            for rk in required_keys:
+                if rk not in attrs:
+                    diags.append(
+                        RuleDiagnostic(
+                            code=code,
+                            severity=severity,
+                            message=f"Entity '{eid}' is missing required attribute '{rk}'",
+                            entity_ids=[eid] if eid else [],
+                            rule_id=rule_id,
+                        )
+                    )
+
+    elif rule_type == "scene_transition_continuity":
+        code = str(rule_spec.get("code") or "SEAMLESS_TRANSITION_GAP")
+        severity = str(rule_spec.get("severity") or "error")
+        ch_by_id = {
+            str(ch.get("chapter_id") or ""): ch
+            for ch in (snapshot.get("chapters") or [])
+            if isinstance(ch, dict) and ch.get("chapter_id")
+        }
+        max_gap = float(rule_spec.get("max_delta_t", 1e-6))
+        for tr in snapshot.get("scene_transitions") or []:
+            if not isinstance(tr, dict):
+                continue
+            if str(tr.get("kind") or "").lower() != "seamless_next":
+                continue
+            fc = ch_by_id.get(str(tr.get("from_chapter_id") or ""))
+            tc = ch_by_id.get(str(tr.get("to_chapter_id") or ""))
+            if fc and tc and fc.get("world_time") is not None and tc.get("world_time") is not None:
+                dt = abs(float(tc["world_time"]) - float(fc["world_time"]))
+                if dt > max_gap:
+                    tid = str(tr.get("transition_id") or "")
+                    diags.append(
+                        RuleDiagnostic(
+                            code=code,
+                            severity=severity,
+                            message=f"seamless_next transition '{tid}' has temporal gap delta_t={dt} > {max_gap}",
+                            entity_ids=[x for x in (tid, str(tr.get("from_chapter_id") or ""), str(tr.get("to_chapter_id") or "")) if x],
+                            rule_id=rule_id,
+                        )
+                    )
+
     receipt = EvaluationReceipt(
         status="counterexample" if any(d.severity == "error" for d in diags) else "verified",
-        details={"rule_id": rule_id, "rule_type": rule_type},
+        details={
+            "rule_id": rule_id,
+            "rule_type": rule_type,
+            "policy_class": str(rule_spec.get("policy_class") or "exemptible_default"),
+        },
     )
     return diags, props, receipt
 
@@ -1346,6 +1531,177 @@ def resolve_effective_temporal_regimes(
     return copy.deepcopy(cascade_res.get("effective_temporal_regimes") or base_regimes)
 
 
+def _strip_chapter_prose(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of snapshot with heavy chapter prose stripped.
+
+    Evaluators and ASP compilers only consume structured world facts and chapter
+    metadata; stripping ``chapters[*]['content']`` avoids repeatedly deep-copying
+    large narrative text payloads during every rehearse/commit while leaving the
+    caller's original snapshot untouched.
+    """
+    raw_chapters = snapshot.get("chapters")
+    if not isinstance(raw_chapters, list) or not raw_chapters:
+        return snapshot
+    stripped_chapters: list[Any] = []
+    changed = False
+    for ch in raw_chapters:
+        if isinstance(ch, dict) and "content" in ch:
+            content = ch.get("content")
+            slim = {k: v for k, v in ch.items() if k != "content"}
+            if "content_length" not in slim:
+                slim["content_length"] = len(content) if isinstance(content, str) else 0
+            stripped_chapters.append(slim)
+            changed = True
+        else:
+            stripped_chapters.append(ch)
+    if not changed:
+        return snapshot
+    lightweight = dict(snapshot)
+    lightweight["chapters"] = stripped_chapters
+    return lightweight
+
+
+def _evaluate_dangling_references(
+    snapshot: dict[str, Any],
+    *,
+    t: float | None = None,
+    branch_id: str = "main",
+    revision_id: str | None = None,
+) -> list[RuleDiagnostic]:
+    """Detect live anchors, edges, events, or claims referencing missing/retired entities."""
+    b_anc = resolve_branch_ancestors(snapshot, branch_id)
+    r_anc = resolve_revision_ancestors(snapshot, revision_id) if revision_id is not None else None
+
+    def _active(rec: dict[str, Any]) -> bool:
+        return _matches_branch_rev(
+            rec,
+            branch_id=branch_id,
+            revision_id=revision_id,
+            branch_ancestors=b_anc,
+            revision_ancestors=r_anc,
+        ) and _in_time_window(rec, t)
+
+    live_entities: set[str] = set()
+    for ent in snapshot.get("entities") or []:
+        if not isinstance(ent, dict) or not _active(ent):
+            continue
+        eid = str(ent.get("entity_id") or ent.get("id") or "")
+        if eid:
+            live_entities.add(eid)
+
+    live_containers: set[str] = set(live_entities) | {"global"}
+    for mf in snapshot.get("manifolds") or []:
+        if isinstance(mf, dict) and _active(mf):
+            mid = str(mf.get("manifold_id") or mf.get("id") or "")
+            if mid:
+                live_containers.add(mid)
+    for dom in snapshot.get("domains") or []:
+        if isinstance(dom, dict) and _active(dom):
+            did = str(dom.get("domain_id") or dom.get("id") or "")
+            if did:
+                live_containers.add(did)
+
+    live_events: set[str] = set()
+    for ev in snapshot.get("events") or []:
+        if isinstance(ev, dict) and _active(ev):
+            ev_id = str(ev.get("event_id") or ev.get("id") or "")
+            if ev_id:
+                live_events.add(ev_id)
+
+    live_claim_subjects = live_containers | live_events
+    diags: list[RuleDiagnostic] = []
+
+    for anchor in snapshot.get("spatial_anchors") or []:
+        if not isinstance(anchor, dict) or not _active(anchor):
+            continue
+        aid = str(anchor.get("anchor_id") or "")
+        eid = str(anchor.get("entity_id") or "")
+        cid = str(anchor.get("container_id") or "")
+        if eid and eid not in live_entities:
+            diags.append(
+                RuleDiagnostic(
+                    code="dangling_reference",
+                    severity="warning",
+                    message=f"Spatial anchor '{aid}' entity_id references missing or retired entity '{eid}'.",
+                    entity_ids=[aid, eid] if aid else [eid],
+                    rule_id="referential_integrity",
+                )
+            )
+        if cid and cid not in live_containers:
+            diags.append(
+                RuleDiagnostic(
+                    code="dangling_reference",
+                    severity="warning",
+                    message=f"Spatial anchor '{aid}' container_id references missing or retired container '{cid}'.",
+                    entity_ids=[x for x in (aid, cid) if x],
+                    rule_id="referential_integrity",
+                )
+            )
+
+    for edge in snapshot.get("edges") or []:
+        if not isinstance(edge, dict) or not _active(edge):
+            continue
+        edge_id = str(edge.get("edge_id") or "")
+        for field_name in ("source_id", "target_id"):
+            ref = str(edge.get(field_name) or "")
+            if ref and ref not in live_entities:
+                diags.append(
+                    RuleDiagnostic(
+                        code="dangling_reference",
+                        severity="warning",
+                        message=f"Edge '{edge_id}' {field_name} references missing or retired entity '{ref}'.",
+                        entity_ids=[x for x in (edge_id, ref) if x],
+                        rule_id="referential_integrity",
+                    )
+                )
+
+    for ev in snapshot.get("events") or []:
+        if not isinstance(ev, dict) or not _active(ev):
+            continue
+        ev_id = str(ev.get("event_id") or "")
+        scope_eid = str(ev.get("scope_entity_id") or "")
+        if scope_eid and scope_eid not in live_containers:
+            diags.append(
+                RuleDiagnostic(
+                    code="dangling_reference",
+                    severity="warning",
+                    message=f"Event '{ev_id}' scope_entity_id references missing or retired entity '{scope_eid}'.",
+                    entity_ids=[x for x in (ev_id, scope_eid) if x],
+                    rule_id="referential_integrity",
+                )
+            )
+        for pid in ev.get("participant_ids") or []:
+            pid_str = str(pid or "")
+            if pid_str and pid_str not in live_entities:
+                diags.append(
+                    RuleDiagnostic(
+                        code="dangling_reference",
+                        severity="warning",
+                        message=f"Event '{ev_id}' participant_ids references missing or retired entity '{pid_str}'.",
+                        entity_ids=[x for x in (ev_id, pid_str) if x],
+                        rule_id="referential_integrity",
+                    )
+                )
+
+    for claim in snapshot.get("claims") or []:
+        if not isinstance(claim, dict) or not _active(claim):
+            continue
+        cid = str(claim.get("claim_id") or "")
+        subj = str(claim.get("subject_id") or "")
+        if subj and subj not in live_claim_subjects:
+            diags.append(
+                RuleDiagnostic(
+                    code="dangling_reference",
+                    severity="warning",
+                    message=f"Claim '{cid}' subject_id references missing or retired subject '{subj}'.",
+                    entity_ids=[x for x in (cid, subj) if x],
+                    rule_id="referential_integrity",
+                )
+            )
+
+    return diags
+
+
 class EvaluatorPipeline:
     """Runs dynamic scoped pure-snapshot evaluators with hard budgets and arbitration."""
 
@@ -1448,6 +1804,7 @@ class EvaluatorPipeline:
                 else None
             )
         )
+        eval_snapshot = _strip_chapter_prose(snapshot)
         budget = EvalBudget(max_steps=max_steps, time_budget_ms=time_budget_ms)
         rng = random.Random(int(seed))
         conds = self._collect_conditions(sandbox_id=eff_sandbox_id)
@@ -1476,12 +1833,37 @@ class EvaluatorPipeline:
             revision_id=revision_id,
         )
 
+        # Rehydrate persisted declarative rule_evaluators from snapshot["plugins"]
+        persisted_decl_evaluators: dict[str, dict[str, Any]] = {}
+        persisted_superseded: set[str] = set()
+        for p_rec in snapshot.get("plugins") or []:
+            if not isinstance(p_rec, dict) or str(p_rec.get("status", "active")) != "active":
+                continue
+            raw_re = p_rec.get("rule_evaluators")
+            if not isinstance(raw_re, dict):
+                continue
+            for rid_k, rspec in raw_re.items():
+                if not isinstance(rspec, dict):
+                    continue
+                rid_s = str(rid_k)
+                persisted_decl_evaluators[rid_s] = rspec
+                for sup in rspec.get("supersedes") or []:
+                    sup_s = str(sup).strip()
+                    if sup_s:
+                        persisted_superseded.add(sup_s)
+        # Never allow hard_invariant declarative rules to be superseded
+        for rid_s, rspec in list(persisted_decl_evaluators.items()):
+            if rid_s in persisted_superseded and str(rspec.get("policy_class") or "") != "hard_invariant":
+                persisted_decl_evaluators.pop(rid_s, None)
+
         # Assemble evaluator execution queue: (priority, profile_id, evaluator, binding_or_None)
         run_queue: list[tuple[int, str, Any, LawScopeBinding | None]] = []
         seen_runs: set[tuple[str, str | None]] = set()
 
         for binding in active_laws:
             ev = self._lookup_evaluator(binding.rule_profile_id, sandbox_id=eff_sandbox_id)
+            if ev is None:
+                ev = persisted_decl_evaluators.get(binding.rule_profile_id)
             if ev is not None:
                 run_queue.append((binding.priority, binding.rule_profile_id, ev, binding))
                 seen_runs.add((binding.rule_profile_id, binding.law_binding_id))
@@ -1489,6 +1871,11 @@ class EvaluatorPipeline:
         for rid, prio, ev in self._always_on:
             if not any(item[1] == rid for item in run_queue):
                 run_queue.append((prio, rid, ev, None))
+
+        # Auto-attach persisted declarative evaluators marked always_on
+        for rid_s, rspec in persisted_decl_evaluators.items():
+            if rspec.get("always_on") and not any(item[1] == rid_s for item in run_queue):
+                run_queue.append((int(rspec.get("priority", 100)), rid_s, rspec, None))
 
         for rid, prio, ev in (extra_evaluators or []):
             run_queue.append((int(prio), str(rid), ev, None))
@@ -1546,7 +1933,7 @@ class EvaluatorPipeline:
                 break
 
             # Pure-snapshot isolation: pass deep copy so evaluators cannot mutate caller state
-            snap_copy = copy.deepcopy(snapshot)
+            snap_copy = copy.deepcopy(eval_snapshot)
             ctx: dict[str, Any] = {
                 "scope_ref": scope_ref,
                 "t": t,
@@ -1591,16 +1978,32 @@ class EvaluatorPipeline:
             receipt = receipt.merge(ev_receipt)
 
         # Optional declarative ASP rules from mounted plugins if asp_runner is attached
-        if not budget_hit and self._asp_runner is not None and self._plugin_loader is not None:
-            try:
-                asp_sources = self._plugin_loader.get_asp_rules(sandbox_id=eff_sandbox_id)
-            except TypeError:
-                asp_sources = self._plugin_loader.get_asp_rules()
+        if not budget_hit and self._asp_runner is not None:
+            asp_sources: list[dict[str, Any]] = []
+            if self._plugin_loader is not None:
+                try:
+                    asp_sources = list(self._plugin_loader.get_asp_rules(sandbox_id=eff_sandbox_id))
+                except TypeError:
+                    asp_sources = list(self._plugin_loader.get_asp_rules())
+            seen_asp_plugins = {str(item.get("plugin_id") or "") for item in asp_sources}
+            for p_rec in snapshot.get("plugins") or []:
+                if not isinstance(p_rec, dict) or str(p_rec.get("status", "active")) != "active":
+                    continue
+                pid = str(p_rec.get("plugin_id") or "")
+                if not pid or pid in seen_asp_plugins:
+                    continue
+                persisted_rules = p_rec.get("asp_rules") or []
+                if isinstance(persisted_rules, list):
+                    for idx, src in enumerate(persisted_rules):
+                        if isinstance(src, str) and src.strip():
+                            asp_sources.append({"plugin_id": pid, "index": idx, "source": src})
+                    if persisted_rules:
+                        seen_asp_plugins.add(pid)
             for item in asp_sources:
                 try:
                     budget.consume(1)
                     raw_asp = self._asp_runner(
-                        copy.deepcopy(snapshot),
+                        copy.deepcopy(eval_snapshot),
                         item["source"],
                         {
                             "plugin_id": item["plugin_id"],
@@ -1652,6 +2055,26 @@ class EvaluatorPipeline:
             if pres_diags:
                 diag_entries.append((100, "preservation_obligations", pres_diags))
 
+            dangling_diags = _evaluate_dangling_references(
+                eval_snapshot,
+                t=t,
+                branch_id=branch_id,
+                revision_id=revision_id,
+            )
+            if dangling_diags:
+                diag_entries.append((100, "referential_integrity", dangling_diags))
+
+        # Collect hard_invariant rule IDs that cannot be exempted
+        hard_invariant_ids: set[str] = {
+            "apophatic_predication",
+            "receptacle_immutability",
+        }
+        for _prio, _pid, ev, _binding in run_queue:
+            if isinstance(ev, dict) and str(ev.get("policy_class") or "").strip().lower() == "hard_invariant":
+                hard_invariant_ids.add(str(ev.get("rule_id") or _pid))
+                if ev.get("code"):
+                    hard_invariant_ids.add(str(ev.get("code")))
+
         # Apply explicit exemption proofs BEFORE arbitration so exempted errors are audited
         proofs = list(exemption_proofs or [])
         if proofs:
@@ -1659,6 +2082,9 @@ class EvaluatorPipeline:
                 for diag in d_list:
                     for proof in proofs:
                         if isinstance(proof, dict) and _proof_matches_diagnostic(proof, diag):
+                            if diag.rule_id in hard_invariant_ids or diag.code in hard_invariant_ids:
+                                receipt.add_assumption(f"exemption_denied_hard_invariant:{diag.code}")
+                                break
                             diag.exempted = True
                             label = str(proof.get("proof_id") or proof.get("reason") or "explicit_exemption")
                             receipt.add_assumption(f"exempted:{diag.code}:{label}")

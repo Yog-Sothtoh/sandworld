@@ -1,6 +1,7 @@
 /** Planetary shader fallback textures, region-slot binders, and per-frame uniform updater. */
 
 import * as THREE from "three";
+import { TextureAtlasArray } from "../../core/texture_atlas_array.js";
 import {
   resolveTemporalAnchor,
   computeAutoMirrorBlend,
@@ -39,6 +40,66 @@ export const FALLBACK_SPLAT_RH_TEX = _makeSolidTexture(200, 128, 255, 255, THREE
 // no-op until a real shadow map is bound.
 export const FALLBACK_SHADOW_TEX = _makeSolidTexture(255, 255, 255, 255, THREE.NoColorSpace);
 export const FALLBACK_MASK_TEX = _makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
+
+function _makeSolidArrayTexture(r, g, b, a, depth = MAX_REGION_SLOTS, colorSpace = THREE.NoColorSpace) {
+  const w = 2;
+  const h = 2;
+  const data = new Uint8Array(w * h * 4 * depth);
+  for (let i = 0; i < w * h * depth; i++) {
+    const o = i * 4;
+    data[o] = r;
+    data[o + 1] = g;
+    data[o + 2] = b;
+    data[o + 3] = a;
+  }
+  const tex = new THREE.DataArrayTexture(data, w, h, depth);
+  tex.format = THREE.RGBAFormat;
+  tex.type = THREE.UnsignedByteType;
+  tex.colorSpace = colorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export const FALLBACK_REGION_ALBEDO_ARRAY_TEX = _makeSolidArrayTexture(148, 138, 122, 0, MAX_REGION_SLOTS, THREE.SRGBColorSpace);
+export const FALLBACK_REGION_NORMAL_ARRAY_TEX = _makeSolidArrayTexture(128, 128, 255, 255, MAX_REGION_SLOTS, THREE.NoColorSpace);
+
+const REGION_ARRAY_DIM = 1024;
+const REGION_ARRAY_DEPTH = 6;
+
+function _ensureRegionArrays(uniforms) {
+  if (!uniforms._regionArrays) {
+    const albedoArr = new TextureAtlasArray({
+      width: REGION_ARRAY_DIM,
+      height: REGION_ARRAY_DIM,
+      depth: REGION_ARRAY_DEPTH,
+      srgb: true,
+      generateMipmaps: true,
+    });
+    const normalArr = new TextureAtlasArray({
+      width: REGION_ARRAY_DIM,
+      height: REGION_ARRAY_DIM,
+      depth: REGION_ARRAY_DEPTH,
+      srgb: false,
+      generateMipmaps: true,
+    });
+    uniforms._regionArrays = { albedoArr, normalArr };
+  }
+  return uniforms._regionArrays;
+}
+
+export function disposeRegionArrays(uniforms) {
+  if (!uniforms || !uniforms._regionArrays) return;
+  uniforms._regionArrays.albedoArr.dispose();
+  uniforms._regionArrays.normalArr.dispose();
+  uniforms._regionArrays = null;
+  if (uniforms.uRegionAlbedoArray) uniforms.uRegionAlbedoArray.value = FALLBACK_REGION_ALBEDO_ARRAY_TEX;
+  if (uniforms.uRegionNormalArray) uniforms.uRegionNormalArray.value = FALLBACK_REGION_NORMAL_ARRAY_TEX;
+}
 
 /**
  * Factory for standard temporal-field & dimensional vec4 uniforms (zero extra samplers).
@@ -208,28 +269,47 @@ export function _applyRegionSlotsToUniforms(uniforms, detailRegionTextures) {
     uniforms.uBiomeMaskFeather.value = focusBiomeSlot.feather;
   }
 
+  const hasAnyRegionTex = slots.some((s) => s && (s.albedoMap || s.normalMap));
+  const arrays = hasAnyRegionTex ? _ensureRegionArrays(uniforms) : uniforms._regionArrays;
+  if (uniforms.uRegionAlbedoArray) {
+    uniforms.uRegionAlbedoArray.value = arrays ? arrays.albedoArr.texture : FALLBACK_REGION_ALBEDO_ARRAY_TEX;
+  }
+  if (uniforms.uRegionNormalArray) {
+    uniforms.uRegionNormalArray.value = arrays ? arrays.normalArr.texture : FALLBACK_REGION_NORMAL_ARRAY_TEX;
+  }
+
+  const boundsArr = uniforms.uRegionBounds?.value;
+  const metaArr = uniforms.uRegionMeta?.value;
   for (let i = 0; i < MAX_REGION_SLOTS; i++) {
     const slot = slots[i] || null;
-    uniforms[`uRegionAlbedo${i}`].value = slot && slot.albedoMap ? slot.albedoMap : FALLBACK_ALBEDO_TEX;
-    uniforms[`uRegionNormal${i}`].value = slot && slot.normalMap ? slot.normalMap : FALLBACK_NORMAL_TEX;
-    uniforms[`uRegionHasAlbedo${i}`].value = slot && slot.albedoMap ? 1.0 : 0.0;
-    uniforms[`uRegionHasNormal${i}`].value = slot && slot.normalMap ? 1.0 : 0.0;
+    let albedoLayer = -1.0;
+    let normalLayer = -1.0;
+    if (slot && arrays) {
+      if (slot.albedoMap) {
+        const aKey = slot.albedoMap.uuid || `albedo_${i}_${slot.bounds.join(",")}`;
+        let idx = arrays.albedoArr.getSlot(aKey);
+        if (idx < 0) idx = arrays.albedoArr.uploadLayer(aKey, slot.albedoMap);
+        albedoLayer = idx;
+      }
+      if (slot.normalMap) {
+        const nKey = slot.normalMap.uuid || `normal_${i}_${slot.bounds.join(",")}`;
+        let idx = arrays.normalArr.getSlot(nKey);
+        if (idx < 0) idx = arrays.normalArr.uploadLayer(nKey, slot.normalMap);
+        normalLayer = idx;
+      }
+    }
 
     if (slot) {
-      uniforms[`uRegionBounds${i}`].value.set(
-        slot.bounds[0],
-        slot.bounds[1],
-        slot.bounds[2],
-        slot.bounds[3]
-      );
-      uniforms[`uRegionFeather${i}`].value = slot.feather;
-      if (uniforms[`uRegionWeight${i}`]) {
-        uniforms[`uRegionWeight${i}`].value = Number.isFinite(Number(slot.weight)) ? Number(slot.weight) : 1.0;
+      if (boundsArr && boundsArr[i]) {
+        boundsArr[i].set(slot.bounds[0], slot.bounds[1], slot.bounds[2], slot.bounds[3]);
+      }
+      if (metaArr && metaArr[i]) {
+        const wVal = Number.isFinite(Number(slot.weight)) ? Number(slot.weight) : 1.0;
+        metaArr[i].set(slot.feather, wVal, albedoLayer, normalLayer);
       }
     } else {
-      uniforms[`uRegionBounds${i}`].value.set(0, 0, 0, 0);
-      uniforms[`uRegionFeather${i}`].value = 0.08;
-      if (uniforms[`uRegionWeight${i}`]) uniforms[`uRegionWeight${i}`].value = 0.0;
+      if (boundsArr && boundsArr[i]) boundsArr[i].set(0, 0, 0, 0);
+      if (metaArr && metaArr[i]) metaArr[i].set(0.08, 0.0, -1.0, -1.0);
     }
   }
 }

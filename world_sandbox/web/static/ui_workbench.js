@@ -107,12 +107,200 @@ export class WorkbenchUI {
    * TAB 1: INSPECT (4-in-1 Entity Lens)
    * ========================================================================== */
 
-  renderInspect({ sceneData, selectedNode, entityDetail, fractalResult, registries = {}, loading = false }) {
+  renderInspect({
+    sceneData,
+    selectedNode,
+    entityDetail,
+    fractalResult,
+    registries = {},
+    loading = false,
+    selectedEvent = null,
+    snapshotEvents = [],
+  }) {
     const el = this.panels.inspect;
     if (!el) return;
 
     const nodes = Array.isArray(sceneData?.nodes) ? sceneData.nodes : [];
     const nameLookup = new Map(nodes.map((n) => [n.id, n.name || n.id]));
+
+    const buildInlineAuditCard = (extraLawCount = 0) => {
+      const receipt = sceneData?.receipt || null;
+      const status = receipt?.status || "verified";
+      const tone = receiptTone(status);
+      const activeLawsCount = Array.isArray(sceneData?.active_laws)
+        ? sceneData.active_laws.length
+        : extraLawCount;
+      const assumptionsCount = Array.isArray(receipt?.assumptions) ? receipt.assumptions.length : 0;
+      const omissionsCount = Array.isArray(receipt?.omissions) ? receipt.omissions.length : 0;
+      return `
+        <div class="wb-card wb-audit-inline-card">
+          <div class="wb-card-header">
+            <h3 class="wb-card-title">${esc(t("inspect.aspAuditTitle"))}</h3>
+            <span class="chip chip-${tone}">${esc(tReceipt(status))}</span>
+          </div>
+          <div class="chip-row">
+            <span class="chip">${esc(t("inspect.auditLawsCount", { n: activeLawsCount }))}</span>
+            <span class="chip">${esc(t("inspect.auditAssumptionsCount", { n: assumptionsCount }))}</span>
+            ${
+              omissionsCount > 0
+                ? `<span class="chip chip-amber">${esc(t("inspect.auditOmissionsCount", { n: omissionsCount }))}</span>`
+                : ""
+            }
+          </div>
+          <div class="wb-btn-row">
+            <button type="button" class="wb-btn wb-btn-sm" data-open-audit="true">${esc(t("inspect.viewFullAudit"))}</button>
+          </div>
+        </div>
+      `;
+    };
+
+    const normalizeChapterEntry = (ref) => {
+      if (!ref) return null;
+      if (typeof ref === "string") {
+        const s = ref.trim();
+        return s ? { title: s, excerpt: "" } : null;
+      }
+      if (typeof ref === "object") {
+        const title = String(ref.title || ref.label || ref.chapter_title || ref.chapter_id || ref.id || "").trim();
+        const excerpt = String(ref.excerpt || ref.text || ref.summary || ref.content || "").trim();
+        if (!title && !excerpt) return null;
+        return { title: title || "—", excerpt };
+      }
+      return null;
+    };
+
+    const collectRelatedEvents = (targetEntityId) => {
+      const pool = [];
+      const seen = new Set();
+      const push = (ev) => {
+        if (!ev || typeof ev !== "object") return;
+        const tVal = Number(ev.occurred_at ?? ev.t);
+        const key = String(ev.event_id || ev.id || `${ev.label || ""}@${Number.isFinite(tVal) ? tVal : ""}`);
+        if (seen.has(key)) return;
+        const matchesEntity =
+          targetEntityId &&
+          (ev.scope_entity_id === targetEntityId ||
+            (Array.isArray(ev.participants) && ev.participants.includes(targetEntityId)) ||
+            (Array.isArray(ev.entity_ids) && ev.entity_ids.includes(targetEntityId)));
+        const isSelected =
+          selectedEvent &&
+          (String(selectedEvent.id || selectedEvent.event_id || "") === key ||
+            (Number.isFinite(tVal) && Number.isFinite(Number(selectedEvent.t ?? selectedEvent.occurred_at)) &&
+              Math.abs(tVal - Number(selectedEvent.t ?? selectedEvent.occurred_at)) < 1e-4 &&
+              (ev.label || "") === (selectedEvent.label || "")));
+        if (!matchesEntity && !isSelected) return;
+        seen.add(key);
+        pool.push({
+          id: key,
+          label: ev.label || ev.event_id || (Number.isFinite(tVal) ? `t=${fmtNum(tVal)}` : "Event"),
+          t: Number.isFinite(tVal) ? tVal : null,
+          description: ev.description || ev.summary || ev.attrs?.excerpt || ev.attrs?.chapter_text || ev.metadata?.chapter_text || "",
+          chapter_refs: ev.chapter_refs || ev.attrs?.chapter_refs || ev.metadata?.chapter_refs || [],
+          scope_entity_id: ev.scope_entity_id || null,
+          isSelected: Boolean(isSelected),
+        });
+      };
+      if (selectedEvent) push(selectedEvent);
+      (Array.isArray(sceneData?.active_events) ? sceneData.active_events : []).forEach(push);
+      (Array.isArray(snapshotEvents) ? snapshotEvents : []).forEach(push);
+      pool.sort((a, b) => (a.isSelected === b.isSelected ? (a.t ?? 0) - (b.t ?? 0) : a.isSelected ? -1 : 1));
+      return pool;
+    };
+
+    const buildChapterAndEventsCard = (rawEntityAttrs, entityObj, targetEntityId) => {
+      const chapters = [];
+      const seenCh = new Set();
+      const addCh = (rawList) => {
+        const arr = Array.isArray(rawList) ? rawList : rawList ? [rawList] : [];
+        for (const item of arr) {
+          const norm = normalizeChapterEntry(item);
+          if (!norm) continue;
+          const k = `${norm.title}::${norm.excerpt.slice(0, 48)}`;
+          if (seenCh.has(k)) continue;
+          seenCh.add(k);
+          chapters.push(norm);
+        }
+      };
+      addCh(rawEntityAttrs?.chapter_refs);
+      addCh(entityObj?.chapter_refs);
+      addCh(entityDetail?.chapter_refs);
+      if (rawEntityAttrs?.chapter_text || rawEntityAttrs?.excerpt) {
+        addCh({
+          title: rawEntityAttrs.chapter_title || rawEntityAttrs.chapter_id || entityObj?.name || targetEntityId || "",
+          excerpt: rawEntityAttrs.chapter_text || rawEntityAttrs.excerpt,
+        });
+      }
+      const relEvents = collectRelatedEvents(targetEntityId);
+      for (const ev of relEvents) {
+        addCh(ev.chapter_refs);
+      }
+
+      if (chapters.length === 0 && relEvents.length === 0) return "";
+
+      return `
+        <div class="wb-card wb-chapter-card">
+          <div class="wb-card-header">
+            <h3 class="wb-card-title">${esc(t("inspect.chapterCardTitle"))}</h3>
+            <span class="chip chip-teal">${chapters.length + relEvents.length}</span>
+          </div>
+          ${
+            chapters.length > 0
+              ? `
+                <div class="wb-list">
+                  ${chapters
+                    .map(
+                      (ch) => `
+                        <div class="wb-list-item wb-chapter-item">
+                          <div class="wb-item-top">
+                            <span class="wb-item-title">${esc(ch.title)}</span>
+                          </div>
+                          ${
+                            ch.excerpt
+                              ? `<div class="wb-chapter-excerpt">${esc(ch.excerpt)}</div>`
+                              : ""
+                          }
+                        </div>
+                      `
+                    )
+                    .join("")}
+                </div>
+              `
+              : ""
+          }
+          ${
+            relEvents.length > 0
+              ? `
+                <div class="wb-sub-heading">${esc(t("inspect.relatedEventsTitle"))}</div>
+                <div class="wb-list">
+                  ${relEvents
+                    .slice(0, 8)
+                    .map(
+                      (ev) => `
+                        <div class="wb-list-item wb-event-ref-item ${ev.isSelected ? "is-selected-event" : ""}">
+                          <div class="wb-item-top">
+                            <span class="wb-item-title">${esc(ev.label)}</span>
+                            ${
+                              ev.t !== null
+                                ? `<button type="button" class="chip chip-clickable" data-jump-event-id="${esc(ev.id)}" data-jump-event-t="${esc(ev.t)}">t=${fmtNum(ev.t)}</button>`
+                                : ""
+                            }
+                          </div>
+                          ${
+                            ev.description
+                              ? `<div class="wb-chapter-excerpt">${esc(ev.description)}</div>`
+                              : `<div class="wb-item-meta">${esc(t("inspect.noExcerpt"))}</div>`
+                          }
+                        </div>
+                      `
+                    )
+                    .join("")}
+                </div>
+              `
+              : ""
+          }
+        </div>
+      `;
+    };
 
     if (!selectedNode && !entityDetail) {
       const protagonists = nodes.filter((n) => n.focus_tier === "protagonist" || n.focus_tier === "major");
@@ -142,13 +330,23 @@ export class WorkbenchUI {
         `;
       };
 
+      const eventCardHtml = selectedEvent ? buildChapterAndEventsCard({}, {}, null) : "";
+      const auditCardHtml = sceneData?.receipt ? buildInlineAuditCard(0) : "";
       el.innerHTML = `
+        ${eventCardHtml}
+        ${auditCardHtml}
         <div class="wb-empty">${esc(t("inspect.emptyHint"))}</div>
         ${renderQuickGroup(t("inspect.focusEntities"), protagonists)}
         ${renderQuickGroup(t("inspect.containers"), containers)}
         ${renderQuickGroup(t("inspect.entities"), others)}
       `;
       this._wireEntityLinks(el);
+      el.querySelectorAll("[data-open-audit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (this.handlers.onOpenAudit) this.handlers.onOpenAudit();
+          else this.setActiveTab("audit");
+        });
+      });
       return;
     }
 
@@ -396,6 +594,12 @@ export class WorkbenchUI {
             : ""
         }
       </div>
+
+      <!-- Inline ASP Audit Status Card -->
+      ${buildInlineAuditCard(lawBindings.length)}
+
+      <!-- Chapter References & Related Events Card -->
+      ${buildChapterAndEventsCard(rawAttrs, entity, entityId)}
 
       <!-- Location / Stratum / Precision -->
       <div class="wb-card">
@@ -1077,6 +1281,21 @@ export class WorkbenchUI {
         const claimId = btn.dataset.collapseClaim;
         if (claimId) {
           this.handlers.onCollapseModalClaim?.(claimId);
+        }
+      });
+    });
+    el.querySelectorAll("[data-open-audit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (this.handlers.onOpenAudit) this.handlers.onOpenAudit();
+        else this.setActiveTab("audit");
+      });
+    });
+    el.querySelectorAll("[data-jump-event-t]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tVal = Number(btn.dataset.jumpEventT);
+        const evId = btn.dataset.jumpEventId || "";
+        if (Number.isFinite(tVal)) {
+          this.handlers.onSelectEvent?.({ id: evId, t: tVal });
         }
       });
     });

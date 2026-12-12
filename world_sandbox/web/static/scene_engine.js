@@ -31,6 +31,10 @@ import {
   disposePlanetaryInteriorShell,
   evalRatchetAngle,
 } from "./render_plugins/planetary_interior_shell.js";
+import { ObservationState } from "./core/observation_state.js";
+import { ShaderRegistry } from "./core/shader_registry.js";
+import { RenderGraph } from "./core/render_graph.js";
+import { createVoidManifoldPass } from "./passes/void_manifold_pass.js";
 
 const THEME_PALETTES = {
   light: {
@@ -322,6 +326,34 @@ export class SceneEngine {
     this.renderer.debug.checkShaderErrors = shaderDebugWanted;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height);
+    this.obsState = new ObservationState({ planetRadius: 10.0 });
+    this.shaderRegistry = new ShaderRegistry({ debug: shaderDebugWanted });
+    this.renderGraph = new RenderGraph(this.renderer, {
+      shaderRegistry: this.shaderRegistry,
+      width,
+      height,
+      pixelRatio: this.renderer.getPixelRatio(),
+    });
+    this.renderGraph.addPass(createVoidManifoldPass({ resolutionScale: 0.5 }));
+    this._voidParams = {
+      infAmount: 0.0,
+      infCell: 3.2,
+      twistMode: 0.0,
+      twistK: 0.0,
+      leafCount: 1.0,
+      leafPhase: 0.0,
+      fieldTKP: new THREE.Vector3(0.5, 0.5, 0.5),
+      infLightPos: new THREE.Vector3(0, 0, -55),
+      hypAmount: 0.0,
+      phiStrength: 0.0,
+      phiRange: 60.0,
+      hypCell: 0.16,
+      hypRadius: 0.050,
+      apoAmount: 0.0,
+      apoScale: 1.15,
+      kleinianAmount: 0.0,
+      chartObstruction: new THREE.Vector3(),
+    };
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1279,6 +1311,7 @@ export class SceneEngine {
     wSlice,
     wPhase,
     observerId,
+    branchId,
     revisionId,
     xray,
     stratumPeel,
@@ -1298,7 +1331,13 @@ export class SceneEngine {
       this.wSlice = Number(wSlice);
       this.wPhase = THREE.MathUtils.clamp(Number(wSlice), -1, 1);
     }
-    if (observerId !== undefined && observerId !== null) this.observerId = String(observerId) || "omniscient";
+    if (observerId !== undefined && observerId !== null) this.setObserver(observerId);
+    if (branchId !== undefined && branchId !== null) {
+      this.branchId = String(branchId) || "main";
+      if (typeof this._backdropInstance?.setBranchId === "function") {
+        this._backdropInstance.setBranchId(this.branchId);
+      }
+    }
     if (revisionId !== undefined) this.revisionId = revisionId ? String(revisionId) : "rev_0";
     if (stratumPeel !== undefined && stratumPeel !== null && Number.isFinite(Number(stratumPeel))) {
       this.setStratumPeel(Number(stratumPeel));
@@ -1584,6 +1623,23 @@ export class SceneEngine {
     this._lastActiveRenderTs = performance.now();
   }
 
+  setScenes(scenesList) {
+    this._scenes = Array.isArray(scenesList) ? scenesList : [];
+    this._backdropInstance?.setScenes?.(this._scenes);
+  }
+
+  focusScene(sceneId, opts = {}) {
+    return this._backdropInstance?.focusScene?.(sceneId, opts) ?? false;
+  }
+
+  setSceneBeat(sceneId, beatIndex, opts = {}) {
+    return this._backdropInstance?.setSceneBeat?.(sceneId, beatIndex, opts) ?? null;
+  }
+
+  setSceneMaxFloor(sceneId, floor) {
+    this._backdropInstance?.setSceneMaxFloor?.(sceneId, floor);
+  }
+
   setTimeFlow(velocity, currentTime) {
     const velNum = Number(velocity);
     this.timeFlowVelocity = Number.isFinite(velNum) ? velNum : 0;
@@ -1592,6 +1648,16 @@ export class SceneEngine {
     }
     try {
       this._backdropInstance?.setTimeFlow?.(this.timeFlowVelocity, this.currentTime);
+    } catch {
+      /* non-fatal plugin guard */
+    }
+  }
+
+  setObserver(observerId) {
+    const nextId = typeof observerId === "string" && observerId.trim() ? observerId.trim() : "omniscient";
+    this.observerId = nextId;
+    try {
+      this._backdropInstance?.setObserver?.(nextId);
     } catch {
       /* non-fatal plugin guard */
     }
@@ -1717,6 +1783,7 @@ export class SceneEngine {
       const showNow = this._labelsVisible && !Boolean(this._inOrreryHall);
       this.labelRenderer.domElement.style.display = showNow ? "" : "none";
     }
+    this._backdropInstance?.setLabelsVisible?.(this._labelsVisible);
     this._labelsDirty = true;
     if (this._labelsVisible) {
       this._updateLabelLOD(true);
@@ -1805,6 +1872,7 @@ export class SceneEngine {
         getSimulationContext: () => this.getSimulationContext(),
         setTransparentCanvas: (enabled) => this.setTransparentCanvas(enabled),
         getSceneNodes: () => this.getSceneNodes(),
+        onSelectEntity: (entityId, nodeData) => this.callbacks.onSelectEntity?.(entityId, nodeData),
       };
       if (typeof window !== "undefined") {
         (window.__bootTimeline || (window.__bootTimeline = [])).push(
@@ -1839,6 +1907,22 @@ export class SceneEngine {
         }
         if (typeof instance.setTheme === "function") {
           instance.setTheme(this.theme);
+        }
+        if (typeof instance.setLabelsVisible === "function") {
+          instance.setLabelsVisible(this._labelsVisible);
+        }
+        if (typeof instance.setBranchId === "function") {
+          instance.setBranchId(this.branchId || "main");
+        }
+        if (typeof instance.setScenes === "function" && Array.isArray(this._scenes)) {
+          instance.setScenes(this._scenes);
+        }
+        if (typeof instance.setObserver === "function") {
+          try {
+            instance.setObserver(this.observerId || "omniscient");
+          } catch {
+            /* non-fatal plugin guard */
+          }
         }
         if (this._targetSunDirection && typeof instance.setSunDirection === "function") {
           try {
@@ -2133,28 +2217,8 @@ export class SceneEngine {
           uInvAmount: { value: 0.0 },
           uInvAspect: { value: 16 / 9 },
           uCompactAmount: { value: 0.0 },
-          uCamMatrix: { value: new THREE.Matrix4() },
-          uTanHalf: { value: 0.4142 },
-          uCamPos: { value: new THREE.Vector3() },
-          uInfColorA: { value: new THREE.Vector3(0.52, 0.35, 0.13) },
-          uInfColorB: { value: new THREE.Vector3(0.045, 0.062, 0.105) },
-          uInfAmount: { value: 0.0 },
-          uInfCell: { value: 3.2 },
-          uTwistMode: { value: 0.0 },
-          uTwistK: { value: 0.0 },
-          uLeafCount: { value: 1.0 },
-          uLeafPhase: { value: 0.0 },
-          uFieldTKP: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-          uInfLightPos: { value: new THREE.Vector3(0, 0, -55) },
-          uHypAmount: { value: 0.0 },
-          uPhiStrength: { value: 0.0 },
-          uPhiRange: { value: 60.0 },
-          uHypCell: { value: 0.16 },
-          uHypRadius: { value: 0.050 },
-          uApoAmount: { value: 0.0 },
-          uApoScale: { value: 1.15 },
-          uKleinianAmount: { value: 0.0 },
-          uChartObstruction: { value: new THREE.Vector3() },
+          tVoidManifold: { value: null },
+          uHasVoidManifold: { value: 0.0 },
           tBloom: { value: null },
           tDepth: { value: depthTex },
           uHasDepth: { value: depthTex ? 1.0 : 0.0 },
@@ -2185,28 +2249,8 @@ export class SceneEngine {
           uniform float uInvAmount;   // 0 = identity, 1 = fully inverted
           uniform float uInvAspect;
           uniform float uCompactAmount;   // 0 = infinite plane, 1 = infinity folded into the frame
-          uniform mat4 uCamMatrix;    // camera world matrix (ray reconstruction)
-          uniform float uTanHalf;     // tan(fov/2)
-          uniform vec3 uInfColorA;
-          uniform vec3 uInfColorB;
-          uniform float uInfAmount;
-          uniform float uInfCell;
-          uniform float uTwistMode;   // 0 euclidean, 1 Nil, 2 Sol
-          uniform float uTwistK;
-          uniform float uLeafCount;   // k-fold branched covering around the tower axis
-          uniform float uLeafPhase;   // accumulated azimuth, in turns
-          uniform vec3 uFieldTKP;     // tower fields: tension, curvature, permeability
-          uniform vec3 uCamPos;
-          uniform vec3 uInfLightPos;
-          uniform float uHypAmount;
-          uniform float uPhiStrength;
-          uniform float uPhiRange;
-          uniform float uHypCell;
-          uniform float uHypRadius;
-          uniform float uApoAmount;
-          uniform float uApoScale;
-          uniform float uKleinianAmount;
-          uniform vec3 uChartObstruction;
+          uniform sampler2D tVoidManifold;
+          uniform float uHasVoidManifold;
           uniform sampler2D tBloom;
           uniform sampler2D tDepth;
           uniform float uHasDepth;
@@ -2329,218 +2373,232 @@ export class SceneEngine {
             return mix(uv, uInvCenter + pos, uInvAmount);
           }
 
-          float sdBox3(vec3 p, vec3 b) {
-            vec3 q = abs(p) - b;
-            return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+          // Infinite <-> finite fusion.
+          // The world is infinite, the frame is finite. Sampling the scene at a radius
+          // r_world = r / (1 - a*r) fits an unbounded span into the frame: as a approaches 1 the
+          // screen rim IS infinity and the far field piles up against it. This is the radial law
+          // of a stereographic compactification, applied as a continuous cross-fade, so the
+          // finite shell and the infinite plane are the same picture at different a.
+          vec2 compactUv(vec2 uv) {
+            if (uCompactAmount < 0.001) return uv;
+            vec2 d = (uv - 0.5) * vec2(uLensAspect, 1.0);
+            float r = length(d);
+            if (r < 1e-5) return uv;
+            float a = clamp(uCompactAmount, 0.0, 0.995) * 0.985;
+            float rw = r / max(1.0 - a * r, 1e-3);
+            vec2 dir = d / r;
+            vec2 o = dir * rw;
+            o.x /= uLensAspect;
+            return 0.5 + o;
           }
 
-          // Infinite manifold via domain folding.
-          // 1) Large-scale repetition q - cell*round(q/cell) removes any boundary: the space
-          //    repeats forever, so flying outward never reaches an edge.
-          // 2) Inside each cell a kaleidoscopic IFS (abs-fold + rotate + scale) makes the
-          //    structure self-similar at every magnification - the "infinite abyss gear sea".
-          // Arcade motif: a tall rounded pier with a cylindrical bore punched through it.
-          // Boxes alone read as rubble; a bored pier repeats into an endless colonnade, which
-          // is what an "infinite cathedral of gears" actually needs.
-          float sdMotif(vec3 q) {
-            float pier = sdBox3(q, vec3(0.155, 1.15, 0.155));
-            float bore = length(q.xz) - 0.095;
-            float shaft = max(pier, -bore);
-            // Gear flanges biting into the shaft: three thin discs per column. This is what
-            // turns a colonnade into the "endless gear sea" the brief asks for.
-            float rings = 1e9;
-            for (int k = 0; k < 3; k++) {
-              float ry = -0.62 + float(k) * 0.62;
-              vec2 dd = vec2(length(q.xz) - 0.238, abs(q.y - ry) - 0.030);
-              rings = min(rings, max(dd.x, dd.y));
-            }
-            return min(shaft, rings) - uFieldTKP.z * 0.012;
+          void main() {
+            vec3 col = texture2D(tDiffuse, vUv).rgb;
+            float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            float knee = 0.25;
+            float soft = clamp((luma - uThreshold + knee) / (2.0 * knee), 0.0, 1.0);
+            float contrib = max(luma - uThreshold, 0.0) + soft * soft * knee * 0.5;
+            float scale = contrib / max(luma, 0.0001);
+            gl_FragColor = vec4(col * clamp(scale, 0.0, 4.0), 1.0);
+          }
+        `,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+
+      // Pass 2 & 3: Separable 9-tap Gaussian blur (H & V)
+      this._bloomBlurMat = new THREE.ShaderMaterial({
+        uniforms: {
+          tDiffuse: { value: null },
+          uDirection: { value: new THREE.Vector2(1.0 / halfW, 0.0) },
+        },
+        vertexShader: fullScreenVert,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 uDirection;
+          varying vec2 vUv;
+          void main() {
+            vec3 sum = texture2D(tDiffuse, vUv).rgb * 0.2270270270;
+            sum += texture2D(tDiffuse, vUv + uDirection * 1.3846153846).rgb * 0.3162162162;
+            sum += texture2D(tDiffuse, vUv - uDirection * 1.3846153846).rgb * 0.3162162162;
+            sum += texture2D(tDiffuse, vUv + uDirection * 3.2307692308).rgb * 0.0702702703;
+            sum += texture2D(tDiffuse, vUv - uDirection * 3.2307692308).rgb * 0.0702702703;
+            gl_FragColor = vec4(sum, 1.0);
+          }
+        `,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+
+      // Pass 4: Next-Gen Cinematic HDR Composite (Real Bloom + Occlusion-Aware Screen-Space God-Rays + Local AO Micro-Contrast + ACES + Subtle Vignette & Film Grain)
+      this._bloomCompositeMat = new THREE.ShaderMaterial({
+        uniforms: {
+          tScene: { value: null },
+          uLensCenter: { value: new THREE.Vector2(0.5, 0.5) },
+          uLensRadius: { value: 0.0 },
+          uLensStrength: { value: 0.0 },
+          uLensAspect: { value: 16 / 9 },
+          uInvCenter: { value: new THREE.Vector2(0.5, 0.5) },
+          uInvRadius: { value: 0.0 },
+          uInvAmount: { value: 0.0 },
+          uInvAspect: { value: 16 / 9 },
+          uCompactAmount: { value: 0.0 },
+          tVoidManifold: { value: null },
+          uHasVoidManifold: { value: 0.0 },
+          tBloom: { value: null },
+          tDepth: { value: depthTex },
+          uHasDepth: { value: depthTex ? 1.0 : 0.0 },
+          uCameraNear: { value: 0.5 },
+          uCameraFar: { value: 4000.0 },
+          uInHall: { value: 0.0 },
+          uAoStrength: { value: 0.82 },
+          uStrength: { value: this._bloomStrength },
+          uExposure: { value: this.renderer.toneMappingExposure || 1.05 },
+          uTexelSize: { value: new THREE.Vector2(1.0 / fullW, 1.0 / fullH) },
+          uSunScreenPos: { value: new THREE.Vector2(0.5, 0.92) },
+          uGodRayWeight: { value: 0.14 },
+          uLocalContrast: { value: 0.16 },
+          uVignette: { value: 0.26 },
+          uGrain: { value: 0.013 },
+          uCinematic: { value: 0.0 },
+          uTime: { value: 0.0 },
+        },
+        vertexShader: fullScreenVert,
+        fragmentShader: `
+          uniform sampler2D tScene;
+          uniform vec2 uLensCenter;   // screen-space uv of the gravitating mass
+          uniform float uLensRadius;  // Einstein radius in uv units
+          uniform float uLensStrength;
+          uniform float uLensAspect;
+          uniform vec2 uInvCenter;    // centre of the conformal inversion
+          uniform float uInvRadius;   // inversion sphere radius in uv units
+          uniform float uInvAmount;   // 0 = identity, 1 = fully inverted
+          uniform float uInvAspect;
+          uniform float uCompactAmount;   // 0 = infinite plane, 1 = infinity folded into the frame
+          uniform sampler2D tVoidManifold;
+          uniform float uHasVoidManifold;
+          uniform sampler2D tBloom;
+          uniform sampler2D tDepth;
+          uniform float uHasDepth;
+          uniform float uCameraNear;
+          uniform float uCameraFar;
+          uniform float uInHall;
+          uniform float uAoStrength;
+          uniform float uStrength;
+          uniform float uExposure;
+          uniform vec2 uTexelSize;
+          uniform vec2 uSunScreenPos;
+          uniform float uGodRayWeight;
+          uniform float uLocalContrast;
+          uniform float uVignette;
+          uniform float uGrain;
+          uniform float uCinematic;
+          uniform float uTime;
+          varying vec2 vUv;
+
+          vec3 acesFilmic(vec3 x) {
+            const float a = 2.51;
+            const float b = 0.03;
+            const float c = 2.43;
+            const float d = 0.59;
+            const float e = 0.14;
+            return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
           }
 
-          float mapInf(vec3 p, out float iterScale) {
-            vec3 q = p;
-
-            // Branched covering around the tower axis (r = 0).
-            // The azimuth, in turns, is split into k leaves. Each leaf carries a different
-            // domain shift, so orbiting the tower slides the observer into another sheet. The
-            // shift is multiplied by sin(2*pi*frac), which is zero on the branch cut, so the two
-            // sheets meet continuously and no seam appears at the cut.
-            if (uLeafCount > 1.5) {
-              float turns = atan(p.z, p.x) / 6.2831853 + uLeafPhase;
-              float leafIdx = mod(floor(turns), uLeafCount);
-              float frac = turns - floor(turns);
-              float warp = sin(frac * 6.2831853);
-              vec3 leafShift = vec3(0.37, 0.61, 0.29) * leafIdx;
-              q += leafShift * warp * uFieldTKP.z;
-            }
-
-            // Tower fields. Tension pinches the lattice toward the axis, curvature feeds the
-            // twist rate, permeability opens the cells. Three independent scalars, not one.
-            float towerR = length(q.xz);
-            q.xz *= 1.0 - uFieldTKP.x * 0.22 * exp(-towerR * 0.35);
-            // Thurston geometries as domain transforms. The colonnade, its gears and its
-            // furnace are all reused; only the coordinate map changes, which is exactly how
-            // these geometries differ from Euclid.
-            if (uTwistMode > 0.5 && uTwistMode < 1.5) {
-              // Nil (Heisenberg): ds^2 = dx^2 + dy^2 + (dz - x dy)^2. The shear rotates the
-              // cross-section with height, so a straight corridor spirals like wrung cloth.
-              float a = uTwistK * (1.0 + uFieldTKP.y * 0.6) * q.y;
-              float c = cos(a);
-              float sn = sin(a);
-              q.xz = mat2(c, -sn, sn, c) * q.xz;
-            } else if (uTwistMode > 1.5) {
-              // Sol: exponential stretch along one axis. Distances blow up in +y and collapse
-              // in -y, which is what makes Sol space feel like it is being pulled apart.
-              q.y *= exp(clamp(q.y * uTwistK, -2.5, 2.5));
-            }
-            q = q - uInfCell * round(q / uInfCell);
-
-            // Chart obstruction. The base space is covered by overlapping chart blocks; the
-            // transition between neighbouring blocks carries a residual that does not close
-            // around a loop, so alternate blocks drift relative to each other. Locally every
-            // block is still perfectly Euclidean - the inconsistency only shows globally.
-            if (dot(uChartObstruction, uChartObstruction) > 1e-8) {
-              float parity = mod(floor((p.x + p.z) / uInfCell), 2.0);
-              q += uChartObstruction * parity;
-            }
-            float s = 1.0;
-            // Three folds, not five: at five the motif collapses below a pixel and the whole
-            // field aliases into grey noise.
-            for (int i = 0; i < 2; i++) {
-              q = abs(q) - vec3(0.22, 0.30, 0.22);
-              float a = 0.30 + float(i) * 0.21;
-              float c = cos(a);
-              float sn = sin(a);
-              q.xz = mat2(c, -sn, sn, c) * q.xz;
-              q *= 1.12;
-              s *= 1.12;
-            }
-            iterScale = s;
-            return sdMotif(q) / s;
+          vec3 linearToSrgb(vec3 c) {
+            vec3 lo = c * 12.92;
+            vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+            return mix(lo, hi, step(vec3(0.0031308), c));
           }
 
-          vec3 infNormal(vec3 p) {
-            float e = 0.004;
-            float dummy;
-            vec2 h = vec2(e, 0.0);
-            return normalize(vec3(
-              mapInf(p + h.xyy, dummy) - mapInf(p - h.xyy, dummy),
-              mapInf(p + h.yxy, dummy) - mapInf(p - h.yxy, dummy),
-              mapInf(p + h.yyx, dummy) - mapInf(p - h.yyx, dummy)
-            ));
+          float hash12(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
           }
 
-          vec4 renderInfiniteManifold(vec3 ro, vec3 rd) {
-            float t = 1.6;
-            float dummy;
-            float hitScale = 1.0;
-            for (int i = 0; i < 56; i++) {
-              vec3 p = ro + rd * t;
-              float d = mapInf(p, dummy);
-              if (d < 0.0016 * t) {
-                vec3 n = infNormal(p);
-                float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 3.2);
-                float keyLit = clamp(dot(n, normalize(vec3(-0.38, 0.72, 0.30))) * 0.5 + 0.5, 0.0, 1.0);
-
-                // Near cells are warm brass and readable; distance extinguishes them into the
-                // deep indigo void. Exponential, not linear: linear leaves the far field a flat
-                // grey wall.
-                float ext = exp(-t * 0.030);
-                vec3 col = mix(uInfColorB, uInfColorA, ext);
-
-                // Furnace at the end of the hall. Pinned to the camera's forward axis so it is
-                // always the vanishing point no matter where you look - that is what gives the
-                // corridor a focal depth instead of a flat repeat.
-                vec3 toL = uInfLightPos - p;
-                float dl2 = dot(toL, toL);
-                float furnace = 1.0 / (1.0 + dl2 * 0.0022);
-                float rimL = clamp(dot(n, normalize(toL)), 0.0, 1.0);
-                col += vec3(1.0, 0.70, 0.32) * (furnace * (0.55 + 1.35 * rimL * rimL));
-                // Edge-lit: mostly the silhouette and the ridges catch light, the faces stay
-                // near-black. This is what separates "etched metal" from "beige rubble".
-                // Polished metal: a face turned towards the key light still only reaches ~0.2,
-                // otherwise every slab becomes a flat beige panel. Brightness lives on the
-                // silhouette and on a tight specular band.
-                float spec = pow(clamp(dot(n, normalize(normalize(vec3(-0.38, 0.72, 0.30)) - rd)), 0.0, 1.0), 26.0);
-                col *= 0.02 + 0.16 * keyLit * keyLit * keyLit * keyLit + 0.50 * pow(fres, 1.5) * ext;
-                col += vec3(1.0, 0.90, 0.68) * spec * 0.55 * ext;
-                col += vec3(0.50, 0.66, 0.90) * pow(fres, 2.2) * 0.14 * ext;
-                float alpha = clamp(ext * 1.15, 0.0, 1.0) * smoothstep(1.2, 7.0, t);
-                return vec4(col, alpha);
-              }
-              // Sheared / stretched fields are no longer Lipschitz-1; shorten the step or the
-              // march tunnels straight through the geometry.
-              t += max(d * (uTwistMode > 0.5 ? 0.52 : 0.86), 0.010);
-              if (t > 240.0) break;
-            }
-            return vec4(0.0);
+          float linearizeDepth(float d) {
+            float zNdc = d * 2.0 - 1.0;
+            return (2.0 * uCameraNear * uCameraFar) / max(0.0001, (uCameraFar + uCameraNear - zNdc * (uCameraFar - uCameraNear)));
           }
 
-          // ---- Hyperbolic space, H^3 in the Poincare ball -------------------------------
-          // The metric is ds^2 = 4|dp|^2 / (1-|p|^2)^2, so a hyperbolic step of length L is a
-          // Euclidean step of L*(1-r^2)/2. Geodesics through the centre are straight Euclidean
-          // radii, which is why placing the eye at the ball centre lets this march stay exact
-          // while remaining a simple straight-line loop.
-          //
-          // Near |p| = 1 the factor collapses, steps shrink geometrically, and the structure
-          // compresses without bound: the hyperbolic horizon. That exponential compression is
-          // the visual signature no Euclidean scene can produce.
-          // Rings, not balls. In H^3 a lattice of rings reads as an endless arcade of hoops
-          // receding to the horizon; spheres just read as polka dots.
-          float sdTorusY(vec3 q, float R, float r) {
-            vec2 d = vec2(length(q.xz) - R, q.y);
-            return length(d) - r;
+          vec3 sampleFxaa(vec2 uv) {
+            vec3 cM  = texture2D(tScene, uv).rgb;
+            vec3 cNW = texture2D(tScene, uv + vec2(-uTexelSize.x,  uTexelSize.y)).rgb;
+            vec3 cNE = texture2D(tScene, uv + vec2( uTexelSize.x,  uTexelSize.y)).rgb;
+            vec3 cSW = texture2D(tScene, uv + vec2(-uTexelSize.x, -uTexelSize.y)).rgb;
+            vec3 cSE = texture2D(tScene, uv + vec2( uTexelSize.x, -uTexelSize.y)).rgb;
+            vec3 lumaW = vec3(0.299, 0.587, 0.114);
+            float lM  = dot(cM,  lumaW);
+            float lNW = dot(cNW, lumaW);
+            float lNE = dot(cNE, lumaW);
+            float lSW = dot(cSW, lumaW);
+            float lSE = dot(cSE, lumaW);
+            float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+            float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+            if ((lMax - lMin) < max(0.035, lMax * 0.12)) return cM;
+            vec2 dir;
+            dir.x = -((lNW + lNE) - (lSW + lSE));
+            dir.y =  ((lNW + lSW) - (lNE + lSE));
+            float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+            float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+            dir = clamp(dir * rcpDirMin, vec2(-4.0), vec2(4.0)) * uTexelSize;
+            vec3 rgbA = 0.5 * (
+              texture2D(tScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+              texture2D(tScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb
+            );
+            vec3 rgbB = rgbA * 0.5 + 0.25 * (
+              texture2D(tScene, uv + dir * -0.5).rgb +
+              texture2D(tScene, uv + dir *  0.5).rgb
+            );
+            float lB = dot(rgbB, lumaW);
+            return (lB < lMin || lB > lMax) ? rgbA : rgbB;
           }
 
-          float mapBall(vec3 p) {
-            // Centre the cells on half-cell offsets so the ball origin (the eye) sits at a cell
-            // corner and therefore in empty space. With round() the eye lands inside the first
-            // solid and the march terminates at t=0 with zero coverage.
-            vec3 q = p - uHypCell * (floor(p / uHypCell) + 0.5);
-            return sdTorusY(q, uHypRadius, uHypRadius * 0.26);
+          // Gravitational lensing: the deflection of a light ray grazing a mass is
+          // alpha = 4GM/(c^2 b) = 2*rs/b, so the sampled position is pushed radially outwards
+          // by rs^2/r. Clamped to r*0.92 so the mapping never folds through the centre.
+          vec2 lensWarp(vec2 uv) {
+            if (uLensStrength < 0.001) return uv;
+            vec2 d = uv - uLensCenter;
+            d.x *= uLensAspect;
+            float r = length(d);
+            if (r < 1e-5) return uv;
+            float bend = (uLensRadius * uLensRadius) / max(r, uLensRadius * 0.30);
+            bend = min(bend, r * 0.60) * uLensStrength;
+            vec2 dir = d / r;
+            vec2 warped = d - dir * bend;
+            warped.x /= uLensAspect;
+            return uLensCenter + warped;
           }
 
-          vec3 nBall(vec3 p) {
-            float e = uHypRadius * 0.10;
-            return normalize(vec3(
-              mapBall(p + vec3(e, 0.0, 0.0)) - mapBall(p - vec3(e, 0.0, 0.0)),
-              mapBall(p + vec3(0.0, e, 0.0)) - mapBall(p - vec3(0.0, e, 0.0)),
-              mapBall(p + vec3(0.0, 0.0, e)) - mapBall(p - vec3(0.0, 0.0, e))
-            ));
-          }
-
-          vec4 renderHyperbolic(vec3 rd) {
-            float t = 0.0;
-            float glow = 0.0;
-            for (int i = 0; i < 200; i++) {
-              vec3 p = rd * t;
-              float r2 = dot(p, p);
-              if (r2 > 0.9975) break;
-              float conf = max(0.5 * (1.0 - r2), 1e-4);
-              float d = mapBall(p);
-              // Euclidean radius of the local cell tells us how dense the tiling is here.
-              float dens = clamp(1.0 - r2, 0.0, 1.0);
-              glow += 0.0013 * exp(-d * 30.0) / max(conf, 0.06);
-              if (d > 0.0 && d < conf * 0.006) {
-                vec3 n = nBall(p);
-                float keyLit = clamp(dot(n, normalize(vec3(-0.38, 0.72, 0.30))) * 0.5 + 0.5, 0.0, 1.0);
-                float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.6);
-                float spec = pow(clamp(dot(n, normalize(normalize(vec3(-0.38, 0.72, 0.30)) - rd)), 0.0, 1.0), 30.0);
-                // depth: 1 at the eye, 0 at the horizon. Metal warms as it approaches you and
-                // dissolves into indigo as it compresses away.
-                float depth = 1.0 - r2;
-                vec3 col = mix(vec3(0.030, 0.045, 0.080), vec3(0.56, 0.38, 0.15), pow(depth, 1.5));
-                col *= 0.04 + 0.20 * pow(keyLit, 4.0) + 0.55 * pow(fres, 1.5);
-                col += vec3(1.0, 0.90, 0.68) * spec * 0.60;
-                col += vec3(0.50, 0.66, 0.92) * pow(fres, 2.2) * 0.16;
-                return vec4(col, smoothstep(0.0, 0.25, depth));
-              }
-              t += max(d * conf, 0.00035);
-            }
-            // Missed geometry: return the accumulated hyperbolic haze so the horizon glows.
-            // Only a faint rim glow; 200 accumulated taps saturate fast and a grey haze would
-            // wash the entire frame instead of reading as distance.
-            return vec4(vec3(0.30, 0.38, 0.56) * min(glow, 0.30), min(glow, 0.26));
+          // Conformal inversion through a sphere: I(p) = c + R^2 (p - c) / |p - c|^2.
+          // This is a genuine bijection that swaps the inside of the sphere with the outside -
+          // the plane(t) turns inside out and the surrounding void is pulled into the centre.
+          // The magnitude is clamped so the singular point degrades into a bounded disc instead
+          // of tearing the framebuffer, and uInvAmount cross-fades back to identity.
+          vec2 invertUv(vec2 uv) {
+            if (uInvAmount < 0.001) return uv;
+            vec2 d = (uv - uInvCenter) * vec2(uInvAspect, 1.0);
+            float r2 = max(dot(d, d), 1e-5);
+            float rr = sqrt(r2);
+            float R2 = uInvRadius * uInvRadius;
+            // Dual-chart partition of unity: w+ = sigma(ln(r/R)), w- = 1 - w+. The forward chart
+            // is the identity and is well behaved outside the inversion sphere; the inverted
+            // chart is well behaved inside it. Blending them means neither chart is ever the
+            // sole authority near its own singular point.
+            float wPlus = 1.0 / (1.0 + exp(-3.0 * log(rr / max(uInvRadius, 1e-4))));
+            vec2 chartMinus = d * (R2 / r2);
+            // Smooth saturation instead of min(): a hard clamp leaves a C0 kink that shows up
+            // as a visible ring once the camera moves.
+            float m = length(chartMinus);
+            chartMinus *= (4.0 * tanh(m * 0.25)) / max(m, 1e-5);
+            vec2 chartPlus = d;
+            vec2 pos = mix(chartMinus, chartPlus, wPlus * (1.0 - uInvAmount));
+            pos.x /= uInvAspect;
+            return mix(uv, uInvCenter + pos, uInvAmount);
           }
 
           // Infinite <-> finite fusion.
@@ -2567,167 +2625,38 @@ export class SceneEngine {
           // using w as a stand-in for ontology. phi(x) is a function of world position only, so
           // two different strata can sit on the same spatial point - which is exactly what a
           // fibre over a base point means.
-          float phiField(vec3 p) {
-            float radial = length(p.xz);
-            return 1.0 - clamp(radial / max(uPhiRange, 1e-3), 0.0, 1.0);
-          }
-
-          // ---- Apollonian sphere packing ------------------------------------------------
-          // Sphere inversion iterated with a cube fold. Each iteration maps the current cell to
-          // its insphere, so the packing is self-similar at every magnification: bubbles inside
-          // bubbles, realm inside realm. Seven folds is the usual quality/throughput balance and
-          // is what makes the outer boundary read as a chaotic foam instead of a wall.
-          float mapApollonian(vec3 p) {
-            float scale = 1.0;
-            float d = 1e10;
-            vec3 q = p;
-            for (int i = 0; i < 7; i++) {
-              q = -1.0 + 2.0 * fract(0.5 * q + 0.5);
-              float r2 = max(dot(q, q), 1e-6);
-              float k = uApoScale / r2;
-              q *= k;
-              scale *= k;
-              d = min(d, abs(length(q) - 1.0) / scale);
-            }
-            return d;
-          }
-
-          vec4 renderApollonian(vec3 ro, vec3 rd) {
-            float t = 0.6;
-            for (int i = 0; i < 88; i++) {
-              vec3 p = ro + rd * t;
-              float d = mapApollonian(p);
-              if (d < 0.0018 * t) {
-                float e = 0.0025;
-                vec3 n = normalize(vec3(
-                  mapApollonian(p + vec3(e, 0.0, 0.0)) - mapApollonian(p - vec3(e, 0.0, 0.0)),
-                  mapApollonian(p + vec3(0.0, e, 0.0)) - mapApollonian(p - vec3(0.0, e, 0.0)),
-                  mapApollonian(p + vec3(0.0, 0.0, e)) - mapApollonian(p - vec3(0.0, 0.0, e))
-                ));
-                float keyLit = clamp(dot(n, normalize(vec3(-0.38, 0.72, 0.30))) * 0.5 + 0.5, 0.0, 1.0);
-                float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.4);
-                float ext = exp(-t * 0.028);
-                vec3 col = mix(vec3(0.030, 0.042, 0.075), vec3(0.50, 0.34, 0.14), ext);
-                col *= 0.03 + 0.18 * pow(keyLit, 4.0) + 0.55 * pow(fres, 1.4) * ext;
-                col += vec3(0.55, 0.70, 0.92) * pow(fres, 2.2) * 0.16 * ext;
-                return vec4(col, clamp(ext * 1.2, 0.0, 1.0) * smoothstep(0.8, 5.0, t));
-              }
-              t += max(d * 0.82, 0.006);
-              if (t > 190.0) break;
-            }
-            return vec4(0.0);
-          }
-
-          // ---- Kleinian limit set -------------------------------------------------------
-          // Absolute-value folding alternated with sphere inversion is the distance estimator
-          // for a Schottky-type group. The accumulation set of such a group is a fractal dust
-          // with no interior - the limit set - which is why this reads as scattered points and
-          // thin bubbles rather than as solid foam.
-          float mapKleinian(vec3 p) {
-            float scale = 1.0;
-            float d = 1e10;
-            vec3 q = p;
-            for (int i = 0; i < 9; i++) {
-              q = abs(q) - vec3(0.55, 0.35, 0.55);
-              float r2 = max(dot(q, q), 1e-5);
-              float k = 0.85 / r2;
-              q *= k;
-              scale *= k;
-              d = min(d, (length(q) - 0.62) / scale);
-            }
-            return d;
-          }
-
-          vec4 renderKleinian(vec3 ro, vec3 rd) {
-            float t = 0.7;
-            for (int i = 0; i < 96; i++) {
-              vec3 p = ro + rd * t;
-              float d = mapKleinian(p);
-              if (d < 0.0016 * t) {
-                float e = 0.0022;
-                vec3 n = normalize(vec3(
-                  mapKleinian(p + vec3(e, 0.0, 0.0)) - mapKleinian(p - vec3(e, 0.0, 0.0)),
-                  mapKleinian(p + vec3(0.0, e, 0.0)) - mapKleinian(p - vec3(0.0, e, 0.0)),
-                  mapKleinian(p + vec3(0.0, 0.0, e)) - mapKleinian(p - vec3(0.0, 0.0, e))
-                ));
-                float keyLit = clamp(dot(n, normalize(vec3(-0.38, 0.72, 0.30))) * 0.5 + 0.5, 0.0, 1.0);
-                float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.8);
-                float ext = exp(-t * 0.030);
-                vec3 col = mix(vec3(0.028, 0.040, 0.072), vec3(0.46, 0.31, 0.13), ext);
-                col *= 0.03 + 0.16 * pow(keyLit, 4.0) + 0.62 * pow(fres, 1.3) * ext;
-                col += vec3(0.55, 0.70, 0.92) * pow(fres, 2.4) * 0.18 * ext;
-                return vec4(col, clamp(ext * 1.25, 0.0, 1.0) * smoothstep(0.8, 5.0, t));
-              }
-              t += max(d * 0.80, 0.006);
-              if (t > 200.0) break;
-            }
-            return vec4(0.0);
-          }
-
           void main() {
             vec2 lensUv = compactUv(invertUv(lensWarp(vUv)));
             vec3 baseCol = sampleFxaa(lensUv);
 
-            // Infinite manifold fills the empty void only: it is masked by scene depth so it
-            // never draws over the planet or the instrument, and it recedes with distance so
-            // the eye reads unbounded space instead of a wall.
-            // The stratum is chosen per pixel from phi(x), not from a global switch: the same
-            // screen point can belong to a different ontological layer depending on where it
-            // sits on the base space.
-            float phiSel = 1.0;
-            if (uPhiStrength > 0.001) {
-              vec3 rdPhi = normalize(mat3(uCamMatrix) *
-                vec3((vUv.x * 2.0 - 1.0) * uTanHalf * uLensAspect,
-                     (vUv.y * 2.0 - 1.0) * uTanHalf, -1.0));
-              phiSel = smoothstep(0.34, 0.66, mix(0.5, phiField(uCamPos + rdPhi * 34.0), uPhiStrength));
-            }
-            float hypWeight = uHypAmount * phiSel;
-            float infWeight = uInfAmount * (1.0 - phiSel);
-
-            if (uKleinianAmount > 0.001 && uHasDepth > 0.5) {
-              vec3 rdK = normalize(mat3(uCamMatrix) *
-                vec3((vUv.x * 2.0 - 1.0) * uTanHalf * uLensAspect,
-                     (vUv.y * 2.0 - 1.0) * uTanHalf, -1.0));
-              float skyK = smoothstep(uCameraFar * 0.42, uCameraFar * 0.86,
-                                      linearizeDepth(texture2D(tDepth, vUv).r));
-              if (skyK > 0.001) {
-                vec4 kl = renderKleinian(uCamPos, rdK);
-                baseCol = mix(baseCol, kl.rgb, clamp(kl.a * uKleinianAmount * skyK, 0.0, 1.0) * 0.62);
-              }
-            } else if (uApoAmount > 0.001 && uHasDepth > 0.5) {
-              vec3 rdA = normalize(mat3(uCamMatrix) *
-                vec3((vUv.x * 2.0 - 1.0) * uTanHalf * uLensAspect,
-                     (vUv.y * 2.0 - 1.0) * uTanHalf, -1.0));
-              float skyA = smoothstep(uCameraFar * 0.42, uCameraFar * 0.86,
-                                      linearizeDepth(texture2D(tDepth, vUv).r));
-              if (skyA > 0.001) {
-                vec4 apo = renderApollonian(uCamPos, rdA);
-                baseCol = mix(baseCol, apo.rgb, clamp(apo.a * uApoAmount * skyA, 0.0, 1.0) * 0.62);
-              }
-            } else if (hypWeight > 0.001) {
-              // Ray from the ball centre through this pixel. Straight Euclidean radius == the
-              // geodesic from the centre, so no curvature correction is needed here.
-              vec3 rdH = normalize(mat3(uCamMatrix) *
-                vec3((vUv.x * 2.0 - 1.0) * uTanHalf * uLensAspect,
-                     (vUv.y * 2.0 - 1.0) * uTanHalf,
-                     -1.0));
-              vec4 hyp = renderHyperbolic(rdH);
-              float skyH = 1.0;
+            // Composite lazily-compiled half-res non-Euclidean void manifold RT with depth-aware bilateral upsampling
+            if (uHasVoidManifold > 0.5) {
+              vec4 voidCol = texture2D(tVoidManifold, vUv);
               if (uHasDepth > 0.5) {
-                float dzH = linearizeDepth(texture2D(tDepth, vUv).r);
-                skyH = smoothstep(uCameraFar * 0.42, uCameraFar * 0.86, dzH);
-              }
-              baseCol = mix(baseCol, hyp.rgb, clamp(hyp.a * hypWeight * skyH, 0.0, 1.0));
-            } else if (infWeight > 0.001 && uHasDepth > 0.5) {
-              float dz = linearizeDepth(texture2D(tDepth, vUv).r);
-              float skyMask = smoothstep(uCameraFar * 0.42, uCameraFar * 0.86, dz);
-              if (skyMask > 0.001) {
-                vec3 rd = normalize(mat3(uCamMatrix) *
-                  vec3((vUv.x * 2.0 - 1.0) * uTanHalf * uLensAspect,
-                       (vUv.y * 2.0 - 1.0) * uTanHalf,
-                       -1.0));
-                vec4 inf = renderInfiniteManifold(uCamPos, rd);
-                baseCol = mix(baseCol, inf.rgb, clamp(inf.a * infWeight * skyMask, 0.0, 1.0) * 0.44);
+                float cZ = linearizeDepth(texture2D(tDepth, vUv).r);
+                float skyGate = smoothstep(uCameraFar * 0.36, uCameraFar * 0.82, cZ);
+                if (skyGate > 0.002) {
+                  vec2 hStep = uTexelSize * 1.5;
+                  vec2 offs[4];
+                  offs[0] = vec2(-hStep.x, -hStep.y);
+                  offs[1] = vec2( hStep.x, -hStep.y);
+                  offs[2] = vec2(-hStep.x,  hStep.y);
+                  offs[3] = vec2( hStep.x,  hStep.y);
+                  vec4 accV = voidCol * 1.6;
+                  float accW = 1.6;
+                  for (int k = 0; k < 4; k++) {
+                    vec2 suv = clamp(vUv + offs[k], vec2(0.001), vec2(0.999));
+                    float sZ = linearizeDepth(texture2D(tDepth, suv).r);
+                    float dz = abs(sZ - cZ) / max(cZ * 0.12, 0.25);
+                    float bw = exp(-dz * dz * 3.5);
+                    accV += texture2D(tVoidManifold, suv) * bw;
+                    accW += bw;
+                  }
+                  voidCol = accV / max(accW, 0.001);
+                  baseCol = mix(baseCol, voidCol.rgb, clamp(voidCol.a * skyGate, 0.0, 1.0));
+                }
+              } else {
+                baseCol = mix(baseCol, voidCol.rgb, clamp(voidCol.a, 0.0, 1.0));
               }
             }
 
@@ -2795,7 +2724,7 @@ export class SceneEngine {
                 decay *= mix(0.86, 0.90, uInHall);
               }
               vec3 rayTint = mix(vec3(1.0), vec3(1.06, 0.98, 0.80), uInHall);
-              godRays *= (uGodRayWeight / 14.0) * rayTint;
+              godRays *= (uGodRayWeight * mix(1.0, 0.34, uInHall) / 14.0) * rayTint;
             }
 
             // 4b. Depth-weighted creamy champagne-gold sunlit air refraction (8964.jpg: low-saturation warm light veil in center, crisp misty silver-grey at outer colonnade)
@@ -2812,8 +2741,8 @@ export class SceneEngine {
               vec3 outerAir = vec3(0.24, 0.28, 0.33);
               vec3 innerGoldAir = vec3(0.96, 0.82, 0.54);
               vec3 sunlitGoldAir = mix(outerAir, innerGoldAir, beamEnvelope);
-              warmAirScatter = outerAir * bgVeil * 0.30
-                             + sunlitGoldAir * midAir * beamEnvelope * vProfile * shaftPattern * 0.54;
+              warmAirScatter = outerAir * bgVeil * 0.045
+                             + sunlitGoldAir * midAir * beamEnvelope * vProfile * shaftPattern * 0.13;
             }
 
             vec3 hallBloomTint = mix(vec3(1.0), vec3(1.06, 0.98, 0.84), uInHall);
@@ -2881,6 +2810,7 @@ export class SceneEngine {
     this._bloomSceneRT?.setSize(fullW, fullH);
     this._bloomPingRT?.setSize(halfW, halfH);
     this._bloomPongRT?.setSize(halfW, halfH);
+    this.renderGraph?.setSize(width, height, dpr);
   }
 
 
@@ -2990,40 +2920,34 @@ export class SceneEngine {
    *
    * Gated on the unfiltered weight: the classical orbital view stays untouched.
    */
+  getRenderGraphReport() {
+    return {
+      graph: this.renderGraph?.getStats?.() || null,
+      shaders: this.shaderRegistry?.getReport?.() || null,
+      observation: this.obsState?.snapshot?.() || null,
+    };
+  }
+
   _updateInfiniteManifold(unfilteredWeight) {
-    const mat = this._bloomCompositeMat;
-    if (!mat || !this.camera) return;
-    const u = mat.uniforms;
+    if (!this._voidParams || !this.camera) return;
+    const p = this._voidParams;
     let amount = Math.max(0, Math.min(1, Number(unfilteredWeight) || 0));
     if (amount < 0.02) {
-      // The unfiltered shell is driven by its own w-phase weight, which is not the same value
-      // getUnfilteredWeight() reports. Follow the shell's actual visibility instead.
       const unf = this.scene?.getObjectByName?.("cosmology_model_unfiltered_planes");
       amount = unf && unf.visible ? 1 : 0;
     }
     this._unfilteredShellActive = amount > 0.02;
-    u.uInfAmount.value = amount > 0.02 ? Math.min(1, (amount - 0.02) / 0.5) : 0;
-    if (u.uInfAmount.value <= 0) return;
-    this.camera.updateMatrixWorld();
-    u.uCamMatrix.value.copy(this.camera.matrixWorld);
-    u.uCamPos.value.copy(this.camera.position);
-    u.uTanHalf.value = Math.tan((this.camera.fov * Math.PI) / 360);
-    u.uLensAspect.value = Math.max(0.2, this.camera.aspect || 16 / 9);
-    // Cell size scales with the local scene scale so the structure never looks like wallpaper.
+    p.infAmount = amount > 0.02 ? Math.min(1, (amount - 0.02) / 0.5) : 0;
+    if (p.infAmount <= 0) return;
     const R = (typeof this._getPlanetaryRadius === "function" ? this._getPlanetaryRadius() : 0) || 10.0;
-    u.uInfCell.value = Math.max(0.9, R * 0.24);
-    u.uTwistMode.value = this._twistMode || 0;
-    u.uTwistK.value = this._twistK || 0;
+    p.infCell = Math.max(0.9, R * 0.24);
+    p.twistMode = this._twistMode || 0;
+    p.twistK = this._twistK || 0;
 
-    // Branched covering: accumulate the camera's azimuth so orbiting the tower advances the
-    // leaf index. k is configurable; the branch cut stays seam-free by construction.
     this._leafPhase = (this._leafPhase || 0) + (this._lastFrameDt || 0.016) * 0.06;
-    u.uLeafPhase.value = this._leafPhase;
-    u.uLeafCount.value = Number(this._leafCount) || 3;
+    p.leafPhase = this._leafPhase;
+    p.leafCount = Number(this._leafCount) || 3;
 
-    // Cech obstruction: accumulate a residual every time the camera completes a turn around
-    // the tower axis. Because it is never subtracted back, the world does not return to its
-    // starting configuration - that residual IS the non-trivial cohomology class.
     const camAz = Math.atan2(this.camera.position.z, this.camera.position.x);
     if (this._lastAzimuth === null) {
       this._lastAzimuth = camAz;
@@ -3036,19 +2960,13 @@ export class SceneEngine {
         this._chartAccum += dAz * this._chartResidual / (Math.PI * 2);
       }
     }
-    u.uChartObstruction.value.set(this._chartAccum * 0.5, 0.0, this._chartAccum * 0.5);
+    p.chartObstruction.set(this._chartAccum * 0.5, 0.0, this._chartAccum * 0.5);
 
-    // Tower three fields. Derived from the collapse state so a failing tower genuinely pinches
-    // space (tension up), bends it (curvature up) and opens its pores (permeability up).
     const collapse = Math.max(0, Math.min(1, Number(this._backdropInstance?.getTowerCollapse?.()) || 0));
-    const tkp = u.uFieldTKP.value;
-    tkp.x = 0.35 + 0.65 * collapse;          // tension
-    tkp.y = 0.20 + 0.80 * collapse;          // curvature
-    tkp.z = 0.25 + 0.75 * collapse;          // permeability
-    // Furnace sits down the view axis, so the colonnade always recedes towards light.
+    p.fieldTKP.set(0.35 + 0.65 * collapse, 0.20 + 0.80 * collapse, 0.25 + 0.75 * collapse);
     this._infFwd = this._infFwd || new THREE.Vector3();
     this.camera.getWorldDirection(this._infFwd);
-    u.uInfLightPos.value.copy(this.camera.position).addScaledVector(this._infFwd, 55);
+    p.infLightPos.copy(this.camera.position).addScaledVector(this._infFwd, 55);
   }
 
 
@@ -3068,16 +2986,9 @@ export class SceneEngine {
   }
 
   _updateHyperbolic() {
-    const mat = this._bloomCompositeMat;
-    if (!mat || !this.camera) return;
-    const u = mat.uniforms;
+    if (!this._voidParams) return;
     const w = this._hyperbolicWeight || 0;
-    u.uHypAmount.value = w > 0.001 ? w : 0;
-    if (u.uHypAmount.value <= 0) return;
-    this.camera.updateMatrixWorld();
-    u.uCamMatrix.value.copy(this.camera.matrixWorld);
-    u.uTanHalf.value = Math.tan((this.camera.fov * Math.PI) / 360);
-    u.uLensAspect.value = Math.max(0.2, this.camera.aspect || 16 / 9);
+    this._voidParams.hypAmount = w > 0.001 ? w : 0;
   }
 
 
@@ -3344,10 +3255,34 @@ export class SceneEngine {
       this._updateInfiniteManifold(unfW);
       this._updateUnfilteredExtras(this._lastFrameDt || 0.016, Math.max(unfW, this._unfilteredShellActive ? 1 : 0));
       this._updateHyperbolic();
+      if (this._voidParams) {
+        this._voidParams.apoAmount = this._apoAmount || 0;
+        this._voidParams.kleinianAmount = this._kleinianAmount || 0;
+        this.obsState?.patch({
+          unfilteredWeight: unfW,
+          voidMix: {
+            infiniteManifold: this._voidParams.infAmount,
+            hyperbolic: this._voidParams.hypAmount,
+            apollonian: this._voidParams.apoAmount,
+            kleinian: this._voidParams.kleinianAmount,
+            twistMode: this._voidParams.twistMode,
+            twistK: this._voidParams.twistK,
+            compactification: this._compactAmount || 0,
+          },
+        });
+      }
+      const graphOutputs = this.renderGraph
+        ? this.renderGraph.execute(this.obsState, {
+            camera: this.camera,
+            time: this._elapsed || 0.0,
+            depthTexture: this._bloomSceneRT?.depthTexture || null,
+            voidParams: this._voidParams,
+          })
+        : {};
       if (this._bloomCompositeMat) {
         this._bloomCompositeMat.uniforms.uCompactAmount.value = this._compactAmount || 0;
-        this._bloomCompositeMat.uniforms.uApoAmount.value = this._apoAmount || 0;
-        this._bloomCompositeMat.uniforms.uKleinianAmount.value = this._kleinianAmount || 0;
+        this._bloomCompositeMat.uniforms.tVoidManifold.value = graphOutputs.voidManifoldTexture || null;
+        this._bloomCompositeMat.uniforms.uHasVoidManifold.value = graphOutputs.voidManifoldActive ? 1.0 : 0.0;
       }
       this._bloomCompositeMat.uniforms.uInHall.value = isHall ? 1.0 : 0.0;
       this._bloomCompositeMat.uniforms.uAoStrength.value = isHall ? 0.92 : 0.78;
@@ -3410,6 +3345,8 @@ export class SceneEngine {
     this._bloomSceneRT?.dispose();
     this._bloomPingRT?.dispose();
     this._bloomPongRT?.dispose();
+    this.renderGraph?.dispose();
+    this.shaderRegistry?.disposeAll();
     this._bloomExtractMat?.dispose();
     this._bloomBlurMat?.dispose();
     this._bloomCompositeMat?.dispose();
@@ -4064,6 +4001,9 @@ export class SceneEngine {
   }
 
   focusEntity(entityId) {
+    if (this._backdropInstance?.focusGeoEntity?.(entityId)) {
+      return true;
+    }
     const group = this._entityGroups.get(entityId);
     if (!group) return false;
     group.updateMatrixWorld(true);
@@ -4300,7 +4240,67 @@ export class SceneEngine {
     this._applySunDirectionToLights(this._currentSunDirection);
   }
 
+  flyToGeoPreset(geoCamera, duration = 1.15) {
+    if (!geoCamera || typeof geoCamera !== "object") return false;
+    const dur = Number.isFinite(Number(geoCamera.duration_s)) ? Number(geoCamera.duration_s) : duration;
+    if (typeof this._backdropInstance?.flyToGeoPreset === "function") {
+      return Boolean(this._backdropInstance.flyToGeoPreset(geoCamera, dur));
+    }
+    this.flyCameraTo(geoCamera, null, dur, "quintInOut", { geo_camera: geoCamera });
+    return true;
+  }
+
+  setBackdropImageryMode(mode) {
+    if (typeof this._backdropInstance?.setImageryMode === "function") {
+      return this._backdropInstance.setImageryMode(mode);
+    }
+    return false;
+  }
+
+  setBackdropFreeGisMode(enabled) {
+    if (typeof this._backdropInstance?.setFreeGisMode === "function") {
+      return this._backdropInstance.setFreeGisMode(Boolean(enabled));
+    }
+    return false;
+  }
+
+  setGeoMapMode(mode) {
+    if (typeof this._backdropInstance?.setMapMode === "function") {
+      return this._backdropInstance.setMapMode(mode);
+    }
+    return false;
+  }
+
+  getGeoMapMode() {
+    if (typeof this._backdropInstance?.getMapMode === "function") {
+      return this._backdropInstance.getMapMode();
+    }
+    return null;
+  }
+
+  setTilesets3DVisible(visible) {
+    if (typeof this._backdropInstance?.setTilesets3DVisible === "function") {
+      return this._backdropInstance.setTilesets3DVisible(Boolean(visible));
+    }
+    return false;
+  }
+
   flyCameraTo(position, target, duration = 0.95, easing = "quintInOut", options = null) {
+    const geoCam =
+      options?.geo_camera ||
+      position?.geo_camera ||
+      (position &&
+      typeof position === "object" &&
+      !position.isVector3 &&
+      !Array.isArray(position) &&
+      Number.isFinite(Number(position.lat)) &&
+      Number.isFinite(Number(position.lon)) &&
+      Number.isFinite(Number(position.height_m))
+        ? position
+        : null);
+    if (geoCam && this._backdropInstance?.flyToGeoPreset?.(geoCam, geoCam.duration_s ?? duration)) {
+      return;
+    }
     if (Number(duration) <= 0.01) {
       this._opticalMemoryPass?.resetCameraTracking?.();
     }

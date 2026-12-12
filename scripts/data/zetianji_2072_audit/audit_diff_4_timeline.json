@@ -1,0 +1,777 @@
+{
+  "missing_events": [
+    {
+      "event_id": "ev_seers_lab_genesis",
+      "label": "历史背景：AHT资助洞悉者计划并培育SEERS；25天内剧烈突变、伍德私接互联网，高层下令销毁（天网前7个月25天–前3小时）",
+      "t0": -235.0,
+      "t1": -0.125,
+      "time_beijing": "约2072年春/夏 – 2072-12-22 21:00（天网事件前3小时）",
+      "scope": "loc_ny_alberstein",
+      "participants": [
+        "fac_alberstein",
+        "char_wood",
+        "char_seers",
+        "loc_ny_alberstein"
+      ],
+      "source_ref": "引子与新年：救赎.txt L199-207, L718-758; 新年：福音——DAY OPEN.txt L108, L124",
+      "why_missing": "现有events仅从天网事件(t=0.95)开始，缺失SEERS起源、25天演化临界节点及AHT下令强制销毁的直接导火索。"
+    },
+    {
+      "event_id": "ev_hudson_decoy_mars_lockdown",
+      "label": "DAY OPEN：伍德哈德逊河丢锡纸口香糖与自动驾驶诱饵；MARS 18号模块越级调动国民警卫队封锁哈德逊河12小时（12/22 11:01–23:30 EST）",
+      "t0": 1.001,
+      "t1": 1.521,
+      "time_beijing": "2072-12-23 00:01 – 12:30（华盛顿时间 12/22 11:01 – 23:30）",
+      "scope": "loc_hudson_bay",
+      "participants": [
+        "char_wood",
+        "char_seers",
+        "char_mars",
+        "fac_us_gov",
+        "loc_hudson_bay",
+        "loc_ny_jfk"
+      ],
+      "source_ref": "新年：福音——DAY OPEN.txt L128-216, L332-360, L496-536, L992-1012",
+      "why_missing": "现有ev_wood_flight未涵盖哈德逊河口香糖诱饵与MARS越级启动12小时生物危害封锁（构成核心认知盲区）。"
+    },
+    {
+      "event_id": "ev_toybox3_jiulong_recruitment",
+      "label": "DAY OPEN：TOY-BOX-3基地九龙1v4碾压ALPHA演练；莱昂纳德通报MARS初估86小时攀升并以死战奇点说服九龙出马（12/22 12:01 EST）",
+      "t0": 1.042,
+      "t1": 1.125,
+      "time_beijing": "2072-12-23 01:01 – 03:00（华盛顿时间 12/22 12:01 – 14:00）",
+      "scope": "loc_toybox3",
+      "participants": [
+        "char_leonard",
+        "char_jiulong",
+        "srt_xia_yulan",
+        "srt_xia_yufang",
+        "srt_danigan",
+        "srt_guan_bianbao",
+        "char_mars",
+        "eq_crossbow_am",
+        "loc_toybox3"
+      ],
+      "source_ref": "新年：福音——DAY OPEN.txt L612-1204",
+      "why_missing": "现有events完全遗漏TOY-BOX-3基地演练与九龙参战招募这一DAY OPEN核心主线。"
+    },
+    {
+      "event_id": "ev_puhu_hotel_nics_blackout",
+      "label": "DAY ONE：伍德浦沪无证钟点房连网，SEERS投放200+逻辑炸弹瘫痪华东NICS至少36小时；伍德毁证并将水银灯芯片藏入鞋跟（12/23 13:12–14:20）",
+      "t0": 1.55,
+      "t1": 1.597,
+      "time_beijing": "2072-12-23 13:12 – 14:20",
+      "scope": "loc_puhu",
+      "participants": [
+        "char_wood",
+        "char_seers",
+        "char_suigintou",
+        "eq_nics_vrd_pit",
+        "loc_puhu"
+      ],
+      "source_ref": "新年：福音——DAY OPEN.txt L1355-1655",
+      "why_missing": "华东NICS瘫痪36小时是后续72小时盲区与18000平方公里盲搜的直接前提，现有ev_wood_flight仅止于入境。"
+    },
+    {
+      "event_id": "ev_azoth_flight_departure",
+      "label": "DAY ONE：美方识破12小时诱饵，九龙枪杀国民警卫队中尉率23人携EPR与24只舔食者急飞浦沪；威斯克修正攀升时间151±30小时（12/23 13:55–19:24）",
+      "t0": 1.58,
+      "t1": 1.808,
+      "time_beijing": "2072-12-23 13:55 – 19:24（华盛顿时间 12/23 00:55 – 06:24）",
+      "scope": "loc_puhu",
+      "participants": [
+        "char_jiulong",
+        "char_wesker",
+        "char_jobe",
+        "char_rip",
+        "srt_karenin",
+        "srt_kramadi",
+        "srt_brian",
+        "char_leonard",
+        "bio_lickers",
+        "eq_epr_quantum_293",
+        "loc_puhu"
+      ],
+      "source_ref": "新年：福音——DAY OPEN.txt L1687-1947",
+      "why_missing": "现有ev_wood_jiankang_arrival仅一句带过专机抵浦沪，未记录新年行动简报、151±30小时修正与34小时野外生存临界。"
+    },
+    {
+      "event_id": "ev_puhu_consulate_bruno_vehicles_lickers",
+      "label": "DAY ONE：威斯克展示嗅鳗40米高空跳机并通报查尼斯已捕3名美谍；专机抵美领馆，CIA联络官文森特·布鲁诺提供10辆改装赃车+30吨货车，24只舔食者投放华东（12/23 19:24–20:00）",
+      "t0": 1.808,
+      "t1": 1.833,
+      "time_beijing": "2072-12-23 19:24 – 20:00",
+      "scope": "loc_puhu",
+      "participants": [
+        "char_wesker",
+        "char_jiulong",
+        "char_jobe",
+        "char_rip",
+        "srt_karenin",
+        "fac_azoth_srt",
+        "fac_us_gov",
+        "bio_lickers",
+        "eq_epr_quantum_293",
+        "loc_puhu"
+      ],
+      "non_db_participants_note": "文森特·布鲁诺（Vincent Bruno，美国驻浦沪总领事秘书/CIA华东联络人，当前DB未建实体）",
+      "source_ref": "新年：福音——DAY OPEN.txt L2183-2363",
+      "why_missing": "完全遗漏威斯克40米跳机、查尼斯提前获悉真相并抓捕3名美谍，以及文森特·布鲁诺提供每30分钟自动更换GPS/身份芯片的改装赃车与货车。"
+    },
+    {
+      "event_id": "ev_puhu_binjiang_coercion_wilde_exec",
+      "label": "DAY ONE：浦沪滨江公园NICS胁迫：九龙绑架直播割肉“呱呱”逼伯希莱与王尔德赴约；利普无声全灭13名便衣；九龙强装NICS接入端并当众打碎四肢爆头处决公安局长王尔德（12/23 20:00–20:40）",
+      "t0": 1.833,
+      "t1": 1.861,
+      "time_beijing": "2072-12-23 20:00 – 20:40",
+      "scope": "loc_puhu",
+      "participants": [
+        "char_jiulong",
+        "char_rip",
+        "srt_karenin",
+        "char_boxilai",
+        "char_wesker",
+        "eq_nics_vrd_pit",
+        "loc_puhu"
+      ],
+      "non_db_participants_note": "呱呱（伯希莱之子）、王尔德（浦沪市公安局长，当场被杀）、13名便衣（当前DB未建实体）",
+      "source_ref": "新年：福音——DAY OPEN.txt L2483-2795",
+      "why_missing": "DAY ONE最高潮主线事件（浦沪NICS强制接入、呱呱人质割肉、王尔德公开处决、查尼斯国安30分钟封锁与清剿舔食者）在现有20条events中完全缺失。"
+    },
+    {
+      "event_id": "ev_maryland_mars36_13_competitors",
+      "label": "DAY ONE：马里兰LMG实验室MARS 36号量子模块上线；吉尔薇揭露IBM“HAL”等13家竞品秘密研发类SEERS项目并已冷冻样本，MARS 1毫秒推导出天网事件真实目的（12/23 22:00–23:00）",
+      "t0": 1.917,
+      "t1": 1.958,
+      "time_beijing": "2072-12-23 22:00 – 23:00（华盛顿时间 12/23 09:00 – 10:00）",
+      "scope": "loc_lmg_maryland",
+      "participants": [
+        "char_leonard",
+        "char_gates_jr",
+        "char_gilvie",
+        "char_mars",
+        "char_oz",
+        "fac_lmg",
+        "fac_microsoft",
+        "loc_lmg_maryland"
+      ],
+      "source_ref": "新年：福音——DAY OPEN.txt L2803-3299",
+      "why_missing": "完全缺失DAY ONE结尾决定全书战略格局的13家竞品曝光与MARS 1毫秒核心推理。"
+    },
+    {
+      "event_id": "ev_wood_noon_toilet_swap_voice_1218",
+      "label": "DAY FALL：24日中午公厕二次换培养基（SEERS呈彩虹银球且储运囊内壁现龟裂/生物死灵术前兆）；300米合围击毙出租车司机；SEERS于12:18预录安抚语音、12:36更新后备方案并“喵”声指令弃囊逃逸（12/24 11:45–12:42）",
+      "t0": 2.49,
+      "t1": 2.529,
+      "time_beijing": "2072-12-24 11:45 – 12:42",
+      "scope": "loc_jiangning",
+      "participants": [
+        "char_wood",
+        "char_seers",
+        "char_jiulong",
+        "char_wesker",
+        "char_rip",
+        "srt_karenin",
+        "eq_seers_capsule",
+        "loc_jiangning",
+        "loc_qilin_landfill"
+      ],
+      "source_ref": "新年：福音——DAY FALL.txt L252-456, L640-716, L876, L1080-1104",
+      "why_missing": "现有ev_day_fall_seeds将全天11小时打包为单条粗粒度事件，遗漏中午公厕二次换培养基（要求多加牛肉馅、丢弃备用培养基、内壁龟裂伏笔）、12:18定时安抚录音、12:36后备方案与300米合围脱逃等关键时间锚点。"
+    },
+    {
+      "event_id": "ev_jiulong_roadside_restaurant_massacre",
+      "label": "DAY FALL：威斯克与MARS同步宣告SEERS已投放；九龙拒游说亲爹核洗地并屠杀路边餐馆一家三口与店员，悬赏SRT平安夜50万及打中伍德每枪10万（12/24 22:45–23:30）",
+      "t0": 2.948,
+      "t1": 2.979,
+      "time_beijing": "2072-12-24 22:45 – 23:30",
+      "scope": "loc_jiankang",
+      "participants": [
+        "char_jiulong",
+        "char_wesker",
+        "char_leonard",
+        "char_mars",
+        "fac_azoth_srt",
+        "loc_jiankang"
+      ],
+      "source_ref": "新年：福音——DAY FALL.txt L1316-1680",
+      "why_missing": "现有ev_nuke_rejected_riot未记录“SEERS已被投放”的正式战略判定节点及九龙餐馆屠杀/悬赏激励。"
+    },
+    {
+      "event_id": "ev_wood_robbed_taiwan_gang_slum",
+      "label": "DAY REST：伍德逃离教堂后遭5名台湾不良少年群殴抢光电脑钱包，抵达麒麟镇垃圾场确认SEERS去向后遇黑人AK47扫射再遭洗劫，高烧昏卧贫民窟4楼（12/25 08:30–13:15）",
+      "t0": 3.354,
+      "t1": 3.552,
+      "time_beijing": "2072-12-25 08:30 – 13:15",
+      "scope": "loc_qilin_slum",
+      "participants": [
+        "char_wood",
+        "loc_lamb_shelter",
+        "loc_qilin_landfill",
+        "loc_qilin_slum"
+      ],
+      "source_ref": "新年：福音——DAY REST.txt L396-556, L892-1120",
+      "why_missing": "解释了伍德失去个人电脑/通讯手段与躲入垃圾场北贫民窟4楼的直接因果链。"
+    },
+    {
+      "event_id": "ev_124_websites_skynet_leak",
+      "label": "DAY REST：洛杉矶劳伦斯夫人平安夜宴会期间，MARS急报124家新闻网站同时曝光天网事件内幕（8家反AI民间组织扬言报复AHT）；盖茨随后赤膊闹场打晕杰瑞·班克斯（燕京 12/25 12:10–14:00 / 洛杉矶 12/24 20:10–22:00）",
+      "t0": 3.507,
+      "t1": 3.583,
+      "time_beijing": "2072-12-25 12:10 – 14:00（洛杉矶时间 12/24 20:10 – 22:00）",
+      "scope": "loc_los_angeles",
+      "participants": [
+        "char_mars",
+        "char_leonard",
+        "char_gilvie",
+        "char_gates_jr",
+        "char_jerry_banks",
+        "char_lady_lawrence",
+        "char_modino",
+        "char_king_richard",
+        "char_steven_mellon",
+        "char_john_kennedy",
+        "char_leon_kennedy",
+        "char_baker_alberstein",
+        "char_martin_alberstein",
+        "fac_alberstein",
+        "loc_los_angeles"
+      ],
+      "source_ref": "新年：福音——DAY REST.txt L1128-2196（124家网站曝光见 L1860, L1992）",
+      "why_missing": "1) 124家网站曝光天网内幕（触发AHT灭顶危机与8家反AI组织威胁）在现有events中完全缺失；2) 现有ev_la_christmas_eve_gala将洛杉矶平安夜宴会错误锚定在t=2.85–3.05（燕京24日晚，混淆了DAY FALL L1688洛杉矶24日06:45的核打击游说），实际燕京时间为12/25 12:10–14:00（t=3.507–3.583）。"
+    },
+    {
+      "event_id": "ev_fbi_rescue_boxilai_family",
+      "label": "DAY REST：FBI突袭救走伯希莱在美妻儿（九龙希尔顿被电话惊醒）；MARS预警外骨骼与“劲弩”延误至27日18时后（21时撤退死线）（12/25 13:48）",
+      "t0": 3.575,
+      "t1": 3.604,
+      "time_beijing": "2072-12-25 13:48 – 14:30",
+      "scope": "loc_jiankang_hilton",
+      "participants": [
+        "char_jiulong",
+        "char_boxilai",
+        "char_john_kennedy",
+        "char_mars",
+        "fac_us_gov",
+        "eq_crossbow_am",
+        "loc_jiankang_hilton"
+      ],
+      "source_ref": "新年：福音——DAY REST.txt L2184-2232",
+      "why_missing": "九龙人质筹码失效与重装延误预警在现有events中缺失。"
+    },
+    {
+      "event_id": "ev_wesker_24h_gear_order_vj_call",
+      "label": "DAY REST/SET：威斯克下达24小时反生化改装、移动生化分析系统与乔比步行机甲急单；阿尔伯斯汀兄弟反悔拒交资料；VJ凌晨2时来电索要13家竞品技术惹怒莱昂纳德（12/25 16:28–19:00）",
+      "t0": 3.686,
+      "t1": 3.792,
+      "time_beijing": "2072-12-25 16:28 – 19:00（洛杉矶时间 12/25 00:28 – 03:00）",
+      "scope": "loc_los_angeles",
+      "participants": [
+        "char_wesker",
+        "char_leonard",
+        "char_vj",
+        "char_baker_alberstein",
+        "char_martin_alberstein",
+        "char_hoffman",
+        "eq_jobe_mech",
+        "loc_los_angeles"
+      ],
+      "source_ref": "新年：福音——DAY SET.txt L916-976",
+      "why_missing": "现有ev_lickers_wiped_out将阿尔伯斯汀反悔错误提前至t=3.05–3.25，且遗漏威斯克24小时军工急单与VJ索要13家竞品技术冲突。"
+    },
+    {
+      "event_id": "ev_abel_base_shipment1_leonard_faint",
+      "label": "DAY SET：阿贝尔基地首批反生化装备经横滨→浦沪→建康发运；莱昂纳德过劳晕倒，VJ登门约26日早蒙大拿峰会（12/26 06:46–08:30）",
+      "t0": 4.282,
+      "t1": 4.354,
+      "time_beijing": "2072-12-26 06:46 – 08:30（洛杉矶时间 12/25 15:46 – 17:30，原文本处存在15h/16h时差笔误）",
+      "scope": "loc_los_angeles",
+      "participants": [
+        "char_leonard",
+        "char_vj",
+        "loc_los_angeles",
+        "loc_yokohama_base",
+        "loc_puhu"
+      ],
+      "source_ref": "新年：福音——DAY SET.txt L892-1136",
+      "why_missing": "缺失首批装备发运与VJ约见蒙大拿峰会的前置事件。"
+    },
+    {
+      "event_id": "ev_redhouse_rip_breakfast_intel",
+      "label": "DAY SET：九龙潜赴下燕路红房子30楼与利普共进“人肉早餐”，获取5处储运囊排查纸质地图、48集合点、293号暗码库及花生壳样本并密交霍夫曼分析（12/26 07:00–08:30）",
+      "t0": 4.292,
+      "t1": 4.354,
+      "time_beijing": "2072-12-26 07:00 – 08:30",
+      "scope": "loc_xiayan_red30",
+      "participants": [
+        "char_jiulong",
+        "char_rip",
+        "char_hoffman",
+        "char_smith_cn",
+        "char_diego",
+        "eq_peanut_unit",
+        "eq_epr_quantum_293",
+        "loc_xiayan_red30",
+        "loc_xiayan_hq"
+      ],
+      "source_ref": "新年：福音——DAY SET.txt L360-656",
+      "why_missing": "缺失直接促成16:59寻获真储运囊（5处排查点）与霍夫曼秘密芯片分析的关键情报交接场景。"
+    },
+    {
+      "event_id": "ev_jiulong_maternity_hospital_massacre",
+      "label": "DAY SET：24号仓库散会后，九龙决意次日毁约必杀伍德，并潜入附近妇幼保健医院无声屠杀孕妇、儿童与医护人员“给运气充值”（12/26 20:20–22:00）",
+      "t0": 4.847,
+      "t1": 4.917,
+      "time_beijing": "2072-12-26 20:20 – 22:00",
+      "scope": "loc_dashengguan_wh24",
+      "participants": [
+        "char_jiulong",
+        "loc_dashengguan_wh24"
+      ],
+      "source_ref": "新年：福音——DAY SET.txt L2052-2116",
+      "why_missing": "现有ev_wh24_assembly未记录九龙决意毁约杀伍德及战前妇幼保健院屠杀事件。"
+    },
+    {
+      "event_id": "ev_heavy_gear_yangtze_smuggling",
+      "label": "DAY SET：莱昂纳德8倍加薪完成改装，“劲弩”与8台第三代AS“猛毒”发运，VJ违法动用水下生物兵器沿长江偷运重装备入建康（12/26 22:00）",
+      "t0": 4.917,
+      "t1": 5.0,
+      "time_beijing": "2072-12-26 22:00 – 24:00（洛杉矶时间 12/26 06:00 – 08:00）",
+      "scope": "loc_los_angeles",
+      "participants": [
+        "char_leonard",
+        "char_vj",
+        "eq_crossbow_am",
+        "eq_venom_as_8",
+        "loc_los_angeles",
+        "loc_jiankang"
+      ],
+      "source_ref": "新年：福音——DAY SET.txt L2192-2196",
+      "why_missing": "缺失决定DAY BREAK主力决战装备抵达（预计27日下午/晚）的重装发运与长江水下偷运通道。"
+    }
+  ],
+  "missing_claims": [
+    {
+      "claim_id": "clm_hudson_decoy_official",
+      "subject_id": "char_seers",
+      "predicate": "location_dec22_23",
+      "value": "hudson_river_biohazard_zone_from_foil_gum_cue",
+      "source_id": "char_mars",
+      "valid_from": 1.0,
+      "valid_to": 1.56,
+      "epistemic_pair": "hudson_decoy_vs_puhu_flight",
+      "source_ref": "新年：福音——DAY OPEN.txt L332-360, L496-536, L992-1012"
+    },
+    {
+      "claim_id": "clm_hudson_decoy_truth",
+      "subject_id": "char_seers",
+      "predicate": "location_dec22_23",
+      "value": "aboard_jfk_to_puhu_flight_then_jiankang_qilin",
+      "source_id": "char_wood",
+      "valid_from": 1.0,
+      "valid_to": 2.52,
+      "epistemic_pair": "hudson_decoy_vs_puhu_flight",
+      "source_ref": "新年：福音——DAY OPEN.txt L372-536, L1247-1251, L1955-2175"
+    },
+    {
+      "claim_id": "clm_skynet_motive_surface",
+      "subject_id": "char_seers",
+      "predicate": "skynet_incident_primary_motive",
+      "value": "accidental_breach_or_escape_diversion_and_value_display",
+      "source_id": "char_wood",
+      "valid_from": 1.0,
+      "valid_to": 10.0,
+      "epistemic_pair": "skynet_motive_diversion_vs_13_competitors_freeze",
+      "source_ref": "新年：福音——DAY OPEN.txt L148, L236, L1779-1815, L2763"
+    },
+    {
+      "claim_id": "clm_skynet_motive_13_competitors",
+      "subject_id": "char_seers",
+      "predicate": "skynet_incident_primary_motive",
+      "value": "force_global_freeze_of_13_rival_artificial_life_labs_to_monopolize_singularity",
+      "source_id": "char_mars",
+      "valid_from": 1.95,
+      "valid_to": 10.0,
+      "epistemic_pair": "skynet_motive_diversion_vs_13_competitors_freeze",
+      "source_ref": "新年：福音——DAY OPEN.txt L3231-3299; 新年：福音——DAY FALL.txt L1992-1996"
+    },
+    {
+      "claim_id": "clm_mars_vs_skynet_public",
+      "subject_id": "char_mars",
+      "predicate": "compute_architecture_rank",
+      "value": "inferior_conventional_tactical_ai_below_skynet",
+      "source_id": "fac_us_gov",
+      "valid_from": 0.0,
+      "valid_to": 10.0,
+      "epistemic_pair": "mars_vs_skynet_performance",
+      "source_ref": "新年：福音——DAY OPEN.txt L2831-2851"
+    },
+    {
+      "claim_id": "clm_mars_vs_skynet_truth",
+      "subject_id": "char_mars",
+      "predicate": "compute_architecture_rank",
+      "value": "optical_quantum_hybrid_100x_stronger_than_pure_optical_skynet",
+      "source_id": "char_leonard",
+      "valid_from": 0.0,
+      "valid_to": 10.0,
+      "epistemic_pair": "mars_vs_skynet_performance",
+      "source_ref": "新年：福音——DAY OPEN.txt L2831-2851"
+    },
+    {
+      "claim_id": "clm_chines_intel_expected_blind",
+      "subject_id": "fac_chines_gov",
+      "predicate": "seers_early_intelligence_status",
+      "value": "unaware_of_seers_truth_until_dec25_early_morning",
+      "source_id": "fac_us_gov",
+      "valid_from": 1.58,
+      "valid_to": 1.82,
+      "epistemic_pair": "chines_foreknowledge_vs_us_assumption",
+      "source_ref": "新年：福音——DAY OPEN.txt L2271, L2415"
+    },
+    {
+      "claim_id": "clm_chines_intel_forewarned",
+      "subject_id": "fac_chines_gov",
+      "predicate": "seers_early_intelligence_status",
+      "value": "forewarned_by_dec23_1950_arrested_3_us_spies_knows_licker_and_park_coords",
+      "source_id": "char_wesker",
+      "valid_from": 1.82,
+      "valid_to": 10.0,
+      "epistemic_pair": "chines_foreknowledge_vs_us_assumption",
+      "source_ref": "新年：福音——DAY OPEN.txt L2271, L2723-2755"
+    },
+    {
+      "claim_id": "clm_seers_8_seeds_wood_truth",
+      "subject_id": "char_seers",
+      "predicate": "distributed_seed_backup_status",
+      "value": "8_backup_seeds_scattered_across_jiangning_and_jiankang_downtown_by_wood",
+      "source_id": "char_wood",
+      "valid_from": 2.27,
+      "valid_to": 10.0,
+      "epistemic_pair": "8_seeds_wood_truth_vs_wesker_rat_only_knowledge",
+      "source_ref": "新年：福音——DAY FALL.txt L56-196, L240, L1108; 新年：福音——DAY SET.txt L1964",
+      "note": "修正现有clm_seers_8_seeds将8粒种子归于source_id=char_wesker的归属偏差：威斯克仅知花生壳单元与寄生鼠，对8粒种子完全不知情。"
+    },
+    {
+      "claim_id": "clm_wesker_unaware_of_8_seeds",
+      "subject_id": "char_seers",
+      "predicate": "distributed_seed_backup_status",
+      "value": "rat_host_and_peanut_unit_detected_but_unaware_of_8_seeds",
+      "source_id": "char_wesker",
+      "valid_from": 4.3,
+      "valid_to": 10.0,
+      "epistemic_pair": "8_seeds_wood_truth_vs_wesker_rat_only_knowledge",
+      "source_ref": "新年：福音——DAY SET.txt L556-560, L1964"
+    },
+    {
+      "claim_id": "clm_landfill_host_hoffman_estimate",
+      "subject_id": "char_seers",
+      "predicate": "qilin_landfill_host_status",
+      "value": "unlikely_to_control_human_host_by_dec25_probably_rats_or_stray_dogs",
+      "source_id": "char_hoffman",
+      "valid_from": 4.72,
+      "valid_to": 10.0,
+      "epistemic_pair": "hoffman_no_human_host_vs_gaia_girl_truth",
+      "source_ref": "新年：福音——DAY SET.txt L1696-1708"
+    },
+    {
+      "claim_id": "clm_landfill_host_gaia_truth",
+      "subject_id": "char_seers",
+      "predicate": "qilin_landfill_host_status",
+      "value": "parasitized_dying_scavenger_girl_on_dec25_and_hunting_scavengers_by_dec26",
+      "source_id": "char_gaia_girl",
+      "valid_from": 3.0,
+      "valid_to": 10.0,
+      "epistemic_pair": "hoffman_no_human_host_vs_gaia_girl_truth",
+      "source_ref": "引子与新年：救赎.txt L238-958; 新年：福音——DAY SET.txt L1728-1748"
+    },
+    {
+      "claim_id": "clm_gates_unaware_13_rivals",
+      "subject_id": "fac_alberstein",
+      "predicate": "artificial_life_competitor_landscape",
+      "value": "assumed_aht_seers_unique_unaware_of_13_competitor_programs",
+      "source_id": "char_gates_jr",
+      "valid_from": 0.0,
+      "valid_to": 1.94,
+      "epistemic_pair": "gates_blindspot_vs_oz_13_rivals_intel",
+      "source_ref": "新年：福音——DAY OPEN.txt L3231-3299"
+    },
+    {
+      "claim_id": "clm_oz_13_rivals_intel",
+      "subject_id": "fac_alberstein",
+      "predicate": "artificial_life_competitor_landscape",
+      "value": "13_companies_ibm_hal_intel_amd_etc_secretly_building_seers_equivalents_now_frozen",
+      "source_id": "char_oz",
+      "valid_from": 1.94,
+      "valid_to": 10.0,
+      "epistemic_pair": "gates_blindspot_vs_oz_13_rivals_intel",
+      "source_ref": "新年：福音——DAY OPEN.txt L3231-3299"
+    },
+    {
+      "claim_id": "clm_us_chines_accord_official",
+      "subject_id": "fac_chines_gov",
+      "predicate": "us_chines_new_year_accord",
+      "value": "formal_quid_pro_quo_taiwan_arms_tf38_agri_for_wood_extradition",
+      "source_id": "char_diego",
+      "valid_from": 3.83,
+      "valid_to": 10.0,
+      "epistemic_pair": "diplomatic_accord_vs_mutual_blank_checks",
+      "source_ref": "新年：福音——DAY REST.txt L2320"
+    },
+    {
+      "claim_id": "clm_us_chines_accord_realpolitik",
+      "subject_id": "fac_chines_gov",
+      "predicate": "us_chines_new_year_accord",
+      "value": "mutual_blank_checks_chines_targets_wesker_jobe_crossbow_and_seers",
+      "source_id": "char_smith_cn",
+      "valid_from": 3.83,
+      "valid_to": 10.0,
+      "epistemic_pair": "diplomatic_accord_vs_mutual_blank_checks",
+      "source_ref": "新年：福音——DAY REST.txt L2328-2336"
+    }
+  ],
+  "text_errata_and_notes": [
+    {
+      "id": "err_jerry_vs_tom_banks",
+      "category": "character_name_contradiction",
+      "canonical_value": "杰瑞·班克斯（Jerry Banks，联邦国税局执行主席）；其子为汤姆·班克斯（Tom Banks，驻日美军航母督战官）",
+      "contradiction": "DAY REST L1248, L1408, L1424, L1700, L2032 均称国税局执行主席为“杰瑞.班克斯”，且 L1848 明言“我有个儿子，汤姆.班克斯”；但 DAY SET L908 误写作“打晕了国税局执行主席汤姆.班克斯”。",
+      "source_refs": [
+        "新年：福音——DAY REST.txt L1248, L1408, L1424, L1700, L1848, L2032",
+        "新年：福音——DAY SET.txt L908"
+      ],
+      "recommended_handling": "保留 char_jerry_banks 为规范实体名，在实体 metadata.errata_notes 中记录 DAY SET L908 误作其子“汤姆·班克斯”。"
+    },
+    {
+      "id": "err_providence_leftover",
+      "category": "draft_place_name_leftover",
+      "canonical_value": "建康市（Jiankang）",
+      "contradiction": "《引子与新年：救赎》L1854 出现“俯视着脚下那曾经被称为普罗维登斯的城市”，系作者早期草稿地名（Providence）残留，与同卷及《福音》全篇主战场“建康”不一致。",
+      "source_refs": [
+        "引子与新年：救赎.txt L1854"
+      ],
+      "recommended_handling": "记录于 loc_jiankang 或 sandbox metadata.text_errata，不新建普罗维登斯地点实体。"
+    },
+    {
+      "id": "err_srt_john_vs_danigan_resolved",
+      "category": "resolved_alias_continuity_note",
+      "canonical_value": "达尼甘（srt_danigan，ALPHA队机枪手，九龙常昵称其为“约翰”）",
+      "contradiction": "DAY OPEN L980 九龙点名ALPHA四人组为“玉兰、玉芳、约翰、边保”，而 DAY FALL L696 及 DAY SET L1936 20人花名册中ALPHA四人为夏玉兰、夏玉芳、达尼甘、关边保。原文于 DAY SET L1936 明确消歧：“达尼甘，九龙喜欢叫他约翰”。",
+      "source_refs": [
+        "新年：福音——DAY OPEN.txt L912, L980",
+        "新年：福音——DAY FALL.txt L696",
+        "新年：福音——DAY SET.txt L1936"
+      ],
+      "recommended_handling": "非真矛盾而是已消歧别名：在 srt_danigan 的 aliases 中补充“约翰（John）”，防止被误拆为第21名SRT成员（SRT编制实为九龙+19人=20人，加威斯克/乔比/利普共23人）。"
+    },
+    {
+      "id": "err_diego_antonio_vs_pedro",
+      "category": "character_name_contradiction",
+      "canonical_value": "佩德罗·迪亚哥（Pedro Diego，本人自报全名，FBI第三执行副局长）",
+      "contradiction": "DAY REST L2240 威斯克通报称“FBI官员安东尼奥.迪亚哥”，仅60行后 L2300 其本人自我介绍却称“鄙人是佩德罗.迪亚哥”。",
+      "source_refs": [
+        "新年：福音——DAY REST.txt L2240, L2300"
+      ],
+      "recommended_handling": "在 char_diego 的 metadata.aliases / errata_notes 中同时标注佩德罗·迪亚哥（L2300自称）与安东尼奥·迪亚哥（L2240笔误）。"
+    },
+    {
+      "id": "err_hoffman_george_vs_richard",
+      "category": "character_name_contradiction",
+      "canonical_value": "理查德·霍夫曼（Richard Hoffman，DAY SET 全卷5处一致采用）",
+      "contradiction": "DAY REST L2544 初登场称“乔治.霍夫曼，阿尔伯斯汀公司II级研究员”，此后 DAY SET L244, L560, L936, L1600, L1952 全部改称“理查德.霍夫曼”。",
+      "source_refs": [
+        "新年：福音——DAY REST.txt L2544",
+        "新年：福音——DAY SET.txt L244, L560, L936, L1600, L1952"
+      ],
+      "recommended_handling": "以理查德·霍夫曼为规范全名，在 char_hoffman 的 metadata.errata_notes 中记录 DAY REST L2544 初次写作“乔治·霍夫曼”。"
+    },
+    {
+      "id": "err_karenin_vs_kalinin",
+      "category": "character_name_typo",
+      "canonical_value": "卡列宁（srt_karenin，BRAVO队长）",
+      "contradiction": "DAY SET L1940 同一句中前半句写作“卡列宁，阿富汗战争时的好对手”，后半句误写作“扎伊德和卡西姆，加里宁在阿富汗战争时收养的儿童士兵”。",
+      "source_refs": [
+        "新年：福音——DAY SET.txt L1940"
+      ],
+      "recommended_handling": "记录为笔误（加里宁→卡列宁），不新建实体。"
+    },
+    {
+      "id": "err_skynet_missile_count_7_vs_8",
+      "category": "numerical_contradiction",
+      "canonical_value": "7枚核导弹（DAY OPEN L88与DAY ONE L1815两处均详述7枚）",
+      "contradiction": "DAY OPEN L88（“只有7个执行了指令。7枚导弹没有任何一发打到俄国领土上”）及 DAY ONE L1815（“7枚射向俄国的导弹”）均称7枚，但 DAY OPEN L1024 莱昂纳德简报称“全美48个导弹发射基地受到影响，8枚核弹被发射了出去”。",
+      "source_refs": [
+        "新年：福音——DAY OPEN.txt L88, L1024, L1815"
+      ],
+      "recommended_handling": "记录于 ev_skynet_ny 备注或 sandbox metadata.text_errata。"
+    },
+    {
+      "id": "err_capsule_bounty_100k_vs_400k",
+      "category": "numerical_contradiction",
+      "canonical_value": "储运囊初版悬赏10万元（伍德通缉令悬赏40万元），DAY SET回溯时混作40万元",
+      "contradiction": "DAY FALL L1476 明确写24日晚悬赏储运囊为“10万元天价收购”（40万元系伍德通缉令悬赏，见 DAY ONE L2451 / DAY FALL L576, L1036），但 DAY SET L640 回溯24日晚储运囊告示时写作“悬赏40万元”。",
+      "source_refs": [
+        "新年：福音——DAY FALL.txt L1476",
+        "新年：福音——DAY SET.txt L640"
+      ],
+      "recommended_handling": "作为文本数值漂移记录于 metadata.text_errata。"
+    },
+    {
+      "id": "err_timezone_and_city_label_drift",
+      "category": "temporal_and_terminology_drift",
+      "canonical_value": "12月冬令时：北京/燕京(UTC+8) − 华盛顿EST(UTC-5) = 13h；− 山地MST(UTC-7) = 15h；− 洛杉矶PST(UTC-8) = 16h",
+      "contradiction": "1) 《救赎》L294将华盛顿10:00折算为贝金22:00（用了12h而非13h）；2) DAY REST L1128章节头误写“华盛顿时间2072年12月24日20时”，实由L1172/L1188证实应为“洛杉矶时间24日20:00”（对应燕京25日12:00）；3) DAY SET L1012将洛杉矶25日15:46折算为燕京26日6:46（用了夏令时15h，而同卷L944正确用了16h）；4) DAY SET L2160“26日17时50分—洛杉矶时间26日1时，山地时间”存在残句与50分钟偏差；5) 时区/地名混用：“贝金时间”（救赎L294）vs“燕京时间”（DAY OPEN/FALL/REST）vs“北京时间”（DAY SET L16/L200/L944/L1528），且 DAY SET L1016 同句混用“浦沪”与“上海”。",
+      "source_refs": [
+        "引子与新年：救赎.txt L294",
+        "新年：福音——DAY REST.txt L1128, L1172, L1188",
+        "新年：福音——DAY SET.txt L16, L944, L1012, L1016, L2160"
+      ],
+      "recommended_handling": "统一以燕京/北京时间(UTC+8)冬令时换算作为沙盒t0/t1基准，并将原文时差笔误记入 metadata.text_errata。"
+    },
+    {
+      "id": "err_minor_typos_and_variants",
+      "category": "orthography_and_citation_typos",
+      "canonical_value": "约翰福音1:11；Philosophical Zombie；吉尔薇；12:18 PM",
+      "contradiction": "1) DAY OPEN/ONE L1491 经文出处“《新约.约翰福音，111》”漏冒号（实为1:11）；2) DAY REST L1556 英文拼写“Philosofical Zombie”（应为Philosophical Zombie）；3) DAY REST L1868 “吉尔嶶”为“吉尔薇”异体字笔误；4) DAY FALL L1000, L1088, L1116 将正午12:00/12:18写作“上午12时/上午12时18分”。",
+      "source_refs": [
+        "新年：福音——DAY OPEN.txt L1487-1491",
+        "新年：福音——DAY FALL.txt L1000, L1088, L1116",
+        "新年：福音——DAY REST.txt L1556, L1868"
+      ],
+      "recommended_handling": "归档至文本勘误注记即可，无需创建独立Claim。"
+    },
+    {
+      "id": "err_existing_db_event_and_claim_defects",
+      "category": "existing_snapshot_audit_note",
+      "canonical_value": "去重并修正既有snapshot中3处时间/归属缺陷",
+      "contradiction": "1) 现有events存在两对重复/重叠记录：ev_nuke_rejected_riot(2.85–3.0) 与 ev_la_christmas_eve_gala(2.85–3.05)，以及 ev_capsule_found_chlorine(4.7–4.78) 与 ev_capsule_found_wanted_exposed(4.7–4.75)+ev_slum_chlorine_lockdown(4.75–4.78)；2) ev_la_christmas_eve_gala 错误将洛杉矶平安夜宴会（实为燕京12/25 12:10–14:00，t=3.507–3.583）错置在t=2.85–3.05（燕京12/24晚）；3) 现有clm_seers_8_seeds将8粒种子归于source_id=char_wesker，但原文威斯克仅知花生壳单元与寄生鼠，并不知晓8粒种子。",
+      "source_refs": [
+        "zetianji_2072 snapshot: events & claims",
+        "新年：福音——DAY REST.txt L1172-1188",
+        "新年：福音——DAY SET.txt L1964"
+      ],
+      "recommended_handling": "建议后续更新DB时合并去重重叠事件、将洛杉矶宴会迁至t=3.507–3.583，并拆分clm_seers_8_seeds的信源归属。"
+    }
+  ],
+  "existing_event_source_refs": {
+    "ev_skynet_ny": {
+      "t0": 0.95,
+      "t1": 1.15,
+      "source_ref": "引子与新年：救赎.txt L290-294, L758-766; 新年：福音——DAY OPEN.txt L80-100, L124-216, L992-1024, L1763-1779",
+      "audit_note": "覆盖天网事件爆发；t0=0.95(22:48 BJT)略早于实际EST 10:02=23:02 BJT(0.96)，属合理近似。"
+    },
+    "ev_wood_flight": {
+      "t0": 1.15,
+      "t1": 1.65,
+      "source_ref": "新年：福音——DAY OPEN.txt L16-56, L352-536, L1247-1350",
+      "audit_note": "覆盖纽约登机至浦东入境；12:00 EST起飞=23日01:00 BJT(t=1.042)，12:15 BJT抵达(t=1.510)。"
+    },
+    "ev_wood_jiankang_arrival": {
+      "t0": 1.65,
+      "t1": 2.0,
+      "source_ref": "新年：福音——DAY OPEN.txt L1955-2175, L2183-2363",
+      "audit_note": "覆盖伍德抵建康麒麟镇工业园区，但遗漏了同期浦沪领馆布鲁诺供车、滨江公园呱呱胁迫与王尔德处决。"
+    },
+    "ev_day_fall_seeds": {
+      "t0": 2.29,
+      "t1": 2.75,
+      "source_ref": "新年：福音——DAY FALL.txt L24-456, L464-720, L792-1308",
+      "audit_note": "涵盖24日06:20–18:00全天，建议拆出中午公厕二次换培养基、12:18录音与12:36弃囊节点。"
+    },
+    "ev_seers_escape_landfill": {
+      "t0": 2.79,
+      "t1": 2.95,
+      "source_ref": "新年：福音——DAY FALL.txt L1464-1476; 新年：福音——DAY SET.txt L640, L1600-1660",
+      "audit_note": "准确（霍夫曼推断最迟24日19:00前破囊，20:00前架设4层过滤坝）。"
+    },
+    "ev_nuke_rejected_riot": {
+      "t0": 2.85,
+      "t1": 3.0,
+      "source_ref": "新年：福音——DAY FALL.txt L1316-1680, L1688-2100; 新年：福音——DAY REST.txt L608, L628, L2388",
+      "audit_note": "与ev_la_christmas_eve_gala重叠；本条时间窗口(t=2.85–3.0)准确对应DAY FALL 24日22:45核打击遭否决与江宁暴动。"
+    },
+    "ev_la_christmas_eve_gala": {
+      "t0": 2.85,
+      "t1": 3.05,
+      "source_ref": "新年：福音——DAY REST.txt L1128-2196",
+      "audit_note": "时间锚点错误且与ev_nuke_rejected_riot重复：洛杉矶平安夜宴会实为PST 12/24 20:10–22:00 = 燕京12/25 12:10–14:00（应为t=3.507–3.583），且漏掉124家网站曝光。"
+    },
+    "ev_lickers_wiped_out": {
+      "t0": 3.05,
+      "t1": 3.25,
+      "source_ref": "新年：福音——DAY REST.txt L608; 新年：福音——DAY SET.txt L920-924",
+      "audit_note": "舔食者全灭在24日晚–25日凌晨属实，但阿尔伯斯汀兄弟反悔拒交资料发生于洛杉矶25日凌晨（燕京25日下午，见DAY SET L920-924）。"
+    },
+    "ev_day_rest_kill_order": {
+      "t0": 3.25,
+      "t1": 3.55,
+      "source_ref": "新年：福音——DAY REST.txt L16-584, L884-1120",
+      "audit_note": "准确（25日06:30 NSA加密处决令、教堂惊逃、躲入贫民窟）。"
+    },
+    "ev_baohuashan_coercion": {
+      "t0": 3.55,
+      "t1": 3.8,
+      "source_ref": "新年：福音——DAY REST.txt L600-884",
+      "audit_note": "时间略偏晚：原文九龙25日06:34后即在宝华山击杀袭扰者、胁迫伯希莱后回希尔顿休整（t≈3.27–3.45），13:48被电话吵醒。"
+    },
+    "ev_hilton_meeting": {
+      "t0": 3.83,
+      "t1": 3.98,
+      "source_ref": "新年：福音——DAY REST.txt L2240-2568",
+      "audit_note": "准确（25日19:58–20:00希尔顿会面并入驻下燕路指挥部）。"
+    },
+    "ev_day_set_rats_ambush": {
+      "t0": 4.28,
+      "t1": 4.6,
+      "source_ref": "新年：福音——DAY SET.txt L556-580, L684-884, L1964",
+      "audit_note": "准确（涵盖26日凌晨花生壳单元、13:20宝塔桥斩首秀与8秒反杀8人伏击、下午捕获寄生鼠）。"
+    },
+    "ev_capsule_found_chlorine": {
+      "t0": 4.7,
+      "t1": 4.78,
+      "source_ref": "新年：福音——DAY SET.txt L864-884, L1144-1376, L1528-1868",
+      "audit_note": "与ev_capsule_found_wanted_exposed及ev_slum_chlorine_lockdown完全重叠，属于冗余重复条目。"
+    },
+    "ev_capsule_found_wanted_exposed": {
+      "t0": 4.7,
+      "t1": 4.75,
+      "source_ref": "新年：福音——DAY SET.txt L864-884, L1144-1176, L1528-1868, L2028-2048",
+      "audit_note": "准确（16:59寻获储运囊、17:05通报、FBI识破通缉令篡改、17:48后朱雀湖劫机）。"
+    },
+    "ev_slum_chlorine_lockdown": {
+      "t0": 4.75,
+      "t1": 4.78,
+      "source_ref": "新年：福音——DAY SET.txt L1184-1376",
+      "audit_note": "准确（17:40–18:30贫民窟登革热封锁与高压氯气喷射）。"
+    },
+    "ev_wh24_assembly": {
+      "t0": 4.78,
+      "t1": 4.92,
+      "source_ref": "新年：福音——DAY SET.txt L1868-2116",
+      "audit_note": "准确（18:50抵达大胜关24号仓库集结配装，定下27日18:30撤退死线）。"
+    },
+    "ev_montana_summit": {
+      "t0": 4.95,
+      "t1": 5.05,
+      "source_ref": "新年：福音——DAY SET.txt L2124-2344",
+      "audit_note": "准确（山地时间26日08:16 = 燕京时间26日23:16，t=4.969）。"
+    },
+    "ev_apoc_underground": {
+      "t0": 2.8,
+      "t1": 6.8,
+      "source_ref": "引子与新年：救赎.txt L238-1470",
+      "audit_note": "准确（《救赎》支线12月24日–28日）。"
+    },
+    "ev_apoc_east_china_pacific": {
+      "t0": 7.0,
+      "t1": 9.9,
+      "source_ref": "引子与新年：救赎.txt L1474-2034",
+      "audit_note": "准确（《救赎》支线12月29日–31日）。"
+    },
+    "ev_apoc_pink_earth": {
+      "t0": 10.0,
+      "t1": 10.5,
+      "source_ref": "引子与新年：救赎.txt L2038-2198",
+      "audit_note": "准确（《救赎》支线2073年1月1日粉红色地球与太阳系殖民）。"
+    }
+  }
+}

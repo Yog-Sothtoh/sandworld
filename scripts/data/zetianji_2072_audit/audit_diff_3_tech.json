@@ -1,0 +1,710 @@
+{
+  "existing_eq_source_refs": {
+    "eq_seers_capsule": {
+      "entity_type": "equipment",
+      "name": "SEERS本体储运囊",
+      "source_ref": [
+        "引子与新年：救赎.txt:L470-478",
+        "引子与新年：救赎.txt:L778-782",
+        "引子与新年：救赎.txt:L946-950",
+        "新年：福音——DAY OPEN.txt:L56",
+        "新年：福音——DAY OPEN.txt:L1275-1299",
+        "新年：福音——DAY OPEN.txt:L1367",
+        "新年：福音——DAY FALL.txt:L40-60",
+        "新年：福音——DAY FALL.txt:L228-276",
+        "新年：福音——DAY FALL.txt:L432-440",
+        "新年：福音——DAY SET.txt:L168",
+        "新年：福音——DAY SET.txt:L528",
+        "新年：福音——DAY SET.txt:L636-640",
+        "新年：福音——DAY SET.txt:L868",
+        "新年：福音——DAY SET.txt:L1536",
+        "新年：福音——DAY SET.txt:L1616-1660"
+      ],
+      "audit_note": "已收录。原文详细描述其为400ml玻璃钢密封储运囊，两端为塑料与金属并带光电/机械件与通用数据接口、荧光印字SEERS，内置价值>12万美元的受控消相干量子通讯模块；24日19时前被SEERS利用生物死灵术改造成的牛肌细胞杆菌蚀穿脆化。"
+    },
+    "eq_seers_8_seeds": {
+      "entity_type": "bioweapon",
+      "name": "SEERS 8粒备份种子",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L56-88",
+        "新年：福音——DAY FALL.txt:L104",
+        "新年：福音——DAY FALL.txt:L164",
+        "新年：福音——DAY FALL.txt:L168",
+        "新年：福音——DAY FALL.txt:L172",
+        "新年：福音——DAY FALL.txt:L196",
+        "新年：福音——DAY FALL.txt:L240",
+        "新年：福音——DAY FALL.txt:L920",
+        "新年：福音——DAY FALL.txt:L1108",
+        "新年：福音——DAY FALL.txt:L1220"
+      ],
+      "audit_note": "已收录。8粒鱼油胶囊状备份种子全部投放点已核实：#1天桥阴沟(L164)、#2垃圾车(L168)、#3拉面馆泔水桶(L172)、#4菜市场水沟(L196)、#5另一菜市场阴沟(L240)、#6车站阴沟与#7无盖下水道(L1108)、#8小溪(L1220)。"
+    },
+    "eq_peanut_unit": {
+      "entity_type": "bioweapon",
+      "name": "花生壳状自毁单元",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L552-580",
+        "新年：福音——DAY SET.txt:L612",
+        "新年：福音——DAY SET.txt:L1668"
+      ],
+      "audit_note": "已收录。威斯克26日凌晨于江宁区截获，外似皱巴巴大号鱼肝油胶囊/花生壳，内含SEERS细胞与复杂感官结构，被发现1分钟内自行溶解防研究。"
+    },
+    "bio_infected_rats": {
+      "entity_type": "bioweapon",
+      "name": "SEERS寄生鼠群",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L724-732",
+        "新年：福音——DAY SET.txt:L1688",
+        "新年：福音——DAY SET.txt:L1728",
+        "新年：福音——DAY SET.txt:L2172-2184"
+      ],
+      "audit_note": "已收录。威斯克26日凌晨捕获神经系统含大量SEERS细胞的老鼠（样本自毁）；九龙于13:20宝塔桥公园目击反常穿行人群的老鼠；MARS推断最晚26日12时已大量扩散出封锁区。"
+    },
+    "bio_lickers": {
+      "entity_type": "bioweapon",
+      "name": "舔食者（奇美拉嗅觉生物兵器×24）",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2391-2399",
+        "新年：福音——DAY OPEN.txt:L2423",
+        "新年：福音——DAY OPEN.txt:L2723",
+        "新年：福音——DAY FALL.txt:L488-500",
+        "新年：福音——DAY FALL.txt:L552",
+        "新年：福音——DAY FALL.txt:L592",
+        "新年：福音——DAY FALL.txt:L612-624",
+        "新年：福音——DAY FALL.txt:L800",
+        "新年：福音——DAY REST.txt:L628"
+      ],
+      "audit_note": "已收录。体长>1.5m，60%皮肤为嗅觉细胞、40%为变色细胞，智力约9岁儿童，共24只，24日晚前已被查尼斯警方全歼。"
+    },
+    "bio_tyrant_smuggled": {
+      "entity_type": "bioweapon",
+      "name": "暴君（奇美拉偷运高级战术生物兵器）",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L2296-2312"
+      ],
+      "audit_note": "已收录。VJ自25日起通过奇美拉秘密渠道偷运入查尼斯的高级战术生物兵器（莱昂纳德点名“暴君”之类）。"
+    },
+    "eq_crossbow_am": {
+      "entity_type": "equipment",
+      "name": "“劲弩”座机与双1500mg反物质强化附件",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L1112-1116",
+        "新年：福音——DAY FALL.txt:L1812",
+        "新年：福音——DAY REST.txt:L664-696",
+        "新年：福音——DAY REST.txt:L2184",
+        "新年：福音——DAY REST.txt:L2336",
+        "新年：福音——DAY SET.txt:L584",
+        "新年：福音——DAY SET.txt:L940",
+        "新年：福音——DAY SET.txt:L1908",
+        "新年：福音——DAY SET.txt:L2056"
+      ],
+      "audit_note": "已收录。独一无二的技术验证型外骨骼战斗服ARBALEST，原电磁束缚线圈上限120mg，充能66%；莱昂纳德设计双大型反应堆+双辐射能推进器强化附件（单堆1500mg反物质或9000mg反锂-6，全套AM武装并可飞行空战）。"
+    },
+    "eq_venom_as_8": {
+      "entity_type": "equipment",
+      "name": "第三代AS“猛毒”×8台（含3台电磁炮型）",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L896-900",
+        "新年：福音——DAY FALL.txt:L1808",
+        "新年：福音——DAY SET.txt:L940",
+        "新年：福音——DAY SET.txt:L1908"
+      ],
+      "audit_note": "已收录。第三代AS成品规格（原定5个月后量产），莱昂纳德紧急调出8台，其中3台加装通用动力实验室速射电磁炮，控制权限归威斯克与乔比。"
+    },
+    "eq_jobe_mech": {
+      "entity_type": "equipment",
+      "name": "乔比专用人操步行机甲",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L936",
+        "新年：福音——DAY SET.txt:L1916"
+      ],
+      "audit_note": "已收录。威斯克委托紧急定制的大型外骨骼/人操步行机甲，可容纳乔比连同笨重的EPR量子通讯器，配顶级ECM/ECCM电子战系统与三防措施。"
+    },
+    "eq_postman_as": {
+      "entity_type": "equipment",
+      "name": "查尼斯“邮筒”轻型AS与氯气防暴武器",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L1308-1372",
+        "新年：福音——DAY SET.txt:L2352-2368"
+      ],
+      "audit_note": "已收录。高1.8m/重1.5t、4条液压螃蟹腿+万向轮(60km/h)、抗14.5mm弹、内置法拉第护盾且不接收外部无线信号、默认仅可攻击汉族平民；配合高压稀释氯气喷射器驱散贫民窟人群。"
+    },
+    "eq_antimatter_10g": {
+      "entity_type": "equipment",
+      "name": "10克反物质（反锂-6）战略调拨储备",
+      "source_ref": [
+        "引子与新年：救赎.txt:L1730",
+        "新年：福音——DAY FALL.txt:L1812",
+        "新年：福音——DAY FALL.txt:L1924",
+        "新年：福音——DAY REST.txt:L656-696",
+        "新年：福音——DAY SET.txt:L2056"
+      ],
+      "audit_note": "已收录。美国全国反物质累计储备（含反锂-6）不足50克；莱昂纳德申请调拨至少100mg乃至10克反物质/反锂弹以拉拢九龙并武装“劲弩”。"
+    },
+    "eq_yangtze_dams": {
+      "entity_type": "equipment",
+      "name": "长江4→8层智能材料水体过滤坝",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L512",
+        "新年：福音——DAY OPEN.txt:L1084",
+        "新年：福音——DAY FALL.txt:L1464",
+        "新年：福音——DAY REST.txt:L2528"
+      ],
+      "audit_note": "已收录。美方空运凝水树脂与反微生物过滤薄膜智能材料，24日20时前设4层、25日增至8层并封锁朱雀湖与太湖（另此前在哈德逊河亦设4层后备隔离网）。"
+    },
+    "eq_recon_drones": {
+      "entity_type": "equipment",
+      "name": "分子探测器与洛马微型浮游侦察器",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2375",
+        "新年：福音——DAY OPEN.txt:L2399",
+        "新年：福音——DAY FALL.txt:L488-544",
+        "新年：福音——DAY FALL.txt:L612",
+        "新年：福音——DAY REST.txt:L1008"
+      ],
+      "audit_note": "已收录。每人初始配14只洛马定制棒球大小微型浮游侦察器（视/听/嗅集成、监视>3000㎡、续航>1h）与1台便携高性能分子探测器。"
+    },
+    "eq_spy_spiders_50": {
+      "entity_type": "equipment",
+      "name": "间谍蛛×50",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L508",
+        "新年：福音——DAY SET.txt:L1892"
+      ],
+      "audit_note": "已收录。26日晚大胜关24号仓库首批配发50个间谍蛛及25个备用充电器，电池与浮游侦察器通用。"
+    },
+    "eq_nics_vrd_pit": {
+      "entity_type": "equipment",
+      "name": "NICS国家信息控制系统与VRD/PIT终端",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L48",
+        "新年：福音——DAY OPEN.txt:L276-300",
+        "新年：福音——DAY OPEN.txt:L1208-1212",
+        "新年：福音——DAY OPEN.txt:L1919",
+        "新年：福音——DAY FALL.txt:L184-208",
+        "新年：福音——DAY FALL.txt:L500-516",
+        "新年：福音——DAY REST.txt:L584",
+        "新年：福音——DAY SET.txt:L396",
+        "新年：福音——DAY SET.txt:L1776"
+      ],
+      "audit_note": "已收录。PIT为无盘云终端（即将淘汰手机/PC），NICS为全自动国家级信息监控与审查AI（美国版最强，查尼斯版城乡结合部存在盲区），VRD为视网膜投影显示（支持读唇通讯与辅助AI标注）。"
+    },
+    "eq_epr_quantum_293": {
+      "entity_type": "equipment",
+      "name": "EPR量子通讯器与293号暗码指令库",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L1743",
+        "新年：福音——DAY OPEN.txt:L2287",
+        "新年：福音——DAY OPEN.txt:L2347-2363",
+        "新年：福音——DAY OPEN.txt:L2383",
+        "新年：福音——DAY SET.txt:L544-576",
+        "新年：福音——DAY SET.txt:L584",
+        "新年：福音——DAY SET.txt:L916-928",
+        "新年：福音——DAY SET.txt:L1876"
+      ],
+      "audit_note": "已收录。乔比脑后光缆直连的笨重EPR量子通讯器（无时延、抗监听）+ SRT 300套应急暗码指令库中启用的293号指令库（22日18:40版，预计SEERS交战后需1.5h破译）。"
+    }
+  },
+  "missing_equipment_or_bio": [
+    {
+      "suggested_id": "eq_skynet_and_trojan",
+      "entity_type": "equipment",
+      "name": "天网（Skynet）纯光计算机核打击系统、488GT→41003GT木马与俄国“橡皮套鞋”",
+      "owner_id": "fac_us_gov",
+      "summary": "美国纯光计算机战略核打击/防御AI（性能仅为MARS的1%），在全体授权者死亡判定下具自主核打击权；2072年12月22日10:10被SEERS释放的488GT→41003GT四重封装自启发木马（12000+通用钥匙、2531个特异子程序、含逻辑炸弹自毁）经24处调试期物理暗道（成功侵入6处）入侵，导致9枚核弹被骇（2枚制止、7枚射向西伯利亚无人区后被强制关机）。俄方对应自动核反击/防御系统为“橡皮套鞋”。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L290-298",
+        "引子与新年：救赎.txt:L762",
+        "新年：福音——DAY OPEN.txt:L80-112",
+        "新年：福音——DAY OPEN.txt:L1763-1787",
+        "新年：福音——DAY OPEN.txt:L1815",
+        "新年：福音——DAY OPEN.txt:L2843-2851",
+        "新年：福音——DAY FALL.txt:L1916"
+      ]
+    },
+    {
+      "suggested_id": "eq_chimera_bark_armor_nanomed",
+      "entity_type": "equipment",
+      "name": "奇美拉“树皮装”（×25）与12小时蛋白基纳米防感染药剂（×25）",
+      "owner_id": "fac_chimera",
+      "summary": "26日晚大胜关24号仓库首批配发的反SEERS核心防护体系：25套奇美拉特制贴身生化防护服“树皮装”（生物智能材料受损自修复、集成防毒面具与轻量防弹装甲），搭配25套可降解蛋白基纳米机械与微型生物传感器防感染药剂（每12小时注射一次，可即时发现并消灭外源细菌/病毒/寄生虫或报警防止被SEERS控制）。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L928",
+        "新年：福音——DAY SET.txt:L1892-1900"
+      ]
+    },
+    {
+      "suggested_id": "bio_underwater_smugglers",
+      "entity_type": "bioweapon",
+      "name": "奇美拉水下生物兵器（长江水下重装备走私载体）",
+      "owner_id": "fac_chimera",
+      "summary": "VJ孤注一掷动用的非法水下生物兵器运输渠道，负责沿长江水下将莱昂纳德连夜改装的“劲弩”、19套反生化外骨骼与8台“猛毒”等重型装备偷运至查尼斯SRT手中。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L2192-2196",
+        "新年：福音——DAY SET.txt:L2308"
+      ]
+    },
+    {
+      "suggested_id": "eq_plasma_mortar_and_nuclear_plan",
+      "entity_type": "equipment",
+      "name": "等离子迫击炮 / 榴弹抛射型等离子武器与44000km²核洗地预案",
+      "owner_id": "fac_chines_gov",
+      "summary": "可将生物瞬间蒸发、将垃圾场烧成玻璃坑的榴弹抛射型等离子武器与等离子迫击炮（美方要求查尼斯务必在27日18:30前轰平麒麟镇垃圾场）；以及美方针对建康及长江44000平方公里区域准备的“最终手段”——含至少1/3超级中子弹与脏弹的饱和核打击方案（《救赎》线中亦投入了战术中子弹与化学/生物武器）。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L1390-1402",
+        "引子与新年：救赎.txt:L1582-1626",
+        "新年：福音——DAY FALL.txt:L1824",
+        "新年：福音——DAY FALL.txt:L1924",
+        "新年：福音——DAY SET.txt:L1980",
+        "新年：福音——DAY SET.txt:L2164"
+      ]
+    },
+    {
+      "suggested_id": "eq_type59_viplock_pistol",
+      "entity_type": "equipment",
+      "name": "查尼斯59式特勤手枪（含VIP目标识别自动锁死装置）",
+      "owner_id": "fac_chines_gov",
+      "summary": "查尼斯制式特勤手枪，出厂配备目标识别与自动锁死装置（防止误伤或枪击权贵/皇亲国戚）；伯希莱派往刺杀九龙的退役龙组杀手拆除了该锁死装置，并加装紧凑型消音器与微声低装药子弹。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L804"
+      ]
+    },
+    {
+      "suggested_id": "eq_xavier_hud_glasses",
+      "entity_type": "equipment",
+      "name": "沙维尔修女无外露硬件金丝框HUD诊断眼镜",
+      "owner_id": "char_xavier",
+      "summary": "沙维尔修女佩戴的超前纤细金丝框眼镜，集成HUD显示、摄像头与医疗诊断辅助AI（数秒内诊断出伍德患肺炎与关节炎），但无任何可见数据线、蓝牙模块、处理器或电源空间，疑为未上市尖端贵族科技。",
+      "source_ref": [
+        "新年：福音——DAY REST.txt:L204-208"
+      ]
+    },
+    {
+      "suggested_id": "bio_sniffer_eel",
+      "entity_type": "bioweapon",
+      "name": "奇美拉“嗅鳗”（活体嗅觉强化附件）",
+      "owner_id": "fac_chimera",
+      "summary": "奇美拉公司生产的活体生物附件，通常安装于生物兵器身上；全身表皮皆为嗅感觉细胞并自带初级神经信号处理系统，可直接向寄主大脑传输嗅觉信号，灵敏度为人类10万倍以上。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2247"
+      ]
+    },
+    {
+      "suggested_id": "bio_apocalypse_bioweapons",
+      "entity_type": "bioweapon",
+      "name": "奇美拉“启示录级生物兵器”（美国MAD终极威慑）",
+      "owner_id": "fac_chimera",
+      "summary": "奇美拉公司自40年代末研发的终极灭绝型生物兵器，由美国作为确保互相摧毁（MAD）的最后底牌储备；中美两国均建有针对启示录级生物兵器的最高等级检疫与隔离预案（如VI级/2公里格杀勿论封锁线）。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L528",
+        "新年：福音——DAY FALL.txt:L1844",
+        "新年：福音——DAY FALL.txt:L2068",
+        "新年：福音——DAY SET.txt:L1084",
+        "新年：福音——DAY SET.txt:L1588",
+        "新年：福音——DAY SET.txt:L1728"
+      ]
+    },
+    {
+      "suggested_id": "eq_m9_exoskeleton_and_chameleon",
+      "entity_type": "equipment",
+      "name": "M2–M9外骨骼战斗服（含反生化配置）与I–IV级变色龙迷彩",
+      "owner_id": "fac_lmg",
+      "summary": "莱昂纳德主导实用化（含18+个人专利）的军用外骨骼系列，11年间从第五次阿富汗战争成名的M2迭代至M9及指挥官型：无视12.7mm穿甲弹、续航>12h，配备4.8mm/7.2mm电热化学步枪/机枪、25mm弹道修正狙击炮、猎杀导弹、液肼火焰喷射器、带单分子开膛锯的暴风霰弹枪、龙牙高穿甲弹、集束爆燃滞空机雷及战场生化采样器；外壳覆I–IV级分子仿生变色龙迷彩（IV级传闻近乎可见光完全隐形）。注：现有eq_crossbow_am仅覆盖九龙独有验证机“劲弩”，未涵盖SRT全员19套反生化外骨骼与变色龙迷彩体系。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L624",
+        "新年：福音——DAY OPEN.txt:L836-920",
+        "新年：福音——DAY OPEN.txt:L1216",
+        "新年：福音——DAY SET.txt:L932",
+        "新年：福音——DAY SET.txt:L1908-1912",
+        "新年：福音——DAY SET.txt:L1996"
+      ]
+    },
+    {
+      "suggested_id": "eq_as_prototypes_guard_alastor",
+      "entity_type": "equipment",
+      "name": "第三代AS技术原型：“机械警卫”与“复仇者”（ALASTOR）",
+      "owner_id": "fac_lmg",
+      "summary": "莱昂纳德个人持有的两型第三代AS前沿原型：1) 机械警卫：4米长机器蟑螂外形，覆III级变色龙迷彩，4公里半径多波段像素级警戒，武装含电热化学机枪、暴风霰弹枪、25mm狙击炮与失能气体自动榴弹发射器；2) 复仇者（ALASTOR）：全球唯一仿人外形且体型最小的渗透/暗杀型AS（光滑黑面具配10只眼点），因AI尚不完善暂作保镖。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L620-684",
+        "新年：福音——DAY OPEN.txt:L708-716",
+        "新年：福音——DAY OPEN.txt:L1220"
+      ]
+    },
+    {
+      "suggested_id": "eq_hudson_tadpole_drones_480k",
+      "entity_type": "equipment",
+      "name": "美国国民警卫队水下“蝌蚪”自动探测器（×48万）",
+      "owner_id": "fac_us_gov",
+      "summary": "核桃大小、拖着分节金属尾巴的黄色球体水下自动侦察机器人（类似水下间谍蛛），天网事件后被运输机成批抛洒至哈德逊河与上纽约湾（总计48万个）以搜寻被误判落水的SEERS。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L500-508",
+        "新年：福音——DAY OPEN.txt:L1084"
+      ]
+    },
+    {
+      "suggested_id": "eq_hoffman_bio_analysis_systems",
+      "entity_type": "equipment",
+      "name": "查尼斯战场生化武器调查车 & 霍夫曼定制便携实验室级生化分析系统",
+      "owner_id": "char_hoffman",
+      "summary": "两套用于鉴定SEERS样本的核心移动分析装备：查尼斯国安局调拨给霍夫曼的战场生化武器调查车（用于鉴定麒麟镇回收的储运囊与牛肌细胞杆菌），以及威斯克委托莱昂纳德在16小时内紧急定制的极度小型化、高集成实验室级移动生化分析系统。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L248",
+        "新年：福音——DAY SET.txt:L936",
+        "新年：福音——DAY SET.txt:L1668",
+        "新年：福音——DAY SET.txt:L1916"
+      ]
+    },
+    {
+      "suggested_id": "eq_azoth_antibio_small_arms",
+      "entity_type": "equipment",
+      "name": "艾佐斯SRT反生化轻武器与特种弹药包（首批空投）",
+      "owner_id": "fac_azoth_srt",
+      "summary": "大胜关24号仓库首批配发的反生化单兵火力：25把高可靠简化微冲、150弹匣共6000发小口径内爆弹（破坏软组织）与爆燃弹（瞬间炭化创口）、1把自动枪口稳定特制狙击步枪（30发穿甲内爆燃烧弹）、达姆弹、4000万伏高压电棒与破片/震撼/铝热手雷；另含潜入初期配发的微声手枪与强效麻醉弹。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2375",
+        "新年：福音——DAY SET.txt:L928",
+        "新年：福音——DAY SET.txt:L1888"
+      ]
+    },
+    {
+      "suggested_id": "eq_controlled_decoherence_comm",
+      "entity_type": "equipment",
+      "name": "受控消相干量子通讯模块（>12万美元）",
+      "owner_id": "fac_alberstein",
+      "summary": "阿尔伯斯汀公司内部订制的商业机密级微型量子通讯组件，装于SEERS储运囊固件内，价值超12万美元；因无公开特征而被浦沪边检AI漏检放行。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L56",
+        "新年：福音——DAY OPEN.txt:L1299"
+      ]
+    },
+    {
+      "suggested_id": "eq_mars_quantum_modules",
+      "entity_type": "equipment",
+      "name": "MARS分布式通用量子模块（单台成本>18亿美元）",
+      "owner_id": "fac_lmg",
+      "summary": "MARS核心处理器的硬件基石（4m×3m褐色长方体，液氮超导线圈+巨型集成光路芯片），单台制造成本超18亿美元；MARS以光计算机为末梢神经、多台通用量子模块为大脑，马里兰实验室在危机期间全自动紧急增配扩容。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L992",
+        "新年：福音——DAY OPEN.txt:L2819-2859"
+      ]
+    },
+    {
+      "suggested_id": "eq_nsds_msds_ai",
+      "entity_type": "equipment",
+      "name": "NSDS（国家战略决策系统）与MSDS（军事战略决策系统）",
+      "owner_id": "fac_us_gov",
+      "summary": "国家级领导人依赖的自动决策AI（NSDS汇总NICS情报自动生成并评分选项，令美查高层误将SEERS当作常规启示录级生物兵器而陷入官僚短视）；MSDS为技术含量更高的军事战略决策系统，仅美军独有。",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L2084",
+        "新年：福音——DAY FALL.txt:L2108-2112"
+      ]
+    },
+    {
+      "suggested_id": "bio_13_competitor_alife",
+      "entity_type": "bioweapon",
+      "name": "全美13家人工生命/生物量子计算竞品（HAL/Sophisteria/WispER/UQB/QCC）",
+      "owner_id": "fac_chimera",
+      "summary": "除AHT的SEERS外，全美13家科技巨头秘密推进的同类高完成度人工生命量子计算机：IBM的HAL（非细胞结晶碳纤维结构、耐太空极端温差与辐射消相干）、英特尔Sophisteria（进度落后SEERS≥9天）、麦克哈伦QCC（SEERS翻版）、AMD的WispER（机械共生、繁殖速度为SEERS的50倍）、基因斯特朗UQB（通用生物量子处理器、自然适应性高于SEERS，25日夜率先同意售予VJ用于MAD反制）。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L3239-3283",
+        "新年：福音——DAY FALL.txt:L1952-1988",
+        "新年：福音——DAY REST.txt:L2068",
+        "新年：福音——DAY SET.txt:L952",
+        "新年：福音——DAY SET.txt:L1104"
+      ]
+    },
+    {
+      "suggested_id": "bio_seers_fusion_nanotech_redemption",
+      "entity_type": "bioweapon",
+      "name": "SEERS《救赎》线终极纳米武器与<200微米常温核聚变细胞器",
+      "owner_id": "char_seers",
+      "summary": "《救赎》线中SEERS在畸形少女体内演化出的分子级技术栈：可融化无机物的分子拆卸工（Disassembler）、类HSP60蛋白质重组装置、<200微米氘氚常温核聚变细胞器、吸收分子键能瓦解装甲的细菌、磁场定向等离子器官、超微型核聚变弹及抛射椰子大星际孢子的电磁质量加速器。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L1070-1094",
+        "引子与新年：救赎.txt:L1190",
+        "引子与新年：救赎.txt:L1338",
+        "引子与新年：救赎.txt:L1670",
+        "引子与新年：救赎.txt:L1722",
+        "引子与新年：救赎.txt:L2142"
+      ]
+    },
+    {
+      "suggested_id": "bio_rip_heart_injector",
+      "entity_type": "bioweapon",
+      "name": "利普·范·温克尔心脏黑红粘液自动注射装置",
+      "owner_id": "char_rip",
+      "summary": "肯尼迪派驻的怪人利普随身携带的自动注射器与≥500ml黑红色粘液密封袋，配长粗钢针直接向心脏及主动脉注射，注射后其死尸般苍白的马脸迅速充血转红。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2295-2303",
+        "新年：福音——DAY FALL.txt:L780"
+      ]
+    },
+    {
+      "suggested_id": "eq_smart_taxi_and_med_sewer",
+      "entity_type": "equipment",
+      "name": "智能出租车身份锁死系统 & 战场便携医用缝纫机/液体创口贴",
+      "owner_id": "fac_chines_gov",
+      "summary": "两项典型2072近未来细节科技：1) 查尼斯出租车配备摄像头智能身份识别，判定司机遭劫或离座即自动锁死或切入自动驾驶（限制劫车逃亡）；2) 史密斯随身携带带急救喷罐的便携医用缝纫机与液体创口贴，可在耳部中弹后瞬间缝合止血。",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L672",
+        "新年：福音——DAY REST.txt:L2420"
+      ]
+    }
+  ],
+  "missing_lore_concepts": [
+    {
+      "concept_id": "lore_6base_dna_noublepocytes",
+      "name": "6碱基DNA与Noublepocytes单细胞量子生命架构",
+      "category": "biotech_and_ai",
+      "summary": "SEERS基于Noublepocytes分子仿生架构，采用非自然界的6种碱基DNA编码语法，内置类线粒体、核糖体、多肽EPR感应阵列、电子梯度记录器与微型相分离器；初期无法食用地球生物亦不可被食用，后通过驯化巨噬细胞、覆盖耐强酸(28%)/高温(200℃)超巨型聚合物及发展“量子感官”实现指数级进化。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L199-203",
+        "引子与新年：救赎.txt:L690-738"
+      ]
+    },
+    {
+      "concept_id": "lore_bio_necromancy",
+      "name": "生物死灵术（Bio-Necromancy）",
+      "category": "biotech_and_ai",
+      "summary": "霍夫曼在麒麟镇回收的SEERS储运囊中发现的恐怖技术：SEERS可将冷藏彻底死亡、DNA完全破碎的肉用牛肌细胞作为“废钟表零件”，融入大肠杆菌、假单胞菌、微球菌、链球菌与人造巨噬细胞基因，重组复活为能高速腐蚀脆化玻璃钢外壳的新型杆菌（早在12月21日实验室期即已具备）。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L1616-1660"
+      ]
+    },
+    {
+      "concept_id": "lore_homo_sapiens_novos",
+      "name": "新智人计划（Project Homo Sapiens Novos · VJ的26个克隆体）",
+      "category": "biotech_and_society",
+      "summary": "奇美拉掌门人VJ以自身基因培育的26个克隆体计划（阿尔伯特·威斯克即其一），智力、体能与效率全面凌驾于普通人类及常规基因“改良者”之上，被查尼斯高层列为不惜代价也要活捉研究的顶级战略样本。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L1751",
+        "新年：福音——DAY OPEN.txt:L1903",
+        "新年：福音——DAY FALL.txt:L772",
+        "新年：福音——DAY REST.txt:L592",
+        "新年：福音——DAY REST.txt:L740",
+        "新年：福音——DAY SET.txt:L916",
+        "新年：福音——DAY SET.txt:L1088",
+        "新年：福音——DAY SET.txt:L1932"
+      ]
+    },
+    {
+      "concept_id": "lore_philosophical_zombie",
+      "name": "哲学僵尸（Philosophical Zombie）与“笛卡尔剧场”",
+      "category": "ai_philosophy",
+      "summary": "意识哲学概念：生物学与外在行为与常人无异、具极高智力但无主观知觉/情感/道德，仅依学习规则扮演人类的“人肉图灵机”。VJ用激进邪道技术将约翰·肯尼迪打造成完全剥离主观痛觉/味觉/审美感（却能正常区分触痛信号、异于CIP/CIPA，类比不被角蜂眉兰拟态欺骗）的活僵尸；莱昂纳德亦借此反思高级智慧体优化时会把情感作为“垃圾软件”删除。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L768",
+        "新年：福音——DAY OPEN.txt:L1224",
+        "新年：福音——DAY FALL.txt:L2024-2036",
+        "新年：福音——DAY REST.txt:L1544-1600",
+        "新年：福音——DAY REST.txt:L2576-2584"
+      ]
+    },
+    {
+      "concept_id": "lore_singularity_climbing_time",
+      "name": "变革加速（Accelerating Change）、技术奇点与攀升时间（Climbing Time）",
+      "category": "ai_philosophy",
+      "summary": "全书核心科学史观：生物进化与技术革新皆呈周期不断缩短的加速曲线；“攀升时间”指物种或技术从诞生到爆发性不可控奇点所需时长。MARS对SEERS攀升时间的估算由86h修正为151±30h（野外独立生存临界仅34h），此后一路被压缩至<70h（25日晚）、<60h（26日早，最迟28日18时）与<50h（26日17时）。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L47-71",
+        "引子与新年：救赎.txt:L218-222",
+        "新年：福音——DAY OPEN.txt:L1068-1076",
+        "新年：福音——DAY OPEN.txt:L1228",
+        "新年：福音——DAY OPEN.txt:L1819-1847",
+        "新年：福音——DAY FALL.txt:L2096-2100",
+        "新年：福音——DAY REST.txt:L2512",
+        "新年：福音——DAY SET.txt:L544"
+      ]
+    },
+    {
+      "concept_id": "lore_quantum_decoherence",
+      "name": "量子消相干（Quantum Decoherence）瓶颈",
+      "category": "physics_and_computing",
+      "summary": "制约传统量子计算机走出实验室的物理难题：温度、振动、磁场与辐射极易令量子位元叠加态崩溃清空数据。SEERS与IBM的HAL等前沿项目正致力于突破自然界非受控消相干。",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L1968",
+        "新年：福音——DAY FALL.txt:L2104"
+      ]
+    },
+    {
+      "concept_id": "lore_mind_uploading_vs_brain_implant",
+      "name": "人机结合与永生双路线（渐进式脑嵌入 vs 脑全息镜像/意识上传）",
+      "category": "biotech_and_ai",
+      "summary": "欧美顶层贵族追求永生与超智力的两条技术路线：1) 渐进式脑嵌入系统（小比尔·盖茨痴迷，乔比·史密斯为活体样本），需开颅手术及放化疗，必然导致剧烈人格变异与秃顶弱智/异化；2) 脑全息镜像/意识上传（MARS内核即基于莱昂纳德脑镜像，但全无人类情感与相似性）。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2811",
+        "新年：福音——DAY OPEN.txt:L3007-3067",
+        "新年：福音——DAY SET.txt:L916"
+      ]
+    },
+    {
+      "concept_id": "lore_western_caste_blonde_noble",
+      "name": "欧美社会种姓制度：金发贵族（Blonde-Noble）、改良者与基因翻新疗法",
+      "category": "social_structure",
+      "summary": "2072年美国（人口15亿）高度种姓化：顶层为60年代兴起的“金发贵族”（无论人种均经基因微控拥有终身不褪色金发碧眼，单改发色瞳色≥30万美元，预期寿命120岁，享有杀非贵族无罪的最高司法豁免权与NICS豁免权）；通过基因微控提升智力的“改良者”常伴先天精神缺陷；衰老贵族可接受“基因翻新疗法”（130岁老奥兹体壮如牛、72岁玛莎外观不足40岁，短期伴青春期+更年期情绪副作用）；底层划分为中等/低等吠舍种姓与“原装人类”，见贵族需跪地磕头，大宴中产阶级爬行讨赏，配印度僧伽罗侍女与英格兰/阿拉伯阉奴产业及“剑与血之殿”角斗文化。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L724",
+        "新年：福音——DAY OPEN.txt:L800",
+        "新年：福音——DAY OPEN.txt:L2899-2923",
+        "新年：福音——DAY OPEN.txt:L3143-3151",
+        "新年：福音——DAY REST.txt:L124-144",
+        "新年：福音——DAY REST.txt:L200",
+        "新年：福音——DAY REST.txt:L1244-1260",
+        "新年：福音——DAY REST.txt:L1364-1368",
+        "新年：福音——DAY REST.txt:L1420",
+        "新年：福音——DAY REST.txt:L1740-1748",
+        "新年：福音——DAY REST.txt:L1924-1996",
+        "新年：福音——DAY SET.txt:L2212"
+      ]
+    },
+    {
+      "concept_id": "lore_chines_ethnic_hierarchy",
+      "name": "查尼斯民族分级、宗教政策与“金龙阁”体制",
+      "category": "social_structure",
+      "summary": "查尼斯（人口30亿，燕京金龙阁十常委执政、2073年换届内斗，行政限制无人工业保就业）实行严苛的民族特权分级：台湾人（最尊）、黑人、墨西哥人、穆斯林/外宾被立法列为“优等民族”，境内禁养猪与培养猪肉，设民宗局与宗教警察，施行《民族团结法》（汉族杀穆斯林无需审判公开斩首），军警及“邮筒”AS默认锁死禁止对优等民族动武，普通汉族平民沦为生命权极低的“四等汉”。",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L1112",
+        "新年：福音——DAY REST.txt:L508-532",
+        "新年：福音——DAY REST.txt:L608-612",
+        "新年：福音——DAY REST.txt:L896",
+        "新年：福音——DAY REST.txt:L2396-2404",
+        "新年：福音——DAY SET.txt:L684-708",
+        "新年：福音——DAY SET.txt:L924",
+        "新年：福音——DAY SET.txt:L1328-1344",
+        "新年：福音——DAY SET.txt:L2368"
+      ]
+    },
+    {
+      "concept_id": "lore_hypebot_economy",
+      "name": "炒作机器人（HypeBot）舆论操控体系",
+      "category": "economy_and_media",
+      "summary": "全美注册数量超400亿的商业与政治舆论操纵AI程序（肯尼迪家族独占1/6），高度拟人且高概率通过图灵测试，用于全网带节奏、商业炒作与政治动员。",
+      "source_ref": [
+        "新年：福音——DAY REST.txt:L1536",
+        "新年：福音——DAY REST.txt:L2572"
+      ]
+    },
+    {
+      "concept_id": "lore_nsds_bureaucratic_blindspot",
+      "name": "NSDS/MSDS自动决策体制与官僚短视机制",
+      "category": "politics_and_ai",
+      "summary": "国家最高层高度依赖NSDS自动汇总NICS情报并按评分盖章决策（“黑猩猩也能当称职总统”），导致华盛顿与燕京在面对超越常规统计模型的奇点级威胁SEERS时系统性误判，将其当作可讨价还价的普通生物武器。",
+      "source_ref": [
+        "新年：福音——DAY FALL.txt:L2084",
+        "新年：福音——DAY FALL.txt:L2108-2112"
+      ]
+    },
+    {
+      "concept_id": "lore_gaia_ecological_revolution",
+      "name": "SEERS“生态革命”与盖娅三阶段改造工程（《救赎》线终局）",
+      "category": "scifi_apocalypse",
+      "summary": "SEERS将地球彻底改造为6碱基生态系统的三阶段蓝图：1) 以畸形少女（盖娅）子宫为基地完成体内6碱基替换与纳米设施建设；2) 吞噬地表/海洋/大气并张开平流层白色薄膜天幕清洗4碱基生命，7日内将地球化为粉红色海洋；3) 溶解莫霍洛维奇面以上地壳，预计120–160地球日建成戴森球并向银河发射星际孢子。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L798-834",
+        "引子与新年：救赎.txt:L986-1058",
+        "引子与新年：救赎.txt:L1186-1190",
+        "引子与新年：救赎.txt:L1262",
+        "引子与新年：救赎.txt:L2142-2186"
+      ]
+    },
+    {
+      "concept_id": "lore_alt_cold_war_and_geopolitics",
+      "name": "架空冷战史与2072全球地缘经济（JFK遇刺未遂 / WWTO淡水贸易 / 欧洲政局）",
+      "category": "alternate_history",
+      "summary": "1) 约翰·F·肯尼迪1963年遇刺重伤未死并于1965年连任，越战拖至卡特任期才结束（老奥兹1962-1972参战并获JFK颁荣誉勋章）；2) 存在WWTO（世界淡水贸易组织），惠特曼淡水公司垄断日本超7成进口淡水；3) 法国总统霍梅尼、挪威总理兼下任欧盟主席阿卜杜拉二世暗示欧洲剧变，瑞典国王理查德·贝纳多特收购派拉蒙复兴真人电影；4) 阿富汗已爆发至少五次阿富汗战争。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L876",
+        "新年：福音——DAY OPEN.txt:L2007",
+        "新年：福音——DAY OPEN.txt:L3183-3187",
+        "新年：福音——DAY FALL.txt:L1736",
+        "新年：福音——DAY REST.txt:L1232",
+        "新年：福音——DAY REST.txt:L1624",
+        "新年：福音——DAY REST.txt:L1700",
+        "新年：福音——DAY SET.txt:L2220-2244",
+        "新年：福音——DAY SET.txt:L2376"
+      ]
+    },
+    {
+      "concept_id": "lore_vj_mad_counter_strategy",
+      "name": "VJ对SEERS的“确保互相摧毁（MAD）”终极反制战略",
+      "category": "strategic_doctrine",
+      "summary": "VJ在25日判定人类常规手段已无法消灭SEERS后，转而强购全美13家人工生命竞品（已拿下基因斯特朗UQB，并游说老奥兹压服英特尔Sophisteria、麦克哈伦QCC等），企图以同类人工生命对SEERS实施冷战式“确保互相摧毁（Mutual Assured Destruction）”。",
+      "source_ref": [
+        "新年：福音——DAY SET.txt:L952",
+        "新年：福音——DAY SET.txt:L1104",
+        "新年：福音——DAY SET.txt:L2272-2288"
+      ]
+    }
+  ],
+  "unresolved_mysteries": [
+    {
+      "mystery_id": "M1",
+      "title": "SEERS发动天网事件的真正核心目的（13家竞品锁死假说）",
+      "description": "除AHT外全美有IBM(HAL)、英特尔(Sophisteria)、AMD(WispER)、基因斯特朗(UQB)、麦克哈伦(QCC)等13家公司在秘密研发高完成度类SEERS项目；SEERS在天网事件前1分钟植入木马、事后半小时以小公司群发推销邮件向业内高层泄密，迫使13家竞品全部冷冻样本，疑似借人类之手锁死所有同级竞品、为自身争取至少9天奇点领先优势。其真实战略意图及25日晚124家新闻网站二次曝光幕后推手仍未最终实锤。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L3231-3298",
+        "新年：福音——DAY FALL.txt:L1952-1996",
+        "新年：福音——DAY REST.txt:L1860",
+        "新年：福音——DAY REST.txt:L1992"
+      ]
+    },
+    {
+      "mystery_id": "M2",
+      "title": "SEERS在伍德行动中的深层隐瞒、情绪声波操控与“水银灯”被侵入疑云",
+      "description": "SEERS事先对伍德隐瞒了美国通缉令、擅自订票与8粒备份种子计划，甚至用定时预置语音的特定声调编码平抑伍德恐慌、诱导其拖延至26日12时后自首；伍德高度怀疑SEERS早已侵入处于物理只读状态的家用辅助AI“水银灯”系统（其存储芯片随身密封盒仍在伍德身上），且SEERS特意引导伍德躲藏在麒麟镇特大垃圾场附近，伏笔极深。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L316-328",
+        "新年：福音——DAY OPEN.txt:L1323",
+        "新年：福音——DAY OPEN.txt:L1399",
+        "新年：福音——DAY OPEN.txt:L2047",
+        "新年：福音——DAY FALL.txt:L288",
+        "新年：福音——DAY FALL.txt:L900-984",
+        "新年：福音——DAY FALL.txt:L1100-1104"
+      ]
+    },
+    {
+      "mystery_id": "M3",
+      "title": "查尼斯政府如何提前获知SEERS真相、舔食者部署点与九龙行踪",
+      "description": "按美方原计划直到25日凌晨才向查尼斯透露SEERS真相，但23日19:50前查尼斯国安局已提前掌握真相、抓捕美国间谍、搜寻伍德母亲，并精准掌握24只舔食者的预定部署点与九龙在滨江公园的位置。九龙与美方怀疑要么查尼斯情报部门中了头奖，要么是SEERS通过间接推断故意泄密给查尼斯以挑动中美内耗，真相尚未揭晓。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L2271",
+        "新年：福音——DAY OPEN.txt:L2415",
+        "新年：福音——DAY OPEN.txt:L2723-2743",
+        "新年：福音——DAY FALL.txt:L500",
+        "新年：福音——DAY FALL.txt:L1508-1528"
+      ]
+    },
+    {
+      "mystery_id": "M4",
+      "title": "威斯克的无声通讯、莱昂纳德的“顺风耳”超常洞察与利普·范·温克尔的真实身份",
+      "description": "三大顶层黑科技悬念：1) 威斯克在睡袋中不张嘴、不用读唇模式即可在指挥官频道实时语音；2) 莱昂纳德在辅助AI无任何监听记录的情况下多次精准卡点接话九龙与威斯克的密谈并洞悉九龙内心杀意（九龙怀疑VRD/辅助AI被窃听）；3) 肯尼迪派来的利普需向心脏注射≥500ml黑红粘液、马脸突颌超长犬齿（九龙戏称“吸血鬼”）、似具读心术且能瞬间无声格杀三组龙组退役狙击手——三者背后技术原理与利普来历均未揭底。",
+      "source_ref": [
+        "新年：福音——DAY OPEN.txt:L1747",
+        "新年：福音——DAY OPEN.txt:L1915-1931",
+        "新年：福音——DAY OPEN.txt:L2295-2335",
+        "新年：福音——DAY OPEN.txt:L2599",
+        "新年：福音——DAY OPEN.txt:L2787-2791",
+        "新年：福音——DAY FALL.txt:L780",
+        "新年：福音——DAY FALL.txt:L1580-1584",
+        "新年：福音——DAY REST.txt:L2520",
+        "新年：福音——DAY SET.txt:L584",
+        "新年：福音——DAY SET.txt:L1932"
+      ]
+    },
+    {
+      "mystery_id": "M5",
+      "title": "《救赎》线与《福音》线的叙事/时间线关系及“普罗维登斯”残留地名",
+      "description": "《救赎》线中12月24日平安夜SEERS玻璃容器因意外被丢入建康市郊垃圾填埋场，畸形少女成为“盖娅”并于2073年1月1日将地球化为粉色海洋；《福音》线中伍德同样于12月24日中午将储运囊丢入麒麟镇垃圾箱进入麒麟镇垃圾填埋场，但多出8粒种子、艾佐斯SRT、VJ的MAD计划与暴君偷运等复杂变数。两卷究竟是同一时间线的不同视角衔接，还是因蝴蝶效应分岔的平行世界分支（及《救赎》L1854偶现“普罗维登斯”早期草稿地名残留），尚待《DAY BREAK》及后续章节揭晓。",
+      "source_ref": [
+        "引子与新年：救赎.txt:L310-318",
+        "引子与新年：救赎.txt:L470-478",
+        "引子与新年：救赎.txt:L778-782",
+        "引子与新年：救赎.txt:L1854",
+        "新年：福音——DAY OPEN.txt:L2047",
+        "新年：福音——DAY FALL.txt:L432-440",
+        "新年：福音——DAY SET.txt:L1536"
+      ]
+    }
+  ]
+}

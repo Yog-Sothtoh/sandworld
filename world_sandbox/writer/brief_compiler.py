@@ -427,6 +427,7 @@ def compile_writing_brief(
     graph_index: Any = None,
     plugin_loader: Any = None,
     target_container_id: str | None = None,
+    vector_hits: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Compile a POV-safe, anti-spoiler writing brief with Codex Progressions & receipt."""
     sandbox_id = str(snapshot.get("sandbox_id") or "")
@@ -457,6 +458,23 @@ def compile_writing_brief(
             if pid:
                 receipt.add_absent_plugin(pid)
 
+    def _plane_visible_to_observer(rec: dict[str, Any]) -> bool:
+        """Isolate non-objective plane records (e.g. hallucination/dream) to their owning observer."""
+        if eff_observer == "omniscient":
+            return True
+        plane = str(rec.get("plane_id") or "objective")
+        if plane == "objective":
+            return True
+        owner = rec.get("observer_id") or rec.get("owner_observer_id")
+        if owner is not None and str(owner) == eff_observer:
+            return True
+        vis_list = rec.get("visible_to_observers")
+        if isinstance(vis_list, (list, tuple, set)) and eff_observer in {str(x) for x in vis_list}:
+            return True
+        if owner is None and rec.get("source_id") is not None and str(rec.get("source_id")) == eff_observer:
+            return True
+        return False
+
     # 1. Resolve active entities at (eff_t, eff_branch, eff_revision)
     chosen_entities: dict[str, tuple[tuple[int, int, float, int], dict[str, Any]]] = {}
     concealed_or_delayed_count = 0
@@ -479,6 +497,9 @@ def compile_writing_brief(
             inclusive_end=True,
         )
         if not vis:
+            continue
+        if not _plane_visible_to_observer(ent):
+            concealed_or_delayed_count += 1
             continue
         vf_key = float(vf) if vf is not None else float("-inf")
         score = (-b_dist, r_rank, vf_key, idx)
@@ -719,6 +740,9 @@ def compile_writing_brief(
             if vf is not None and float(vf) > eff_t and eff_observer != "omniscient":
                 concealed_or_delayed_count += 1
             continue
+        if not _plane_visible_to_observer(raw_c):
+            concealed_or_delayed_count += 1
+            continue
         claim = IndexedClaim.from_dict(raw_c)
         if claim.occurred_at is not None and float(claim.occurred_at) > eff_t and eff_observer != "omniscient":
             delayed_claim_count += 1
@@ -799,6 +823,9 @@ def compile_writing_brief(
             t=None,
         )
         if not vis:
+            continue
+        if not _plane_visible_to_observer(ev):
+            concealed_or_delayed_count += 1
             continue
         oa = ev.get("occurred_at")
         if oa is not None and float(oa) > eff_t:
@@ -1840,6 +1867,123 @@ def compile_writing_brief(
             )
         lines.append("")
 
+    # Narrative arcs & scene transitions (continuity / arc-boundary guards)
+    narrative_arcs_brief: list[dict[str, Any]] = []
+    for arc in snapshot.get("narrative_arcs") or []:
+        if not isinstance(arc, dict):
+            continue
+        vis, _, _ = _record_in_scope(
+            arc,
+            branch_distances=branch_distances,
+            fork_cutoffs=fork_cutoffs,
+            rev_rank=rev_rank,
+            t=None,
+        )
+        if not vis or not _plane_visible_to_observer(arc):
+            continue
+        narrative_arcs_brief.append(copy.deepcopy(arc))
+    narrative_arcs_brief.sort(key=lambda a: (float(a.get("order_key") or 0.0), str(a.get("arc_id") or "")))
+
+    scene_transitions_brief: list[dict[str, Any]] = []
+    for tr in snapshot.get("scene_transitions") or []:
+        if not isinstance(tr, dict):
+            continue
+        vis, _, _ = _record_in_scope(
+            tr,
+            branch_distances=branch_distances,
+            fork_cutoffs=fork_cutoffs,
+            rev_rank=rev_rank,
+            t=None,
+        )
+        if not vis or not _plane_visible_to_observer(tr):
+            continue
+        scene_transitions_brief.append(copy.deepcopy(tr))
+        t_kind = str(tr.get("transition_kind") or "")
+        from_sc = str(tr.get("from_scene_id") or "")
+        to_sc = str(tr.get("to_scene_id") or "")
+        from_role = str(tr.get("from_role") or "")
+        to_role = str(tr.get("to_role") or "")
+        if t_kind == "seamless_next":
+            msg = (
+                f"[scene_transition:seamless_next] Maintain unbroken spatial/action continuity "
+                f"from '{from_sc}' to '{to_sc}'."
+            )
+            if msg not in constraints:
+                constraints.append(msg)
+        if from_role == "arc_terminus" and to_role == "arc_opening":
+            guard_msg = (
+                f"[arc_boundary] '{from_sc}' (arc_terminus) -> '{to_sc}' (arc_opening): "
+                f"enforce temporal/flashback boundary guard across arc switch."
+            )
+            if guard_msg not in anti_spoiler_guards:
+                anti_spoiler_guards.append(guard_msg)
+            if guard_msg not in constraints:
+                constraints.append(guard_msg)
+    scene_transitions_brief.sort(key=lambda x: str(x.get("transition_id") or ""))
+
+    if narrative_arcs_brief:
+        lines.append("## Narrative Arcs")
+        for arc in narrative_arcs_brief:
+            lines.append(
+                f"- {arc.get('arc_id')}: {arc.get('title') or arc.get('arc_id')} "
+                f"(status={arc.get('status', 'active')})"
+            )
+        lines.append("")
+
+    if scene_transitions_brief:
+        lines.append("## Scene Transitions")
+        for tr in scene_transitions_brief:
+            lines.append(
+                f"- {tr.get('transition_id')}: {tr.get('from_scene_id')} ({tr.get('from_role', 'body')}) "
+                f"-> {tr.get('to_scene_id')} ({tr.get('to_role', 'body')}) "
+                f"[{tr.get('transition_kind', 'cut')}]"
+            )
+        lines.append("")
+
+    if eff_observer == "omniscient":
+        vector_hits_out = [
+            copy.deepcopy(vh)
+            for vh in (vector_hits or [])
+            if isinstance(vh, dict) and str(vh.get("record_id") or "") not in redacted_target_ids
+        ]
+    else:
+        visible_vector_ids: set[str] = set()
+        for eid in entities_by_id.keys():
+            if eid not in redacted_target_ids:
+                visible_vector_ids.add(str(eid))
+        for kf in known_facts:
+            cid = str(kf.get("claim_id") or "")
+            if cid:
+                visible_vector_ids.add(cid)
+        for ev in recent_events:
+            ev_id = str(ev.get("event_id") or "")
+            if ev_id:
+                visible_vector_ids.add(ev_id)
+        for arc in narrative_arcs_brief:
+            aid = str(arc.get("arc_id") or "")
+            if aid:
+                visible_vector_ids.add(aid)
+        for tr in scene_transitions_brief:
+            tid = str(tr.get("transition_id") or "")
+            if tid:
+                visible_vector_ids.add(tid)
+        if chapter_record and chapter_record.get("chapter_id"):
+            visible_vector_ids.add(str(chapter_record["chapter_id"]))
+        vector_hits_out = [
+            copy.deepcopy(vh)
+            for vh in (vector_hits or [])
+            if isinstance(vh, dict)
+            and str(vh.get("record_id") or "") not in redacted_target_ids
+            and str(vh.get("record_id") or "") in visible_vector_ids
+        ]
+    if vector_hits_out:
+        lines.append("## Semantic Vector Hits")
+        for vh in vector_hits_out[:10]:
+            lines.append(
+                f"- [{vh.get('kind')}] {vh.get('record_id')} (score={vh.get('score')})"
+            )
+        lines.append("")
+
     prompt_text = "\n".join(lines).strip() + "\n"
 
     # Never leak actual redacted target IDs list to non-exempt callers in prompt_text;
@@ -1886,6 +2030,9 @@ def compile_writing_brief(
         "contagion_effects": contagion_effects_brief,
         "grounding_cascades": grounding_cascades_brief,
         "derived_domain_evaluations": derived_domain_evaluations_brief,
+        "narrative_arcs": narrative_arcs_brief,
+        "scene_transitions": scene_transitions_brief,
+        "vector_hits": vector_hits_out,
         "plugin_summaries": plugin_summaries,
         "ppr_scores": ppr_scores,
         "receipt": receipt.to_dict(),

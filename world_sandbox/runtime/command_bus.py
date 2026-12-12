@@ -95,6 +95,8 @@ _SIMPLE_KIND_COMMANDS: dict[str, tuple[str, str]] = {
     "add_bridge": ("bridges", "bridge_id"),
     "add_event": ("events", "event_id"),
     "upsert_event": ("events", "event_id"),
+    "add_scene": ("scenes", "scene_id"),
+    "upsert_scene": ("scenes", "scene_id"),
     "add_claim": ("claims", "claim_id"),
     "add_stance": ("stances", "stance_id"),
     "add_redaction": ("redactions", "mask_id"),
@@ -111,8 +113,46 @@ _SIMPLE_KIND_COMMANDS: dict[str, tuple[str, str]] = {
     "add_math_structure": ("math_structures", "structure_id"),
     "add_relation_contract": ("relation_contracts", "contract_id"),
     "upsert_chapter": ("chapters", "chapter_id"),
+    "upsert_narrative_arc": ("narrative_arcs", "arc_id"),
+    "add_narrative_arc": ("narrative_arcs", "arc_id"),
+    "add_scene_transition": ("scene_transitions", "transition_id"),
+    "upsert_scene_transition": ("scene_transitions", "transition_id"),
     "add_extension": ("extensions", "id"),
 }
+
+
+
+def _validate_source_span(payload: dict[str, Any], chapters_by_id: dict[str, dict[str, Any]]) -> None:
+    """Validate optional structured SourceSpan([char_start, char_end)) against chapter text."""
+    spans: list[dict[str, Any]] = []
+    for container in (payload, payload.get("attrs"), payload.get("metadata")):
+        if isinstance(container, dict) and isinstance(container.get("source_span"), dict):
+            spans.append(container["source_span"])
+    for sp in spans:
+        ch_id = str(sp.get("chapter_id") or "")
+        if not ch_id:
+            raise CommandError("source_span requires non-blank 'chapter_id'")
+        if sp.get("char_start") is None or sp.get("char_end") is None:
+            raise CommandError("source_span requires integer 'char_start' and 'char_end'")
+        try:
+            start = int(sp["char_start"])
+            end = int(sp["char_end"])
+        except (TypeError, ValueError) as exc:
+            raise CommandError(f"source_span offsets must be integers: {exc}") from exc
+        if start < 0 or end <= start:
+            raise CommandError(f"source_span requires 0 <= char_start < char_end, got [{start}, {end})")
+        ch = chapters_by_id.get(ch_id)
+        if ch is not None and isinstance(ch.get("content"), str):
+            content = ch["content"]
+            if end > len(content):
+                raise CommandError(
+                    f"source_span [{start}, {end}) exceeds chapter '{ch_id}' length {len(content)}"
+                )
+            quote = sp.get("quote")
+            if isinstance(quote, str) and quote and content[start:end] != quote:
+                raise CommandError(
+                    f"source_span quote mismatch for chapter '{ch_id}' at [{start}, {end})"
+                )
 
 
 def _extract_cmd_type_and_payload(cmd: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -120,7 +160,10 @@ def _extract_cmd_type_and_payload(cmd: dict[str, Any]) -> tuple[str, dict[str, A
         raise CommandError(f"Command must be a dict, got {type(cmd).__name__}")
     ctype = str(cmd.get("type") or cmd.get("command_type") or cmd.get("command") or "").strip()
     if not ctype:
-        raise CommandError("Command dict must include 'type' or 'command_type'")
+        raise CommandError(
+            "Command dict must include 'command_type' (e.g. {'command_type': 'add_entity', 'payload': {'entity_id': 'e1', 'name': 'Alice'}}). "
+            "Call sandbox_describe_commands or GET /api/schema/commands to inspect valid command schemas."
+        )
     if "payload" in cmd and isinstance(cmd["payload"], dict):
         payload = copy.deepcopy(cmd["payload"])
     else:
@@ -368,8 +411,16 @@ class CommandBus:
                 "tombstone": bool(tombstone),
             }
 
+        chapters_by_id: dict[str, dict[str, Any]] = {
+            str(ch.get("chapter_id") or ""): ch
+            for ch in (base_snapshot.get("chapters") or [])
+            if isinstance(ch, dict) and ch.get("chapter_id")
+        }
         for ctype, payload in flat_cmds:
             _assert_finite_payload(payload, path=f"{ctype}.payload")
+            if ctype == "upsert_chapter" and payload.get("chapter_id"):
+                chapters_by_id[str(payload["chapter_id"])] = payload
+            _validate_source_span(payload, chapters_by_id)
 
             # 1. Dynamic register_* commands for all 10 open registries
             if ctype in _REGISTER_ALIASES or ctype.startswith("register_"):
@@ -451,14 +502,25 @@ class CommandBus:
                     projected_law_bindings.append(rec)
                 continue
 
-            # 3. Delete / tombstone commands (append-only, NEVER physical delete!)
-            if ctype in ("delete_entity", "remove_entity", "delete_edge", "delete_fact"):
+            # 3. Delete / retire / tombstone commands (append-only, NEVER physical delete!)
+            if ctype in (
+                "delete_entity",
+                "remove_entity",
+                "delete_edge",
+                "delete_fact",
+                "delete_anchor",
+                "retire_anchor",
+                "retire_record",
+            ):
                 if ctype in ("delete_entity", "remove_entity"):
                     dkind = "entities"
                     did = str(payload.get("entity_id") or payload.get("handle_id") or payload.get("id") or "")
                 elif ctype == "delete_edge":
                     dkind = "edges"
                     did = str(payload.get("edge_id") or payload.get("id") or "")
+                elif ctype in ("delete_anchor", "retire_anchor"):
+                    dkind = "spatial_anchors"
+                    did = str(payload.get("anchor_id") or payload.get("record_id") or payload.get("id") or "")
                 else:
                     dkind = normalize_kind(str(payload.get("kind") or ""))
                     did = str(payload.get("record_id") or payload.get("id") or "")
@@ -843,9 +905,12 @@ class CommandBus:
                         if aid not in agg_affected:
                             agg_affected.append(aid)
 
+                dg_observer_id = str(payload.get("observer_id") or "").strip() or None
                 updated = copy.deepcopy(found_row["fact"])
                 prev_plane = str(updated.get("plane_id") or found_row.get("plane_id") or "objective")
                 updated["plane_id"] = target_plane
+                if dg_observer_id is not None:
+                    updated["observer_id"] = dg_observer_id
                 meta_bucket = updated.setdefault("metadata", {}) if "metadata" in updated else updated.setdefault("attrs", {})
                 if isinstance(meta_bucket, dict):
                     history = list(meta_bucket.get("plane_transitions") or [])
@@ -853,6 +918,7 @@ class CommandBus:
                         {
                             "from_plane": prev_plane,
                             "to_plane": target_plane,
+                            "observer_id": dg_observer_id,
                             "reason": str(payload.get("reason") or "downgrade_to_plane"),
                             "affected_ids": ripple_affected,
                         }
@@ -874,6 +940,44 @@ class CommandBus:
                         schema_version=found_row.get("schema_version"),
                     )
                 )
+
+                # Optionally cascade plane downgrade to related states/anchors/claims/edges
+                cascade_related = bool(payload.get("cascade_related", False))
+                explicit_related = {str(x) for x in (payload.get("related_record_ids") or []) if x}
+                if cascade_related or explicit_related:
+                    latest_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+                    for r in base_rows:
+                        if r["branch_id"] == bid and r["revision_id"] == rev:
+                            latest_by_key[(r["kind"], r["record_id"])] = r
+                    for (rk, r_id), r_row in latest_by_key.items():
+                        if r_row.get("tombstone") or r_id == target_id_str:
+                            continue
+                        if rk not in ("states", "spatial_anchors", "claims", "edges"):
+                            continue
+                        rfact = r_row.get("fact") or {}
+                        rmeta = rfact.get("metadata") if isinstance(rfact.get("metadata"), dict) else {}
+                        linked = (
+                            r_id in explicit_related
+                            or str(rfact.get("source_event_id") or rmeta.get("source_event_id") or "") == target_id_str
+                        )
+                        if not linked:
+                            continue
+                        c_upd = copy.deepcopy(rfact)
+                        c_upd["plane_id"] = target_plane
+                        if dg_observer_id is not None:
+                            c_upd["observer_id"] = dg_observer_id
+                        candidate_facts.append(
+                            _make_fact(
+                                rk,
+                                c_upd,
+                                record_id=r_id,
+                                branch_id=bid,
+                                revision_id=rev,
+                                plane_id=target_plane,
+                                valid_from=r_row.get("valid_from"),
+                                valid_to=r_row.get("valid_to"),
+                            )
+                        )
                 continue
 
             # 9. Mount plugin (dual-track + Trait conflict verification in rehearse!)
@@ -1133,7 +1237,22 @@ class CommandBus:
                     )
                 continue
 
-            raise CommandError(f"Unsupported command type: '{ctype}'")
+            import difflib as _difflib
+            _valid = sorted(
+                set(_SIMPLE_KIND_COMMANDS.keys())
+                | set(_REGISTER_ALIASES.keys())
+                | {
+                    "add_read_event", "batch", "collapse_modal_claim", "create_revision",
+                    "delete_edge", "downgrade_to_plane", "fork_branch", "merge_branch",
+                    "mount_plugin", "unmount_plugin", "upsert_chapter", "retire_record",
+                }
+            )
+            _close = _difflib.get_close_matches(ctype, _valid, n=5, cutoff=0.45)
+            _hint = f" Did you mean: {_close}?" if _close else ""
+            raise CommandError(
+                f"Unsupported command type: '{ctype}'.{_hint} "
+                "Call sandbox_describe_commands (or GET /api/schema/commands) to list valid command_types and payload fields."
+            )
 
         return candidate_facts, plugin_actions, preflight_diags
 

@@ -1,0 +1,859 @@
+{
+  "missing_locations": [
+    {
+      "suggested_entity_id": "loc_lake_ontario_shore",
+      "name": "安大略湖畔（自动驾驶诱饵终点）",
+      "entity_type": "facility",
+      "region": "美国·纽约州北部·安大略湖南岸",
+      "geo": {
+        "lat": 43.2557,
+        "lon": -77.6069,
+        "alt_m": 75
+      },
+      "summary": "2072年12月22日天网事件后，伍德在哈德逊河畔下车并启动租用汽车的自动驾驶程序，将其设为随机诱饵目的地前往安大略湖畔以干扰租赁公司与美方追踪。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L336"
+    },
+    {
+      "suggested_entity_id": "loc_virginia_interstate",
+      "name": "弗吉尼亚州州际公路（诱饵车辆卫星追踪段）",
+      "entity_type": "facility",
+      "region": "美国·弗吉尼亚州（I-95/I-81州际公路走廊）",
+      "geo": {
+        "lat": 38.0293,
+        "lon": -77.9467,
+        "alt_m": 120
+      },
+      "summary": "天网事件后汽车租赁记录与卫星追踪显示伍德的诱饵租车沿州际公路驶向弗吉尼亚州，误导NSA与莱昂纳德团队12小时。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L1048"
+    },
+    {
+      "suggested_entity_id": "loc_tibetan_plateau",
+      "name": "青藏高原（粉红色地球终局最后陆地）",
+      "entity_type": "facility",
+      "region": "查尼斯·西部·青藏高原",
+      "geo": {
+        "lat": 33.0,
+        "lon": 88.0,
+        "alt_m": 4500
+      },
+      "summary": "《救赎》分支2072年12月31日全球被粉红色海洋与白色天幕覆盖后，仅存露出黏稠海面的少数高地之一，随后亦被盖娅/SEERS完全吞噬。",
+      "source_ref": "引子与新年：救赎.txt:L2010"
+    },
+    {
+      "suggested_entity_id": "loc_yangtze_delta",
+      "name": "长江三角洲（江浙皖华东水域）",
+      "entity_type": "facility",
+      "region": "查尼斯·华东（江苏/浙江/安徽/上海）",
+      "geo": {
+        "lat": 31.38,
+        "lon": 121.98,
+        "alt_m": 5
+      },
+      "summary": "水网密布、拥有长江出海口与农业区的核心区域；威斯克据此否定86小时乐观预测，指出SEERS有上万种生存扩张路径；《救赎》中29日午夜前江浙鲁闽北全面沦陷。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L1839; 引子与新年：救赎.txt:L1662"
+    },
+    {
+      "suggested_entity_id": "loc_western_pacific",
+      "name": "西太平洋（SEERS全球海洋净化海域）",
+      "entity_type": "facility",
+      "region": "太平洋·西太平洋（东亚近海至大洋）",
+      "geo": {
+        "lat": 28.0,
+        "lon": 130.0,
+        "alt_m": 0
+      },
+      "summary": "《救赎》分支中SEERS经长江入海并大规模进入太平洋后，仅用20小时即净化全部地球海洋并将全部海洋生物同化为粉红色生态圈。",
+      "source_ref": "引子与新年：救赎.txt:L1802"
+    },
+    {
+      "suggested_entity_id": "loc_puhu_pudong_airport",
+      "name": "浦沪·浦东国际机场",
+      "entity_type": "facility",
+      "region": "查尼斯·浦沪市（原型：上海浦东国际机场）",
+      "geo": {
+        "lat": 31.1443,
+        "lon": 121.8083,
+        "alt_m": 4
+      },
+      "summary": "2072年12月23日12:15伍德携SEERS抵查尼斯入境并丢弃PIT的机场；同日19:24九龙专机低空掠过浦东机场上空，威斯克从40米高度直接跳机单独追捕。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L1251, L1331, L1863, L2227"
+    },
+    {
+      "suggested_entity_id": "loc_puhu_us_consulate",
+      "name": "美国驻浦沪领事馆",
+      "entity_type": "facility",
+      "region": "查尼斯·浦沪市（原型：上海美领馆）",
+      "geo": {
+        "lat": 31.2089,
+        "lon": 121.4453,
+        "alt_m": 12
+      },
+      "summary": "23日19:53九龙私人专机降落停机坪，总领事秘书文森特·布鲁诺接应，卸载乔比的EPR量子通讯系统至30吨货车、释放24只舔食者并限20:20前全员撤离。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L1315, L1719, L2207, L2271, L2279, L2287, L2355, L2363"
+    },
+    {
+      "suggested_entity_id": "loc_puhu_binjiang_park",
+      "name": "浦沪滨江公园",
+      "entity_type": "facility",
+      "region": "查尼斯·浦沪市黄浦江畔（原型：上海滨江公园）",
+      "geo": {
+        "lat": 31.2397,
+        "lon": 121.4998,
+        "alt_m": 6
+      },
+      "summary": "23日晚九龙携卡列宁、利普在此胁迫浦沪市委书记伯希莱与公安局长王尔德交出NICS权限，当众枪杀王尔德，随后在查尼斯国安封锁周围6公里道路前撤离。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L2523, L2527, L2571, L2575, L2703, L2723"
+    },
+    {
+      "suggested_entity_id": "loc_puhu_unlicensed_hotel",
+      "name": "浦沪无证钟点房（NICS攻击发起点）",
+      "entity_type": "facility",
+      "region": "查尼斯·浦沪市区",
+      "geo": {
+        "lat": 31.224,
+        "lon": 121.462,
+        "alt_m": 10
+      },
+      "summary": "23日13:12伍德从SEERS标注的18处免身份证钟点房中随机入住并接入网线，13:48-13:58 SEERS由此投放200余种逻辑炸弹瘫痪整个华东NICS。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L1351, L1355, L1359, L1363"
+    },
+    {
+      "suggested_entity_id": "loc_ziguang_tower",
+      "name": "建康紫光塔",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市中心（原型：南京紫峰大厦）",
+      "geo": {
+        "lat": 32.0622,
+        "lon": 118.7797,
+        "alt_m": 450
+      },
+      "summary": "《救赎》分支中提及的建康地标摩天楼，世界十座最高建筑之一，高逾400米，其光芒令朱雀湖公园50米高的圣诞树黯然失色。",
+      "source_ref": "引子与新年：救赎.txt:L306"
+    },
+    {
+      "suggested_entity_id": "loc_jiankang_univ_sci_tech",
+      "name": "建康理工大学",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市紫金山南麓（原型：南京理工大学）",
+      "geo": {
+        "lat": 32.0273,
+        "lon": 118.8568,
+        "alt_m": 32
+      },
+      "summary": "位于沙维尔修女教堂及“羔羊庇护所”仅两个街区外的高校地标，用于定位伍德24日晚避难处。",
+      "source_ref": "新年：福音——DAY FALL.txt:L1236"
+    },
+    {
+      "suggested_entity_id": "loc_jiankang_city_hall",
+      "name": "建康市政府",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市中心（原型：南京市政府）",
+      "geo": {
+        "lat": 32.0584,
+        "lon": 118.7965,
+        "alt_m": 24
+      },
+      "summary": "25日晨九龙于宝华山杀死2名黑人及6名维吾尔人后，当日下午引发民众在建康市政府门口闹事，危及挪威总理阿卜杜拉二世访华外交；亦为下达警方禁对黑人动武与找替罪羊斩首的市政机构。",
+      "source_ref": "新年：福音——DAY REST.txt:L896, L908, L2396; 新年：福音——DAY SET.txt:L704"
+    },
+    {
+      "suggested_entity_id": "loc_dashengguan_mch_hospital",
+      "name": "大胜关妇幼保健医院",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市西南部大胜关（24号仓库附近）",
+      "geo": {
+        "lat": 31.968,
+        "lon": 118.642,
+        "alt_m": 16
+      },
+      "summary": "位于大胜关24号仓库附近的妇幼保健医院；26日晚18:50 SRT全员集结结束后，九龙在决战前专程前往该院企图潜行屠杀“给运气充值”并觅食。",
+      "source_ref": "新年：福音——DAY SET.txt:L1828, L2088, L2108, L2112, L2116"
+    },
+    {
+      "suggested_entity_id": "loc_qilin_expressway_cordon",
+      "name": "麒麟镇省际高速公路及开城路封锁线",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市江宁区麒麟镇（贫民窟北侧高速与东南侧开城路）",
+      "geo": {
+        "lat": 32.0255,
+        "lon": 118.9435,
+        "alt_m": 28
+      },
+      "summary": "横贯麒麟镇重工业区与贫民窟之间的省际高速公路（及东南侧进入垃圾场的开城路）；26日傍晚查尼斯军队与“邮筒”AS沿此高速架设激光警戒线、射杀越线汉民并喷射氯气。",
+      "source_ref": "新年：福音——DAY REST.txt:L444, L480, L904; 新年：福音——DAY SET.txt:L1208, L1288, L1304, L1568, L1572"
+    },
+    {
+      "suggested_entity_id": "loc_qilin_overpass_bivouac",
+      "name": "麒麟镇工业园区路边人行天桥（伍德露宿与1号种子点）",
+      "entity_type": "facility",
+      "region": "查尼斯·建康市紫金山以东6公里·麒麟镇工业园区",
+      "geo": {
+        "lat": 32.023,
+        "lon": 118.923,
+        "alt_m": 26
+      },
+      "summary": "23日晚SEERS选定的无监控盲区露宿点（天桥下草丛），伍德在此首次更换培养基；24日晨6:20起伍德于此将第1粒SEERS种子投入天桥旁阴沟，第2粒投入附近垃圾车。",
+      "source_ref": "新年：福音——DAY OPEN.txt:L2063; 新年：福音——DAY FALL.txt:L32, L124, L164, L168"
+    },
+    {
+      "suggested_entity_id": "loc_sword_and_blood_hall",
+      "name": "剑与血之殿（洛杉矶VIP角斗场）",
+      "entity_type": "facility",
+      "region": "美国·加利福尼亚州·洛杉矶",
+      "geo": {
+        "lat": 34.043,
+        "lon": -118.2673,
+        "alt_m": 82
+      },
+      "summary": "美国西海岸最大最豪华的角斗场；24日平安夜IBM总裁劳伦斯夫人包场举办最高规格“国王宴”，瑞典国王、莱昂纳德夫妇、肯尼迪兄弟、国税局主席班克斯、梅隆及阿尔伯斯汀兄弟齐聚，小比尔·盖茨醉酒闹场打晕班克斯并与莫丁诺斗殴。",
+      "source_ref": "新年：福音——DAY REST.txt:L1244, L1300, L1740"
+    },
+    {
+      "suggested_entity_id": "loc_abel_air_base",
+      "name": "洛杉矶阿贝尔空军基地",
+      "entity_type": "military_base",
+      "region": "美国·加利福尼亚州·洛杉矶",
+      "geo": {
+        "lat": 33.9208,
+        "lon": -118.3346,
+        "alt_m": 30
+      },
+      "summary": "25日下午（洛杉矶时间15:46）艾佐斯首批反生化装备由此基地通过高速运输机发往日本横滨美军基地，再转民航至浦沪秘密送抵建康。",
+      "source_ref": "新年：福音——DAY SET.txt:L1008"
+    },
+    {
+      "suggested_entity_id": "loc_leonard_la_villa",
+      "name": "莱昂纳德洛杉矶别墅",
+      "entity_type": "facility",
+      "region": "美国·加利福尼亚州·洛杉矶",
+      "geo": {
+        "lat": 34.0736,
+        "lon": -118.4004,
+        "alt_m": 115
+      },
+      "summary": "莱昂纳德·泰斯塔洛斯在洛杉矶的私人宅邸与远程指挥点；25日下午莱昂纳德在此过劳晕倒，随后VJ独自登门拜访并约其次日晨赴蒙大拿峰会。",
+      "source_ref": "新年：福音——DAY SET.txt:L988, L1044, L1068, L1132"
+    },
+    {
+      "suggested_entity_id": "loc_jiankang_military_region",
+      "name": "建康军区（防卫集群）",
+      "entity_type": "military_base",
+      "region": "查尼斯·华东·建康（原型：南京军区）",
+      "geo": {
+        "lat": 32.044,
+        "lon": 118.812,
+        "alt_m": 28
+      },
+      "summary": "《救赎》分支中2072年12月29日黎明前投入阻击盖娅/SEERS扩张的查尼斯主力军区部队，于当日上午9时前全军覆没。",
+      "source_ref": "引子与新年：救赎.txt:L1622"
+    }
+  ],
+  "trajectory_fixes": [
+    {
+      "entity_id": "char_wood",
+      "issue_type": "missing_key_stopovers_and_duplicate_anchors",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,1.15] -> loc_puhu [1.15,1.65] -> loc_qilin_industrial [1.65,2.7] -> loc_lamb_shelter [2.7,3.4] -> loc_qilin_slum [3.4,10.0] (15 rows = 3x duplicates per stop)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22 <=10:50 EST (wt 0.0-1.08)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L208-212"
+        },
+        {
+          "location_id": "loc_hudson_bay",
+          "time_note": "Dec 22 11:01 EST (wt 1.08-1.11) — drops foil gum decoy & dispatches autonomous car to Lake Ontario",
+          "source_ref": "新年：福音——DAY OPEN.txt:L332-336"
+        },
+        {
+          "location_id": "loc_ny_jfk",
+          "time_note": "Dec 22 11:12-12:00 EST (wt 1.11-1.15) — withdraws $1000, calls mother, boards flight to Puhu",
+          "source_ref": "新年：福音——DAY OPEN.txt:L344-384"
+        },
+        {
+          "location_id": "loc_puhu_pudong_airport",
+          "time_note": "Dec 23 12:15 BJ (wt 1.15-1.35) — lands, discards PIT, moves to downtown supermarket & unlicensed hourly hotel (13:12-14:20) & bus station (15:30)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L1251-1363, L2039"
+        },
+        {
+          "location_id": "loc_qilin_industrial",
+          "time_note": "Dec 23 19:23 - Dec 24 06:30 BJ (wt 1.65-2.27) — disembarks early, bivouacs under overpass, drops seeds #1-#2",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2043-2075; 新年：福音——DAY FALL.txt:L32-168"
+        },
+        {
+          "location_id": "loc_jiangning",
+          "time_note": "Dec 24 07:00-12:36 BJ (wt 2.27-2.52) — noodle shop (seed #3), wet markets (seeds #4-#5), long-distance bus station & public restroom (2 medium changes), comprehensive market across Jiangning/Qilin, discards SEERS capsule in Qilin trash bin (~12:36)",
+          "source_ref": "新年：福音——DAY FALL.txt:L172-456"
+        },
+        {
+          "location_id": "loc_jiankang",
+          "time_note": "Dec 24 14:10-18:00 BJ (wt 2.52-2.70) — flees by bus/taxi to western Jiangning / downtown Jiankang (<1km from Zijinshan), eats at small restaurant, checks public TV wanted notice",
+          "source_ref": "新年：福音——DAY FALL.txt:L828-844"
+        },
+        {
+          "location_id": "loc_lamb_shelter",
+          "time_note": "Dec 24 evening - Dec 25 ~09:30 BJ (wt 2.70-3.40) — shelters overnight, attends Frau Xavier's sermon, gets meds, flees upon seeing police cars",
+          "source_ref": "新年：福音——DAY FALL.txt:L1232-1264; 新年：福音——DAY REST.txt:L16-384"
+        },
+        {
+          "location_id": "loc_qilin_slum",
+          "time_note": "Dec 25 ~12:00 - Dec 26 ~17:15 BJ (wt 3.40-4.72) — checks landfill from afar, rents 4F room in Qilin slum, bedridden with fever",
+          "source_ref": "新年：福音——DAY REST.txt:L892-1120; 新年：福音——DAY SET.txt:L16-168"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 26 ~17:20-18:30 BJ (wt 4.72-4.78) — runs to landfill upon hearing helicopters, driven off by warning shot, knocked out & robbed, then walks to expressway cordon (chlorine gas) before returning to loc_qilin_slum",
+          "source_ref": "新年：福音——DAY SET.txt:L164-184, L1184-1452"
+        }
+      ],
+      "recommended_fix": "Deduplicate 3x anchors; add loc_hudson_bay & loc_ny_jfk on DAY OPEN, split DAY FALL [1.65,2.7] to include loc_jiangning (07:00-12:36 seed drops & bus station) and downtown loc_jiankang (14:10), and add Dec 26 evening excursion to loc_qilin_landfill / loc_qilin_expressway_cordon before returning to loc_qilin_slum."
+    },
+    {
+      "entity_id": "char_jiulong",
+      "issue_type": "wrong_start_location_missing_stopovers_and_duplicate_anchors",
+      "current_anchors_summary": "loc_puhu [0.0,2.2] (plus overlapping [1.65,2.2]) -> loc_jiankang [2.2,3.45] -> loc_baohuashan [3.45,3.75] -> loc_jiankang_hilton [3.75,3.95] -> loc_xiayan_hq [3.95,4.5] -> loc_baotaqiao [4.5,4.68] -> loc_qilin_landfill [4.68,4.77] -> loc_dashengguan_wh24 [4.77,10.0] (21 rows = 2-3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_toybox3",
+          "time_note": "Dec 22 12:01 EST (wt 0.0-1.50) — M9 combat drill in Chihuahuan Desert, Texas; recruited by Leonard",
+          "source_ref": "新年：福音——DAY OPEN.txt:L612-804, L1060"
+        },
+        {
+          "location_id": "loc_puhu_us_consulate",
+          "time_note": "Dec 23 19:53-20:05 BJ (wt 1.82-1.84) — private jet lands on US Consulate helipad, meets Vincent Bruno, deploys Lickers",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2279, L2355-2363"
+        },
+        {
+          "location_id": "loc_puhu_binjiang_park",
+          "time_note": "Dec 23 ~20:05-20:20 BJ (wt 1.84-1.88) — meets Boxilai & Police Chief Wilde with Karenin & Rip, shoots Wilde, flees CNSS 6km cordon",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2523-2723"
+        },
+        {
+          "location_id": "loc_jiangning",
+          "time_note": "Dec 24 07:02-13:18 BJ (wt 2.20-2.55) — starts search in Jiangning 5km from Qilin Industrial Park, tracks Wood to noodle shop/bus station, kills 3 African-American men",
+          "source_ref": "新年：福音——DAY FALL.txt:L464-592, L700"
+        },
+        {
+          "location_id": "loc_qilin_industrial",
+          "time_note": "Dec 24 13:18-23:00 BJ (wt 2.55-3.20) — remains in Qilin area to guard against Wood doubling back",
+          "source_ref": "新年：福音——DAY FALL.txt:L796"
+        },
+        {
+          "location_id": "loc_baohuashan",
+          "time_note": "Dec 25 06:34-07:45 BJ (wt 3.27-3.35) — kills 2 Black men & 6 Uyghurs, coerces Boxilai by phone",
+          "source_ref": "新年：福音——DAY REST.txt:L600-864"
+        },
+        {
+          "location_id": "loc_jiankang_hilton",
+          "time_note": "Dec 25 08:00-21:00 BJ (wt 3.35-3.88) — rests in Presidential Suite, meets Smith & Diego at 20:00, shoots off half of Smith's ear",
+          "source_ref": "新年：福音——DAY REST.txt:L864-884, L2260-2568"
+        },
+        {
+          "location_id": "loc_xiayan_hq",
+          "time_note": "Dec 25 21:00 - Dec 26 07:15 BJ (wt 3.88-4.30) — moves to Xiayan Rd HQ with Smith/Diego, wakes Hoffman",
+          "source_ref": "新年：福音——DAY SET.txt:L224-300"
+        },
+        {
+          "location_id": "loc_xiayan_red30",
+          "time_note": "Dec 26 ~07:20-08:00 BJ (wt 4.30-4.34) — cannibal breakfast with Rip Van Winkle, receives 5 capsule search sites, 48 meeting sites & peanut unit",
+          "source_ref": "新年：福音——DAY SET.txt:L328-604"
+        },
+        {
+          "location_id": "loc_xiayan_hq",
+          "time_note": "Dec 26 08:15-12:50 BJ (wt 4.34-4.54) — hands peanut unit to Hoffman, sleeps, cooks lunch",
+          "source_ref": "新年：福音——DAY SET.txt:L612-680"
+        },
+        {
+          "location_id": "loc_baotaqiao",
+          "time_note": "Dec 26 13:20-14:00 BJ (wt 4.54-4.58) — watches public execution, spots anomalous rat, kills 8 Sword of Boxilai ambushers in 8s, returns to loc_xiayan_hq",
+          "source_ref": "新年：福音——DAY SET.txt:L684-848"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 26 17:20-17:50 BJ (wt 4.72-4.74) — helicopter recon over landfill with Smith, Diego & Hoffman",
+          "source_ref": "新年：福音——DAY SET.txt:L1576-1792"
+        },
+        {
+          "location_id": "loc_zhuque_lake",
+          "time_note": "Dec 26 ~17:55 BJ (wt 4.74-4.76) — Smith jumps over Zhuque Lake; Jiulong punches out Diego & pilot, jumps with Hoffman onto rooftop garden and steals car",
+          "source_ref": "新年：福音——DAY SET.txt:L1796-1856"
+        },
+        {
+          "location_id": "loc_dashengguan_wh24",
+          "time_note": "Dec 26 18:50-19:40 BJ (wt 4.77-4.82) — SRT full assembly & anti-bioweapon gear issue",
+          "source_ref": "新年：福音——DAY SET.txt:L1868-2084"
+        },
+        {
+          "location_id": "loc_dashengguan_mch_hospital",
+          "time_note": "Dec 26 ~19:45+ BJ (wt 4.82-5.0) — heads to nearby Maternal & Child Health Hospital after assembly",
+          "source_ref": "新年：福音——DAY SET.txt:L2088-2116"
+        }
+      ],
+      "recommended_fix": "Fix start location from loc_puhu [0.0,2.2] to loc_toybox3 [0.0,1.5]; add DAY ONE Puhu Consulate & Binjiang Park stops; refine DAY FALL to loc_jiangning & loc_qilin_industrial; add DAY SET morning stop at loc_xiayan_red30, helicopter incident over loc_zhuque_lake, and post-assembly stop at loc_dashengguan_mch_hospital; deduplicate anchors."
+    },
+    {
+      "entity_id": "char_rip",
+      "issue_type": "wrong_start_and_contradicts_text_at_wh24",
+      "current_anchors_summary": "loc_xiayan_red30 [0.0,4.75] -> loc_dashengguan_wh24 [4.75,10.0] (6 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_puhu_us_consulate",
+          "time_note": "Dec 23 19:53 BJ (wt 1.82-1.84) — flies in from US on Jiulong's jet",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2207, L2279-2295"
+        },
+        {
+          "location_id": "loc_puhu_binjiang_park",
+          "time_note": "Dec 23 ~20:05-20:20 BJ (wt 1.84-1.88) — accompanies Jiulong & Karenin to Binjiang Park",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2543-2703"
+        },
+        {
+          "location_id": "loc_zhuque_lake",
+          "time_note": "Dec 24 07:02-12:00 BJ (wt 2.20-2.50) — assigned Yangtze shore & Zhuque Lake, later joins Jiulong in Jiangning",
+          "source_ref": "新年：福音——DAY FALL.txt:L472, L700, L740"
+        },
+        {
+          "location_id": "loc_zhenjiang",
+          "time_note": "Dec 24 13:18+ BJ (wt 2.55-3.50) — dispatched toward Zhenjiang Dantu",
+          "source_ref": "新年：福音——DAY FALL.txt:L796"
+        },
+        {
+          "location_id": "loc_xiayan_red30",
+          "time_note": "Dec 26 07:20-08:00 BJ (wt 4.25-4.34) — hosts Jiulong for breakfast, then departs to brief other SRT teams in person",
+          "source_ref": "新年：福音——DAY SET.txt:L328-604"
+        }
+      ],
+      "recommended_fix": "Remove loc_dashengguan_wh24 [4.75,10.0] — DAY SET explicitly states Rip did NOT attend the Warehouse 24 assembly and operates solo ('没有看到利普，那家伙似乎是不参与这次聚会', L1880, L1932, L2016). Replace early [0.0,4.75] at loc_xiayan_red30 with Puhu Consulate, Binjiang Park, Zhuque Lake/Jiangning, Zhenjiang, and Dec 26 morning at loc_xiayan_red30."
+    },
+    {
+      "entity_id": "char_leonard",
+      "issue_type": "missing_key_stopovers_and_duplicate_anchors",
+      "current_anchors_summary": "loc_los_angeles [0.0,4.9] -> loc_montana_farm [4.9,10.0] (6 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_toybox3",
+          "time_note": "Dec 22 12:01 EST (wt 1.0-1.5) — visits Texas desert base to recruit Jiulong",
+          "source_ref": "新年：福音——DAY OPEN.txt:L612-1060"
+        },
+        {
+          "location_id": "loc_lmg_maryland",
+          "time_note": "Dec 23 09:00 EST (wt 1.85-2.10) — inspects MARS Quantum Module #36 with Bill Gates Jr. & Gilvie",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2807-3175"
+        },
+        {
+          "location_id": "loc_los_angeles",
+          "time_note": "Dec 24 06:45 LA (wt 2.95-3.40) — lobbies Rockefeller family & Washington for 36h nuclear strike",
+          "source_ref": "新年：福音——DAY FALL.txt:L1688-1932"
+        },
+        {
+          "location_id": "loc_sword_and_blood_hall",
+          "time_note": "Dec 24 20:30-23:00 LA (wt 3.50-3.70) — attends Lady Lawrence's Christmas Eve King's Banquet",
+          "source_ref": "新年：福音——DAY REST.txt:L1244-2164"
+        },
+        {
+          "location_id": "loc_leonard_la_villa",
+          "time_note": "Dec 25 00:28-23:00 LA (wt 3.70-4.80) — oversees gear dispatch, collapses from overwork, visited by VJ",
+          "source_ref": "新年：福音——DAY SET.txt:L988-1176"
+        },
+        {
+          "location_id": "loc_montana_farm",
+          "time_note": "Dec 26 08:16 MST (wt 4.90-10.0) — Ravalli County breakfast summit with Oz, VP & VJ",
+          "source_ref": "新年：福音——DAY SET.txt:L2124-2308"
+        }
+      ],
+      "recommended_fix": "Add loc_toybox3 (Dec 22) and loc_lmg_maryland (Dec 23) before Los Angeles, and optionally refine LA stops into loc_sword_and_blood_hall and loc_leonard_la_villa; deduplicate anchors."
+    },
+    {
+      "entity_id": "char_gates_jr",
+      "issue_type": "missing_key_stopover",
+      "current_anchors_summary": "loc_los_angeles [0.0,10.0] (2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_lmg_maryland",
+          "time_note": "Dec 23 09:00 EST (wt 1.85-2.10) — at LMG Maryland lab discussing brain-implant immortality with Leonard",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2807-3175"
+        },
+        {
+          "location_id": "loc_sword_and_blood_hall",
+          "time_note": "Dec 24 night LA (wt 3.50-10.0) — crashes Lady Lawrence's gala in Los Angeles",
+          "source_ref": "新年：福音——DAY REST.txt:L1960-2164"
+        }
+      ],
+      "recommended_fix": "Add loc_lmg_maryland on Dec 23 before Los Angeles / loc_sword_and_blood_hall; deduplicate anchors."
+    },
+    {
+      "entity_id": "char_gilvie",
+      "issue_type": "missing_key_stopover",
+      "current_anchors_summary": "loc_los_angeles [0.0,10.0] (2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_lmg_maryland",
+          "time_note": "Dec 23 09:00 EST (wt 1.85-2.10) — arrives at LMG Maryland lab, reveals IBM HAL & 13 rival projects",
+          "source_ref": "新年：福音——DAY OPEN.txt:L3175"
+        },
+        {
+          "location_id": "loc_los_angeles",
+          "time_note": "Dec 24-25 LA (wt 2.95-10.0) — with Leonard at home & Sword and Blood Hall gala",
+          "source_ref": "新年：福音——DAY FALL.txt:L1704; 新年：福音——DAY REST.txt:L1248, L1300; 新年：福音——DAY SET.txt:L1044"
+        }
+      ],
+      "recommended_fix": "Add loc_lmg_maryland on Dec 23 before Los Angeles; deduplicate anchors."
+    },
+    {
+      "entity_id": "char_baker_alberstein",
+      "issue_type": "missing_key_stopover",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,10.0] (2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22-24 (wt 0.0-3.40)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L212"
+        },
+        {
+          "location_id": "loc_sword_and_blood_hall",
+          "time_note": "Dec 24 night LA (wt 3.50-3.70) — attends Lady Lawrence's gala in Los Angeles, negotiates with Leonard",
+          "source_ref": "新年：福音——DAY REST.txt:L1248, L1644, L1916-1956"
+        }
+      ],
+      "recommended_fix": "Add Dec 24 night stopover in Los Angeles (loc_sword_and_blood_hall / loc_los_angeles); deduplicate anchors."
+    },
+    {
+      "entity_id": "char_martin_alberstein",
+      "issue_type": "missing_key_stopover",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,10.0] (2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22-24 (wt 0.0-3.40)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L212"
+        },
+        {
+          "location_id": "loc_sword_and_blood_hall",
+          "time_note": "Dec 24 night LA (wt 3.50-3.70) — attends Lady Lawrence's gala in Los Angeles with Baker",
+          "source_ref": "新年：福音——DAY REST.txt:L1248, L1644, L1924-1956"
+        }
+      ],
+      "recommended_fix": "Add Dec 24 night stopover in Los Angeles (loc_sword_and_blood_hall / loc_los_angeles); deduplicate anchors."
+    },
+    {
+      "entity_id": "char_suigintou",
+      "issue_type": "wrong_location_and_missing_stopovers",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,1.15] -> loc_puhu [1.15,1.65] -> loc_qilin_slum [1.65,10.0] (6 rows = 2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22 (wt 0.0-1.15)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L348"
+        },
+        {
+          "location_id": "loc_puhu",
+          "time_note": "Dec 23 (wt 1.15-1.65) — main memory chip hidden in Wood's shoe",
+          "source_ref": "新年：福音——DAY OPEN.txt:L1567"
+        },
+        {
+          "location_id": "loc_qilin_industrial",
+          "time_note": "Dec 23 night - Dec 24 morning (wt 1.65-2.27)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2047"
+        },
+        {
+          "location_id": "loc_jiangning",
+          "time_note": "Dec 24 daytime (wt 2.27-2.70)",
+          "source_ref": "新年：福音——DAY FALL.txt:L244"
+        },
+        {
+          "location_id": "loc_lamb_shelter",
+          "time_note": "Dec 24 night - Dec 25 morning (wt 2.70-3.40)",
+          "source_ref": "新年：福音——DAY REST.txt:L160"
+        },
+        {
+          "location_id": "loc_qilin_slum",
+          "time_note": "Dec 25 noon onward (wt 3.40-10.0) — remains hidden in Wood's shoe",
+          "source_ref": "新年：福音——DAY REST.txt:L936; 新年：福音——DAY SET.txt:L1468"
+        }
+      ],
+      "recommended_fix": "Suigintou's chip stays hidden in Wood's shoe throughout; do not jump directly to loc_qilin_slum at wt=1.65. Sync her anchors with char_wood (loc_qilin_industrial -> loc_jiangning -> loc_lamb_shelter -> loc_qilin_slum at wt=3.4)."
+    },
+    {
+      "entity_id": "char_seers",
+      "issue_type": "missing_key_stopovers",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,1.15] -> loc_puhu [1.15,1.65] -> loc_qilin_industrial [1.65,2.52] -> loc_qilin_landfill [2.52,10.0] (8 rows = 2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22 <=10:50 EST (wt 0.0-1.11)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L212"
+        },
+        {
+          "location_id": "loc_ny_jfk",
+          "time_note": "Dec 22 11:12-12:00 EST (wt 1.11-1.15) — smuggled through security in Wood's wallet",
+          "source_ref": "新年：福音——DAY OPEN.txt:L384"
+        },
+        {
+          "location_id": "loc_puhu",
+          "time_note": "Dec 23 12:15-15:30 BJ (wt 1.15-1.65) — attacks East China NICS from unlicensed hourly hotel",
+          "source_ref": "新年：福音——DAY OPEN.txt:L1251, L1351-1363"
+        },
+        {
+          "location_id": "loc_qilin_industrial",
+          "time_note": "Dec 23 19:23 - Dec 24 06:30 BJ (wt 1.65-2.27)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2047-2071"
+        },
+        {
+          "location_id": "loc_jiangning",
+          "time_note": "Dec 24 07:00-12:36 BJ (wt 2.27-2.52) — drops 8 backup seeds across Jiangning/Qilin before main capsule discarded at ~12:36",
+          "source_ref": "新年：福音——DAY FALL.txt:L164-452"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 24 afternoon onward (wt 2.52-10.0) — capsule hauled to Qilin landfill, escapes before 19:00",
+          "source_ref": "新年：福音——DAY REST.txt:L464-472; 新年：福音——DAY SET.txt:L1536, L1660"
+        }
+      ],
+      "recommended_fix": "Add loc_ny_jfk and loc_jiangning (DAY FALL morning 8-seed drop corridor); deduplicate anchors."
+    },
+    {
+      "entity_id": "char_wesker",
+      "issue_type": "wrong_start_and_missing_stopovers",
+      "current_anchors_summary": "loc_puhu [0.0,2.25] (plus overlapping [1.65,2.25]) -> loc_jiankang [2.25,4.75] -> loc_dashengguan_wh24 [4.75,10.0] (9 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_puhu_pudong_airport",
+          "time_note": "Dec 23 19:24 BJ (wt 1.80-2.25) — flies from US, jumps from jet at 40m altitude over Puhu/Pudong Airport to hunt solo (does not land at Consulate)",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2227, L2271"
+        },
+        {
+          "location_id": "loc_jiangning",
+          "time_note": "Dec 26 early morning (wt 4.0-4.3) — recovers SEERS peanut-shell self-destruct unit in Jiangning District",
+          "source_ref": "新年：福音——DAY SET.txt:L560"
+        },
+        {
+          "location_id": "loc_jiankang",
+          "time_note": "Dec 24-26 afternoon (wt 2.25-4.75) — captures infected rat on Dec 26 afternoon",
+          "source_ref": "新年：福音——DAY SET.txt:L1964"
+        },
+        {
+          "location_id": "loc_dashengguan_wh24",
+          "time_note": "Dec 26 <=18:50 BJ (wt 4.75-10.0) — convenes SRT assembly & issues gear",
+          "source_ref": "新年：福音——DAY SET.txt:L1868-1880"
+        }
+      ],
+      "recommended_fix": "Remove wt=0.0 start in Puhu (arrives from US on Dec 23 19:24 via low-altitude jump near Pudong Airport); add Dec 26 early-morning loc_jiangning stop; deduplicate anchors."
+    },
+    {
+      "entity_id": "char_jobe",
+      "issue_type": "wrong_start_time_and_duplicate_anchors",
+      "current_anchors_summary": "loc_puhu [0.0,4.75] (plus overlapping [1.8,4.75]) -> loc_dashengguan_wh24 [4.75,10.0] (6 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_puhu_us_consulate",
+          "time_note": "Dec 23 19:53 BJ (wt 1.82-1.85) — flies in from US, EPR unloaded onto 30-ton mobile truck",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2279, L2287, L2355-2363"
+        },
+        {
+          "location_id": "loc_puhu",
+          "time_note": "Dec 23 night - Dec 25 06:30+ BJ (wt 1.85-4.70) — mobile truck in Puhu/East China accessing NICS until wireless terminal removed Dec 25 06:30",
+          "source_ref": "新年：福音——DAY REST.txt:L584"
+        },
+        {
+          "location_id": "loc_dashengguan_wh24",
+          "time_note": "Dec 26 <=18:50 BJ (wt 4.75-10.0) — arrives at Warehouse 24 with EPR truck",
+          "source_ref": "新年：福音——DAY SET.txt:L1868-1876"
+        }
+      ],
+      "recommended_fix": "Remove wt=0.0 start in Puhu (flies from US on Dec 23, arriving 19:53 at loc_puhu_us_consulate); deduplicate overlapping anchors."
+    },
+    {
+      "entity_id": "char_smith_cn",
+      "issue_type": "missing_key_stopovers_and_wrong_end_location",
+      "current_anchors_summary": "loc_yanjing [0.0,3.75] -> loc_xiayan_hq [3.75,10.0] (6 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_yanjing",
+          "time_note": "Before Dec 25 evening (wt 0.0-3.75)",
+          "source_ref": "新年：福音——DAY REST.txt:L2388"
+        },
+        {
+          "location_id": "loc_jiankang_hilton",
+          "time_note": "Dec 25 19:58-21:00 BJ (wt 3.75-3.88) — meets Jiulong with Diego, loses half an ear",
+          "source_ref": "新年：福音——DAY REST.txt:L2296-2432"
+        },
+        {
+          "location_id": "loc_xiayan_hq",
+          "time_note": "Dec 25 21:00 - Dec 26 17:10 BJ (wt 3.88-4.71) — joint temporary HQ",
+          "source_ref": "新年：福音——DAY SET.txt:L224, L624, L864"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 26 17:20-17:50 BJ (wt 4.71-4.74) — helicopter recon over Qilin landfill",
+          "source_ref": "新年：福音——DAY SET.txt:L1576-1792"
+        },
+        {
+          "location_id": "loc_zhuque_lake",
+          "time_note": "Dec 26 ~17:55 BJ (wt 4.74-10.0) — preemptively jumps out of helicopter over Zhuque Lake to escape Jiulong",
+          "source_ref": "新年：福音——DAY SET.txt:L1796-1804"
+        }
+      ],
+      "recommended_fix": "Add Dec 25 20:00 stop at loc_jiankang_hilton, Dec 26 17:20 recon at loc_qilin_landfill, and Dec 26 ~17:55 bailout at loc_zhuque_lake (do not keep static at loc_xiayan_hq to 10.0); deduplicate anchors."
+    },
+    {
+      "entity_id": "char_diego",
+      "issue_type": "missing_key_stopovers_and_wrong_end_location",
+      "current_anchors_summary": "loc_washington_dc [0.0,3.75] -> loc_xiayan_hq [3.75,10.0] (6 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_washington_dc",
+          "time_note": "Before Dec 25 evening (wt 0.0-3.75)",
+          "source_ref": "新年：福音——DAY REST.txt:L2304"
+        },
+        {
+          "location_id": "loc_jiankang_hilton",
+          "time_note": "Dec 25 19:58-21:00 BJ (wt 3.75-3.88) — meets Jiulong with Smith",
+          "source_ref": "新年：福音——DAY REST.txt:L2296-2568"
+        },
+        {
+          "location_id": "loc_xiayan_hq",
+          "time_note": "Dec 25 21:00 - Dec 26 17:10 BJ (wt 3.88-4.71)",
+          "source_ref": "新年：福音——DAY SET.txt:L224, L628, L864"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 26 17:20-17:50 BJ (wt 4.71-4.74) — helicopter recon over Qilin landfill",
+          "source_ref": "新年：福音——DAY SET.txt:L1576-1792"
+        },
+        {
+          "location_id": "loc_zhuque_lake",
+          "time_note": "Dec 26 ~17:55 BJ (wt 4.74-10.0) — punched out of helicopter by Jiulong over Zhuque Lake",
+          "source_ref": "新年：福音——DAY SET.txt:L1796-1812"
+        }
+      ],
+      "recommended_fix": "Add loc_jiankang_hilton (Dec 25 20:00), loc_qilin_landfill (Dec 26 17:20), and loc_zhuque_lake (Dec 26 ~17:55 ejection); deduplicate anchors."
+    },
+    {
+      "entity_id": "char_hoffman",
+      "issue_type": "missing_key_stopovers",
+      "current_anchors_summary": "loc_ny_alberstein [0.0,3.7] -> loc_xiayan_hq [3.7,4.77] -> loc_dashengguan_wh24 [4.77,10.0] (9 rows = 3x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_ny_alberstein",
+          "time_note": "Dec 22-24 (wt 0.0-3.5)",
+          "source_ref": "新年：福音——DAY REST.txt:L2544"
+        },
+        {
+          "location_id": "loc_xiayan_hq",
+          "time_note": "Dec 25 noon - Dec 26 17:10 BJ (wt 3.5-4.71) — arrives Dec 25 noon as technical advisor, sleeps in bio-lab van",
+          "source_ref": "新年：福音——DAY REST.txt:L2544; 新年：福音——DAY SET.txt:L244-296"
+        },
+        {
+          "location_id": "loc_qilin_landfill",
+          "time_note": "Dec 26 17:20-17:50 BJ (wt 4.71-4.74) — helicopter recon, analyzes capsule's 'bio-necromancy'",
+          "source_ref": "新年：福音——DAY SET.txt:L1576-1792"
+        },
+        {
+          "location_id": "loc_zhuque_lake",
+          "time_note": "Dec 26 ~17:55 BJ (wt 4.74-4.76) — abducted by Jiulong in helicopter jump over Zhuque Lake / residential rooftop",
+          "source_ref": "新年：福音——DAY SET.txt:L1796-1856"
+        },
+        {
+          "location_id": "loc_dashengguan_wh24",
+          "time_note": "Dec 26 18:50 BJ (wt 4.77-10.0) — arrives with Jiulong, paired with Jobe",
+          "source_ref": "新年：福音——DAY SET.txt:L1868, L2012"
+        }
+      ],
+      "recommended_fix": "Add loc_qilin_landfill and loc_zhuque_lake between loc_xiayan_hq and loc_dashengguan_wh24; deduplicate anchors."
+    },
+    {
+      "entity_id": "srt_karenin",
+      "issue_type": "wrong_start_and_missing_stopovers",
+      "current_anchors_summary": "loc_jiankang [0.0,4.76] -> loc_dashengguan_wh24 [4.76,10.0] (4 rows = 2x duplicates)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_puhu_us_consulate",
+          "time_note": "Dec 23 19:53 BJ (wt 1.82-1.84) — flies in from US on Jiulong's jet",
+          "source_ref": "新年：福音——DAY OPEN.txt:L1767, L2207, L2279"
+        },
+        {
+          "location_id": "loc_puhu_binjiang_park",
+          "time_note": "Dec 23 ~20:05-20:20 BJ (wt 1.84-1.88) — accompanies Jiulong & Rip to Binjiang Park",
+          "source_ref": "新年：福音——DAY OPEN.txt:L2531-2703"
+        },
+        {
+          "location_id": "loc_zijinshan",
+          "time_note": "Dec 24 07:02-13:18 BJ (wt 2.20-2.55) — assigned to search Zijinshan urban perimeter",
+          "source_ref": "新年：福音——DAY FALL.txt:L472"
+        },
+        {
+          "location_id": "loc_zhenjiang",
+          "time_note": "Dec 24 13:18+ BJ (wt 2.55-3.30) — redeployed toward Zhenjiang Dantu",
+          "source_ref": "新年：福音——DAY FALL.txt:L796"
+        },
+        {
+          "location_id": "loc_dashengguan_wh24",
+          "time_note": "Dec 26 18:50 BJ (wt 4.76-10.0)",
+          "source_ref": "新年：福音——DAY SET.txt:L1940"
+        }
+      ],
+      "recommended_fix": "Replace loc_jiankang [0.0,4.76] with US-to-Puhu arrival (loc_puhu_us_consulate -> loc_puhu_binjiang_park), Dec 24 morning at loc_zijinshan, and Dec 24 afternoon at loc_zhenjiang before Warehouse 24."
+    },
+    {
+      "entity_id": "srt_alpha_and_other_srt_members",
+      "issue_type": "wrong_start_time_and_missing_redeployments",
+      "current_anchors_summary": "ALPHA (srt_xia_yulan, srt_xia_yufang, srt_danigan, srt_guan_bianbao) start at Yangzhou/Changzhou/Zhenjiang at wt=0.0; BRAVO/CHARLIE/DELTA start at loc_jiankang at wt=0.0 (all 2x duplicated)",
+      "expected_trajectory": [
+        {
+          "location_id": "loc_toybox3",
+          "time_note": "Dec 22 12:01 EST (wt 0.0-1.50) — ALPHA squad (Xia Yulan, Xia Yufang, Danigan, Guan Bianbao) drills with Jiulong in Texas",
+          "source_ref": "新年：福音——DAY OPEN.txt:L612-804"
+        },
+        {
+          "location_id": "loc_puhu_us_consulate",
+          "time_note": "Dec 23 19:53 BJ (wt 1.82-1.90) — all 19 SRT members fly from US to Puhu US Consulate before dispersing",
+          "source_ref": "新年：福音——DAY OPEN.txt:L1719, L2279"
+        },
+        {
+          "location_id": "loc_zhenjiang",
+          "time_note": "Dec 24 13:18 BJ (wt 2.55+) — Xia Yulan, Xia Yufang, and Danigan redeploy from Jiankang/Qilin toward Zhenjiang Dantu; Guan Bianbao shifts to loc_jiangning",
+          "source_ref": "新年：福音——DAY FALL.txt:L472, L796"
+        }
+      ],
+      "recommended_fix": "Do not anchor SRT members in Jiangsu cities at wt=0.0 before their Dec 23 flight from the US; anchor ALPHA at loc_toybox3 on Dec 22, all SRT at loc_puhu_us_consulate on Dec 23 19:53, add Dec 24 13:18 Zhenjiang/Jiangning redeployments, and deduplicate all 2x spatial_anchor rows."
+    }
+  ],
+  "existing_loc_source_refs": {
+    "loc_ascension_tower": "新年：福音——DAY OPEN.txt:L2059; 新年：福音——DAY FALL.txt:L1120; 新年：福音——DAY REST.txt:L2272, L2276",
+    "loc_baohuashan": "新年：福音——DAY REST.txt:L604, L808; 新年：福音——DAY SET.txt:L688, L692",
+    "loc_baotaqiao": "新年：福音——DAY SET.txt:L684, L688, L700",
+    "loc_changzhou": "新年：福音——DAY FALL.txt:L472",
+    "loc_dashengguan_wh24": "新年：福音——DAY SET.txt:L1776, L1824, L1828, L1856, L1868, L1872",
+    "loc_haibeiping_dock": "新年：福音——DAY SET.txt:L524",
+    "loc_hudson_bay": "新年：福音——DAY OPEN.txt:L332, L476, L512, L516, L544, L976",
+    "loc_jiankang": "引子与新年：救赎.txt:L278, L1038, L1466; 新年：福音——DAY OPEN.txt:L348, L2039, L2427; 新年：福音——DAY FALL.txt:L444, L476; 新年：福音——DAY REST.txt:L792, L896; 新年：福音——DAY SET.txt:L516, L1548",
+    "loc_jiankang_hilton": "新年：福音——DAY REST.txt:L792, L864, L868, L872, L2272, L2276",
+    "loc_jiangning": "新年：福音——DAY FALL.txt:L244, L444, L472, L484, L488, L796, L836; 新年：福音——DAY REST.txt:L608, L612, L2388; 新年：福音——DAY SET.txt:L560",
+    "loc_lamb_shelter": "新年：福音——DAY FALL.txt:L1236; 新年：福音——DAY REST.txt:L20-384",
+    "loc_lmg_maryland": "新年：福音——DAY OPEN.txt:L2807, L2819, L2859",
+    "loc_los_angeles": "新年：福音——DAY OPEN.txt:L3175; 新年：福音——DAY FALL.txt:L1692, L1700; 新年：福音——DAY REST.txt:L1132, L1172, L1408; 新年：福音——DAY SET.txt:L892, L896, L988, L1008",
+    "loc_montana_farm": "新年：福音——DAY SET.txt:L2128, L2132",
+    "loc_ny_alberstein": "新年：福音——DAY OPEN.txt:L208, L212, L1020; 新年：福音——DAY REST.txt:L1796, L2544",
+    "loc_ny_jfk": "新年：福音——DAY OPEN.txt:L20, L344, L348, L384",
+    "loc_philippines_tf38": "新年：福音——DAY REST.txt:L2320",
+    "loc_piku_dump": "新年：福音——DAY SET.txt:L524",
+    "loc_puhu": "新年：福音——DAY OPEN.txt:L316, L1251, L1311, L1315, L1719, L2279, L2571; 新年：福音——DAY REST.txt:L584, L720, L1808; 新年：福音——DAY SET.txt:L832, L1008, L1016",
+    "loc_qilin_industrial": "新年：福音——DAY OPEN.txt:L2047; 新年：福音——DAY FALL.txt:L244, L444, L484, L796, L840; 新年：福音——DAY REST.txt:L444, L480, L900; 新年：福音——DAY SET.txt:L1548, L1568",
+    "loc_qilin_landfill": "引子与新年：救赎.txt:L310, L1038; 新年：福音——DAY OPEN.txt:L2047; 新年：福音——DAY REST.txt:L444, L448, L460, L468, L472, L916-924; 新年：福音——DAY SET.txt:L524, L876, L1188-1204, L1536, L1540, L1580",
+    "loc_qilin_slum": "新年：福音——DAY REST.txt:L444, L476, L480, L904, L908, L952, L1012-1044; 新年：福音——DAY SET.txt:L16-192, L1304, L1308, L1408, L1548, L1568, L2072",
+    "loc_siberia": "新年：福音——DAY OPEN.txt:L1815",
+    "loc_sino_africa_10": "新年：福音——DAY REST.txt:L908; 新年：福音——DAY SET.txt:L1572",
+    "loc_taihu": "新年：福音——DAY REST.txt:L2528",
+    "loc_toybox3": "新年：福音——DAY OPEN.txt:L616, L700, L800, L804",
+    "loc_washington_dc": "引子与新年：救赎.txt:L762; 新年：福音——DAY OPEN.txt:L1731; 新年：福音——DAY FALL.txt:L1488, L1504, L1904; 新年：福音——DAY REST.txt:L576, L624, L636, L2320",
+    "loc_xiayan_hq": "新年：福音——DAY SET.txt:L224, L360, L392, L612-676, L848",
+    "loc_xiayan_red30": "新年：福音——DAY SET.txt:L328, L392, L396, L404",
+    "loc_yangtze_dam": "新年：福音——DAY FALL.txt:L1464; 新年：福音——DAY REST.txt:L2528",
+    "loc_yangzhou": "新年：福音——DAY FALL.txt:L472",
+    "loc_yanjiang_dump": "新年：福音——DAY SET.txt:L524",
+    "loc_yanjing": "引子与新年：救赎.txt:L1666; 新年：福音——DAY OPEN.txt:L2007; 新年：福音——DAY FALL.txt:L1488-1500; 新年：福音——DAY REST.txt:L584, L624, L2332, L2496; 新年：福音——DAY SET.txt:L584, L924",
+    "loc_yokohama_base": "新年：福音——DAY SET.txt:L1008",
+    "loc_zhenjiang": "新年：福音——DAY FALL.txt:L472, L792, L796, L1448",
+    "loc_zhuque_lake": "引子与新年：救赎.txt:L306; 新年：福音——DAY FALL.txt:L472, L488; 新年：福音——DAY REST.txt:L2528; 新年：福音——DAY SET.txt:L1796",
+    "loc_zijinshan": "新年：福音——DAY OPEN.txt:L2043, L2047; 新年：福音——DAY FALL.txt:L444, L472, L796, L836; 新年：福音——DAY REST.txt:L864, L2388; 新年：福音——DAY SET.txt:L524",
+    "loc_zijinshan_transfer": "新年：福音——DAY SET.txt:L524"
+  }
+}

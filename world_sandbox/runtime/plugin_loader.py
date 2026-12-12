@@ -254,6 +254,12 @@ class PluginBundle:
             "visual_metadata": copy.deepcopy(self.visual_metadata),
             "bridge_ids": [b.get("bridge_id") for b in self.all_bridges() if b.get("bridge_id")],
             "asp_rule_count": len(self.asp_rules),
+            "asp_rules": list(self.asp_rules) if self.track == "declarative" else [],
+            "rule_evaluators": {
+                str(k): copy.deepcopy(v)
+                for k, v in self.rule_evaluators.items()
+                if isinstance(v, dict)
+            },
             "metadata": copy.deepcopy(self.metadata),
         }
 
@@ -891,6 +897,93 @@ class PluginLoader:
 
         return conflicts
 
+    def detect_rule_conflicts(
+        self,
+        candidate: PluginBundle,
+        *,
+        sandbox_id: str | None = None,
+    ) -> list[PluginError]:
+        """Validate rule_id uniqueness, hard_invariant protection, and acyclic supersedes."""
+        errors: list[PluginError] = []
+        existing_bundles = {
+            pid: b
+            for pid, b in self._plugins_for(sandbox_id).items()
+            if pid != candidate.plugin_id
+        }
+
+        def _extract_rule_meta(spec: Any) -> tuple[str, list[str]]:
+            if isinstance(spec, dict):
+                pclass = str(spec.get("policy_class") or "exemptible_default").strip().lower()
+                raw_sup = spec.get("supersedes") or []
+                if isinstance(raw_sup, str):
+                    sup = [raw_sup]
+                elif isinstance(raw_sup, list):
+                    sup = [str(x) for x in raw_sup if x]
+                else:
+                    sup = []
+                return pclass, sup
+            return "exemptible_default", []
+
+        existing_rules: dict[str, tuple[str, str, list[str]]] = {}
+        for pid, b in existing_bundles.items():
+            for rid, spec in (b.rule_evaluators or {}).items():
+                pclass, sup = _extract_rule_meta(spec)
+                existing_rules[str(rid)] = (pid, pclass, sup)
+
+        all_supersedes: dict[str, list[str]] = {
+            rid: list(sup) for rid, (_, _, sup) in existing_rules.items()
+        }
+        all_policy: dict[str, str] = {
+            rid: pclass for rid, (_, pclass, _) in existing_rules.items()
+        }
+
+        for rid_raw, spec in (candidate.rule_evaluators or {}).items():
+            rid = str(rid_raw)
+            pclass, sup = _extract_rule_meta(spec)
+            if rid in existing_rules and rid not in sup:
+                owner_pid = existing_rules[rid][0]
+                errors.append(
+                    PluginError(
+                        f"Duplicate rule_id '{rid}' from plugin '{candidate.plugin_id}' "
+                        f"conflicts with existing plugin '{owner_pid}' without explicit supersedes"
+                    )
+                )
+            for target_rid in sup:
+                if all_policy.get(target_rid) == "hard_invariant":
+                    errors.append(
+                        PluginError(
+                            f"Rule '{rid}' in plugin '{candidate.plugin_id}' cannot supersede "
+                            f"hard_invariant rule '{target_rid}'"
+                        )
+                    )
+            all_supersedes[rid] = list(sup)
+            all_policy[rid] = pclass
+
+        # Cycle check on supersedes graph
+        color: dict[str, int] = {}
+        def _has_cycle(node: str) -> bool:
+            color[node] = 1
+            for nxt in all_supersedes.get(node, []):
+                st = color.get(nxt, 0)
+                if st == 1:
+                    return True
+                if st == 0 and _has_cycle(nxt):
+                    return True
+            color[node] = 2
+            return False
+
+        for node in list(all_supersedes.keys()):
+            if color.get(node, 0) == 0 and _has_cycle(node):
+                errors.append(
+                    PluginError(
+                        f"Cyclic supersedes chain detected involving rule '{node}' "
+                        f"when mounting plugin '{candidate.plugin_id}'"
+                    )
+                )
+                break
+
+        return errors
+
     def mount_plugin(
         self,
         plugin: PluginBundle | str | Path | dict[str, Any],
@@ -921,6 +1014,9 @@ class PluginLoader:
             )
             if conflicts:
                 raise conflicts[0]
+            rule_conflicts = self.detect_rule_conflicts(bundle, sandbox_id=sandbox_id)
+            if rule_conflicts:
+                raise rule_conflicts[0]
 
             bundle.status = "active"
             self._plugins_for(sandbox_id)[bundle.plugin_id] = bundle
@@ -1139,17 +1235,28 @@ class PluginLoader:
             return set(self._plugins_for(sandbox_id).keys())
 
     def get_rule_evaluators(self, *, sandbox_id: str | None = None) -> dict[str, Any]:
-        """Collect all Slot 3 rule evaluators mapped by rule_profile_id."""
+        """Collect all Slot 3 rule evaluators mapped by rule_profile_id, honoring supersedes."""
         with self._lock:
             out: dict[str, Any] = {}
+            superseded_ids: set[str] = set()
             for bundle in self._plugins_for(sandbox_id).values():
                 for rid, fn in bundle.rule_evaluators.items():
+                    if isinstance(fn, dict):
+                        raw_sup = fn.get("supersedes") or []
+                        if isinstance(raw_sup, str):
+                            superseded_ids.add(raw_sup)
+                        elif isinstance(raw_sup, list):
+                            for s in raw_sup:
+                                if s and str(s) != str(rid):
+                                    superseded_ids.add(str(s))
                     out[str(rid)] = {
                         "rule_profile_id": str(rid),
                         "plugin_id": bundle.plugin_id,
                         "evaluator": fn,
                         "scope_refs": list(bundle.scope_refs),
                     }
+            for sid in superseded_ids:
+                out.pop(sid, None)
             return out
 
     def get_asp_rules(self, *, sandbox_id: str | None = None) -> list[dict[str, Any]]:

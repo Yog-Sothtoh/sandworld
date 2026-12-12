@@ -337,6 +337,34 @@ def build_openapi_schema() -> dict[str, Any]:
                 "get": {"summary": "List manuscript chapters"},
                 "post": {"summary": "Upsert manuscript chapter"},
             },
+            "/api/sandboxes/{sandbox_id}/staging": {
+                "get": {"summary": "List staged command batches"},
+                "post": {"summary": "Stage candidate commands for human review"},
+            },
+            "/api/sandboxes/{sandbox_id}/staging/{staging_id}/approve": {
+                "post": {"summary": "Approve and commit a pending staged batch"},
+            },
+            "/api/sandboxes/{sandbox_id}/staging/{staging_id}/reject": {
+                "post": {"summary": "Reject a pending staged batch"},
+            },
+            "/api/sandboxes/{sandbox_id}/vectors": {
+                "post": {"summary": "Upsert float16 embedding vector for a canonical record"},
+            },
+            "/api/sandboxes/{sandbox_id}/vectors/search": {
+                "post": {"summary": "Symbol-filtered float16 cosine similarity search"},
+            },
+            "/api/sandboxes/{sandbox_id}/provenance": {
+                "get": {"summary": "Query records by source provenance / chapter citation"},
+            },
+            "/api/sandboxes/{sandbox_id}/retire": {
+                "post": {"summary": "Append tombstone to retire a canonical record"},
+            },
+            "/api/schema/commands": {
+                "get": {"summary": "Self-describing catalog of all supported command_types, payload schemas, and tool routing guidance"},
+            },
+            "/api/sandboxes/{sandbox_id}/partial-order": {
+                "post": {"summary": "Evaluate causal/temporal partial order and cycles"},
+            },
         }
 
     created_post_paths = {
@@ -346,6 +374,8 @@ def build_openapi_schema() -> dict[str, Any]:
         "/api/sandboxes/{sandbox_id}/checkpoints",
         "/api/sandboxes/{sandbox_id}/assets",
         "/api/sandboxes/{sandbox_id}/chapters",
+        "/api/sandboxes/{sandbox_id}/staging",
+        "/api/sandboxes/{sandbox_id}/vectors",
     }
     for route_path, methods in paths.items():
         for method, op in methods.items():
@@ -374,6 +404,172 @@ def build_openapi_schema() -> dict[str, Any]:
                 }
                 if "{sandbox_id}" in route_path or "{subpath}" in route_path:
                     op["responses"]["404"] = {"description": "Resource not found"}
+
+    post_body_schemas: dict[str, dict[str, Any]] = {
+        "/api/sandboxes": {
+            "type": "object",
+            "properties": {
+                "sandbox_id": {"type": "string"},
+                "title": {"type": "string"},
+                "description": {"type": "string"},
+                "metadata": {"type": "object"},
+                "exist_ok": {"type": "boolean"},
+            },
+        },
+        "/api/sandboxes/import": {
+            "type": "object",
+            "properties": {"payload": {"type": "object"}, "target_sandbox_id": {"type": "string"}},
+        },
+        "/api/sandboxes/{sandbox_id}/import": {
+            "type": "object",
+            "properties": {"payload": {"type": "object"}},
+        },
+        "/api/sandboxes/{sandbox_id}/checkpoints": {
+            "type": "object",
+            "properties": {"label": {"type": "string"}},
+        },
+        "/api/sandboxes/{sandbox_id}/rollback": {
+            "type": "object",
+            "properties": {"checkpoint_id": {"type": "string"}, "target_tx_seq": {"type": "integer"}, "reason": {"type": "string"}},
+        },
+        "/api/sandboxes/{sandbox_id}/rehearse": {
+            "type": "object",
+            "required": ["commands"],
+            "properties": {
+                "commands": {"type": "array", "items": {"type": "object", "required": ["command_type", "payload"], "properties": {"command_type": {"type": "string"}, "payload": {"type": "object"}}}},
+                "t": {"type": "number"}, "branch_id": {"type": "string"}, "revision_id": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/commit": {
+            "type": "object",
+            "required": ["commands"],
+            "properties": {
+                "commands": {"type": "array", "items": {"type": "object", "required": ["command_type", "payload"], "properties": {"command_type": {"type": "string"}, "payload": {"type": "object"}}}},
+                "t": {"type": "number"}, "branch_id": {"type": "string"}, "revision_id": {"type": "string"},
+                "force_exempt": {"type": "boolean"}, "exemption_proofs": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/plugins/mount": {
+            "type": "object",
+            "required": ["plugin_id"],
+            "properties": {"plugin_id": {"type": "string"}, "config": {"type": "object"}},
+        },
+        "/api/sandboxes/{sandbox_id}/plugins/unmount": {
+            "type": "object",
+            "required": ["plugin_id"],
+            "properties": {"plugin_id": {"type": "string"}, "reason": {"type": "string"}, "force_exempt": {"type": "boolean"}},
+        },
+        "/api/sandboxes/{sandbox_id}/translate": {
+            "type": "object",
+            "required": ["attrs", "source_domain", "target_domain"],
+            "properties": {"attrs": {"type": "object"}, "source_domain": {"type": "string"}, "target_domain": {"type": "string"}, "bridge": {"type": "object"}, "dormant_attrs": {"type": "object"}},
+        },
+        "/api/sandboxes/{sandbox_id}/writer/brief": {
+            "type": "object",
+            "properties": {
+                "observer_id": {"type": "string"}, "pov_observer_id": {"type": "string"},
+                "t": {"type": "number"}, "branch_id": {"type": "string"}, "revision_id": {"type": "string"},
+                "focus_entity_ids": {"type": "array", "items": {"type": "string"}}, "chapter_id": {"type": "string"},
+                "target_container_id": {"type": "string"},
+                "query_vector": {"type": "array", "items": {"type": "number"}},
+                "vector_model_id": {"type": "string"}, "vector_top_k": {"type": "integer"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/writer/feasibility": {
+            "type": "object",
+            "properties": {
+                "proposed_commands": {"type": "array", "items": {"type": "object"}},
+                "observer_id": {"type": "string"}, "t": {"type": "number"}, "branch_id": {"type": "string"},
+                "revision_id": {"type": "string"}, "chapter_id": {"type": "string"},
+                "target_container_id": {"type": "string"}, "proposed_action": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/writer/propose_delta": {
+            "type": "object",
+            "required": ["chapter_id", "summary_commands"],
+            "properties": {
+                "chapter_id": {"type": "string"}, "summary_commands": {"type": "array", "items": {"type": "object"}},
+                "t": {"type": "number"}, "branch_id": {"type": "string"}, "revision_id": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/chapters": {
+            "type": "object",
+            "properties": {
+                "chapter_id": {"type": "string"}, "title": {"type": "string"}, "summary": {"type": "string"},
+                "order_key": {"type": "number"}, "world_time": {"type": "number"},
+                "entity_ids": {"type": "array", "items": {"type": "string"}},
+                "event_ids": {"type": "array", "items": {"type": "string"}}, "content": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/staging": {
+            "type": "object",
+            "required": ["commands"],
+            "properties": {
+                "commands": {"type": "array", "items": {"type": "object", "required": ["command_type", "payload"]}},
+                "reason": {"type": "string"}, "confidence": {"type": "number"},
+                "metadata": {"type": "object"}, "staging_id": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/staging/{staging_id}/approve": {
+            "type": "object",
+            "properties": {"resolution_note": {"type": "string"}, "force_exempt": {"type": "boolean"}, "exemption_proofs": {"type": "array", "items": {"type": "object"}}},
+        },
+        "/api/sandboxes/{sandbox_id}/staging/{staging_id}/reject": {
+            "type": "object",
+            "properties": {"resolution_note": {"type": "string"}},
+        },
+        "/api/sandboxes/{sandbox_id}/vectors": {
+            "type": "object",
+            "required": ["kind", "record_id", "vector"],
+            "properties": {
+                "kind": {"type": "string"}, "record_id": {"type": "string"},
+                "vector": {"type": "array", "items": {"type": "number"}}, "model_id": {"type": "string"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/vectors/search": {
+            "type": "object",
+            "required": ["query_vector"],
+            "properties": {
+                "query_vector": {"type": "array", "items": {"type": "number"}},
+                "model_id": {"type": "string"}, "kinds": {"type": "array", "items": {"type": "string"}},
+                "allowed_record_ids": {"type": "array", "items": {"type": "string"}}, "top_k": {"type": "integer"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/retire": {
+            "type": "object",
+            "required": ["kind", "record_id"],
+            "properties": {
+                "kind": {"type": "string"}, "record_id": {"type": "string"},
+                "reason": {"type": "string"}, "branch_id": {"type": "string"},
+                "revision_id": {"type": "string"}, "force_exempt": {"type": "boolean"},
+            },
+        },
+        "/api/sandboxes/{sandbox_id}/partial-order": {
+            "type": "object",
+            "properties": {
+                "events": {"type": "array", "items": {"type": "object"}},
+                "order_edges": {"type": "array", "items": {"type": "object"}},
+                "query_pairs": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+            },
+        },
+    }
+
+    for route_path, methods in paths.items():
+        path_params = re.findall(r"\{([^}]+)\}", route_path)
+        for method, op in methods.items():
+            if not isinstance(op, dict):
+                continue
+            if path_params and "parameters" not in op:
+                op["parameters"] = [
+                    {"name": p, "in": "path", "required": True, "schema": {"type": "string"}}
+                    for p in path_params
+                ]
+            if method == "post" and "requestBody" not in op:
+                schema = post_body_schemas.get(route_path, {"type": "object"})
+                op["requestBody"] = {
+                    "required": True,
+                    "content": {"application/json": {"schema": schema}},
+                }
 
     return {
         "openapi": "3.1.0",
@@ -621,6 +817,16 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(build_openapi_schema())
                 return
 
+            if path == "/api/schema/commands":
+                from world_sandbox.api.command_catalog import describe_commands
+                self._send_json(
+                    describe_commands(
+                        command_type=_q_str(qs, "command_type"),
+                        category=_q_str(qs, "category"),
+                    )
+                )
+                return
+
             if path == "/api/events":
                 if is_head:
                     self.send_response(HTTPStatus.OK)
@@ -831,6 +1037,37 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if rest == ["scenes"]:
+            scenes = self.sdk.list_scenes(
+                sandbox_id,
+                branch_id=_q_str(qs, "branch_id", "main") or "main",
+                t=_q_float(qs, "t"),
+                observer_id=_q_str(qs, "observer_id"),
+            )
+            self._send_json({"sandbox_id": sandbox_id, "scenes": scenes})
+            return
+
+        if len(rest) == 2 and rest[0] == "scenes":
+            sc = self.sdk.get_scene(
+                sandbox_id,
+                rest[1],
+                branch_id=_q_str(qs, "branch_id", "main") or "main",
+                t=_q_float(qs, "t"),
+                observer_id=_q_str(qs, "observer_id"),
+            )
+            self._send_json({"sandbox_id": sandbox_id, "scene": sc})
+            return
+
+        if len(rest) == 2 and rest[0] == "events":
+            ev = self.sdk.get_event_detail(
+                sandbox_id,
+                rest[1],
+                branch_id=_q_str(qs, "branch_id", "main") or "main",
+                observer_id=_q_str(qs, "observer_id"),
+            )
+            self._send_json({"sandbox_id": sandbox_id, "event": ev})
+            return
+
         if rest in (["view", "scene"], ["view", "containment"]):
             self._send_json(
                 self.sdk.view_scene(
@@ -960,6 +1197,35 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                     branch_id=_q_str(qs, "branch_id"),
                     revision_id=_q_str(qs, "revision_id"),
                 )
+            )
+            return
+
+        if rest == ["staging"]:
+            limit_val = _q_int(qs, "limit", 100)
+            self._send_json(
+                {
+                    "sandbox_id": sandbox_id,
+                    "staging_items": self.sdk.list_staging(
+                        sandbox_id,
+                        status=_q_str(qs, "status"),
+                        limit=limit_val if limit_val is not None else 100,
+                    ),
+                }
+            )
+            return
+
+        if rest == ["provenance"]:
+            raw_kinds = _q_str(qs, "kinds")
+            kinds_list = [k.strip() for k in raw_kinds.split(",") if k.strip()] if raw_kinds else None
+            self._send_json(
+                {
+                    "sandbox_id": sandbox_id,
+                    "records": self.sdk.query_provenance(
+                        sandbox_id,
+                        query=_q_str(qs, "q") or _q_str(qs, "query"),
+                        kinds=kinds_list,
+                    ),
+                }
             )
             return
 
@@ -1168,6 +1434,9 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                 focus_entity_ids=body.get("focus_entity_ids"),
                 chapter_id=body.get("chapter_id"),
                 target_container_id=body.get("target_container_id"),
+                query_vector=body.get("query_vector"),
+                vector_model_id=str(body.get("vector_model_id") or "default"),
+                vector_top_k=int(body.get("vector_top_k", 5)),
             )
             self._send_json(res)
             return
@@ -1240,6 +1509,101 @@ class WorldSandboxRequestHandler(BaseHTTPRequestHandler):
                 **extra,
             )
             self._send_json(res, status=HTTPStatus.CREATED)
+            return
+
+        if rest == ["staging"]:
+            cmds = body.get("commands")
+            if not isinstance(cmds, list):
+                raise ValueError("staging requires a 'commands' list")
+            res = self.sdk.stage_commands(
+                sandbox_id,
+                cmds,
+                reason=str(body.get("reason") or ""),
+                confidence=float(body["confidence"]) if body.get("confidence") is not None else None,
+                metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else None,
+                staging_id=body.get("staging_id"),
+            )
+            self._send_json(res, status=HTTPStatus.CREATED)
+            return
+
+        if len(rest) == 3 and rest[0] == "staging" and rest[2] == "approve":
+            staging_id = rest[1]
+            res = self.sdk.approve_staging(
+                sandbox_id,
+                staging_id,
+                resolution_note=str(body.get("resolution_note") or "approved"),
+                force_exempt=bool(body.get("force_exempt", False)),
+                exemption_proofs=body.get("exemption_proofs"),
+            )
+            self._send_json(res)
+            return
+
+        if len(rest) == 3 and rest[0] == "staging" and rest[2] == "reject":
+            staging_id = rest[1]
+            ok = self.sdk.reject_staging(
+                sandbox_id,
+                staging_id,
+                resolution_note=str(body.get("resolution_note") or "rejected"),
+            )
+            self._send_json({"staging_id": staging_id, "rejected": bool(ok)})
+            return
+
+        if rest == ["vectors"]:
+            kind = str(body.get("kind") or "").strip()
+            record_id = str(body.get("record_id") or "").strip()
+            vector = body.get("vector")
+            if not kind or not record_id or not isinstance(vector, list):
+                raise ValueError("vectors requires 'kind', 'record_id', and 'vector' list")
+            res = self.sdk.upsert_vector(
+                sandbox_id,
+                kind,
+                record_id,
+                vector,
+                model_id=str(body.get("model_id") or "default"),
+            )
+            self._send_json(res, status=HTTPStatus.CREATED)
+            return
+
+        if rest == ["vectors", "search"]:
+            qvec = body.get("query_vector")
+            if not isinstance(qvec, list):
+                raise ValueError("vectors/search requires a 'query_vector' list")
+            hits = self.sdk.search_vectors(
+                sandbox_id,
+                qvec,
+                model_id=str(body.get("model_id") or "default"),
+                kinds=body.get("kinds"),
+                allowed_record_ids=body.get("allowed_record_ids"),
+                top_k=int(body.get("top_k", 10)),
+            )
+            self._send_json({"sandbox_id": sandbox_id, "hits": hits})
+            return
+
+        if rest == ["retire"]:
+            kind = str(body.get("kind") or "").strip()
+            record_id = str(body.get("record_id") or "").strip()
+            if not kind or not record_id:
+                raise ValueError("retire requires 'kind' and 'record_id'")
+            res = self.sdk.retire_record(
+                sandbox_id,
+                kind,
+                record_id,
+                reason=str(body.get("reason") or ""),
+                branch_id=body.get("branch_id"),
+                revision_id=body.get("revision_id"),
+                force_exempt=bool(body.get("force_exempt", False)),
+            )
+            self._send_json(res)
+            return
+
+        if rest == ["partial-order"]:
+            res = self.sdk.evaluate_partial_order(
+                sandbox_id,
+                events=body.get("events"),
+                order_edges=body.get("order_edges"),
+                query_pairs=body.get("query_pairs"),
+            )
+            self._send_json(res)
             return
 
         self._send_error_json(HTTPStatus.NOT_FOUND, f"Unknown POST endpoint: {path}")
